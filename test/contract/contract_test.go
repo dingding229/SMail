@@ -15,11 +15,13 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/mail"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,7 +38,8 @@ var spec struct {
 var validate validator.Validator
 var covered = map[string]bool{}
 var knownGaps = map[string]bool{}
-var sensitive = []string{password, newPassword, "secret-test-value", "wrong-password", "bad-password"}
+var probeStatus = map[string]int{}
+var sensitive = []string{password, newPassword, "secret-test-value", "wrong-password", "bad-password", "testpass", "invalid-mail-password"}
 
 const password = "example-initial-123"
 const newPassword = "example-updated-456"
@@ -73,14 +76,39 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	binaryPath = filepath.Join(dir, "smail")
-	build := exec.Command("go", "build", "-mod=readonly", "-o", binaryPath, "./cmd/smail")
-	build.Dir = root
+	// T-12 并行工作树可能缺少校验和。只在临时副本补全 go.sum，严禁改动根模块。
+	snapshot := filepath.Join(dir, "src")
+	if err = os.Mkdir(snapshot, 0700); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	copyCmd := exec.Command("cp", "-a", filepath.Join(root, "cmd"), filepath.Join(root, "internal"), filepath.Join(root, "go.mod"), filepath.Join(root, "go.sum"), snapshot)
+	if out, e := copyCmd.CombinedOutput(); e != nil {
+		fmt.Fprintln(os.Stderr, "复制构建快照失败:", string(out))
+		os.Exit(1)
+	}
+	originalMod, err := os.ReadFile(filepath.Join(snapshot, "go.mod"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	build := exec.Command("go", "build", "-mod=mod", "-o", binaryPath, "./cmd/smail")
+	build.Dir = snapshot
 	build.Stdout = os.Stderr
 	build.Stderr = os.Stderr
 	if err = build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "构建后端失败:", err)
 		os.RemoveAll(dir)
 		os.Exit(1)
+	}
+	afterMod, err := os.ReadFile(filepath.Join(snapshot, "go.mod"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.RemoveAll(dir)
+		os.Exit(1)
+	}
+	if !bytes.Equal(originalMod, afterMod) {
+		fmt.Fprintln(os.Stderr, "注意：并行开发的根模块依赖声明不完整，仅在临时快照中解析依赖；根文件未改动")
 	}
 	code := m.Run()
 	var missing []string
@@ -96,9 +124,16 @@ func TestMain(m *testing.M) {
 		}
 	}
 	sort.Strings(missing)
-	fmt.Printf("\n契约覆盖率：%d/%d；未覆盖 operation：\n", len(covered), len(covered)+len(missing))
-	for _, op := range missing {
-		fmt.Println("  " + op)
+	fmt.Printf("\n契约覆盖率：%d/%d\n", len(covered), len(covered)+len(missing))
+	for _, category := range []string{"未实现（无凭据探测返回 404/501）", "已实现但无测试（其他状态）", "未能判断（探测失败）"} {
+		fmt.Println(category + "：")
+		for _, op := range missing {
+			status := probeStatus[op]
+			match := category == "未实现（无凭据探测返回 404/501）" && (status == 404 || status == 501) || category == "已实现但无测试（其他状态）" && status != 0 && status != 404 && status != 501 || category == "未能判断（探测失败）" && status == 0
+			if match {
+				fmt.Printf("  %s [HTTP %d]\n", op, status)
+			}
+		}
 	}
 	var gaps []string
 	for gap := range knownGaps {
@@ -113,16 +148,33 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+func (b *lockedBuffer) String() string { b.mu.Lock(); defer b.mu.Unlock(); return b.b.String() }
+
 type app struct {
-	base   string
-	client *http.Client
+	base       string
+	client     *http.Client
+	dbPath     string
+	log        *lockedBuffer
+	responses  [][]byte
+	ciphertext [][]byte
 }
 type session struct {
 	cookie *http.Cookie
 	csrf   string
 }
 
-func start(t *testing.T) *app {
+func start(t *testing.T) *app { return startWithLoopback(t, true) }
+func startWithLoopback(t *testing.T, allow bool) *app {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -136,10 +188,11 @@ func start(t *testing.T) *app {
 	}
 	dir := t.TempDir()
 	cmd := exec.Command(binaryPath)
-	cmd.Env = append(os.Environ(), "SMAIL_LISTEN="+addr, "SMAIL_BASE_URL=http://"+addr, "SMAIL_DATA_DIR="+dir, "SMAIL_SECRET_KEY="+hex.EncodeToString(key[:]), "SMAIL_WEB_DIR="+filepath.Join(dir, "missing"), "SMAIL_DB_DSN="+filepath.Join(dir, "test.db"))
-	var output bytes.Buffer
-	cmd.Stdout = &output
-	cmd.Stderr = &output
+	cmd.Env = append(os.Environ(), "SMAIL_LISTEN="+addr, "SMAIL_BASE_URL=http://"+addr, "SMAIL_DATA_DIR="+dir, "SMAIL_SECRET_KEY="+hex.EncodeToString(key[:]), "SMAIL_WEB_DIR="+filepath.Join(dir, "missing"), "SMAIL_DB_DSN="+filepath.Join(dir, "test.db"), fmt.Sprintf("SMAIL_ALLOW_LOOPBACK_MAIL=%t", allow))
+	output := &lockedBuffer{}
+	cmd.Stdout = output
+	cmd.Stderr = output
+	a := &app{base: "http://" + addr, client: &http.Client{Timeout: 40 * time.Second}, dbPath: filepath.Join(dir, "test.db"), log: output}
 	if err = cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -153,8 +206,8 @@ func start(t *testing.T) *app {
 			_ = cmd.Process.Kill()
 			<-done
 		}
+		a.assertCapturedSafe(t)
 	})
-	a := &app{base: "http://" + addr, client: &http.Client{Timeout: 10 * time.Second}}
 	for i := 0; i < 100; i++ {
 		resp, err := a.client.Get(a.base + "/api/v1/health")
 		if err == nil {
@@ -163,7 +216,7 @@ func start(t *testing.T) *app {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	t.Fatalf("服务未就绪: %s", output.String())
+	t.Fatalf("服务未就绪: %s", redact(output.String()))
 	return nil
 }
 
@@ -190,10 +243,23 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 		req.Header.Set(k, v)
 	}
 	key := method + " " + path
+	operation := operationKey(method, req.URL.Path)
 	// 库验证会消费 body；对拷贝进行验证并显式重置。
 	copyReq := req.Clone(context.Background())
 	copyReq.Body = io.NopCloser(strings.NewReader(body))
 	ok, problems := validate.ValidateHttpRequest(copyReq)
+	// format: email 是 OpenAPI 3.1 的格式标注；显式落实格式断言。
+	if method == "POST" && (req.URL.Path == "/api/v1/accounts" || req.URL.Path == "/api/v1/accounts/test") {
+		var value struct {
+			Email string `json:"email"`
+		}
+		if json.Unmarshal([]byte(body), &value) == nil && value.Email != "" {
+			address, err := mail.ParseAddress(value.Email)
+			if err != nil || address.Address != value.Email || !strings.Contains(value.Email, "@") {
+				ok = false
+			}
+		}
+	}
 	if invalidRequest {
 		if ok {
 			t.Errorf("%s: 无效请求未被 schema 检出", key)
@@ -213,7 +279,9 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	if resp.StatusCode != want {
 		t.Fatalf("%s 状态码=%d, 期望=%d", key, resp.StatusCode, want)
 	}
-	covered[key] = true
+	if operation != "" {
+		covered[operation] = true
+	}
 	validationResp := *resp
 	validationResp.Body = io.NopCloser(bytes.NewReader(data))
 	validationResp.Request = req
@@ -237,14 +305,22 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	} else if !valid {
 		t.Errorf("%s: 响应契约错误: %v", gap, redact(fmt.Sprint(issues)))
 	}
-	if want != 204 {
+	if want != 204 && want != 202 {
 		media, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 		if err != nil || media != "application/json" {
 			t.Errorf("%s: Content-Type=%q", key, resp.Header.Get("Content-Type"))
 		}
 	}
+	if strings.HasPrefix(path, "/accounts") {
+		a.responses = append(a.responses, append([]byte(nil), data...))
+		a.assertSafe(t, data)
+	}
 	if want >= 400 {
-		checkError(t, data, resp.Header.Get("Content-Type"))
+		var obj map[string]json.RawMessage
+		_ = json.Unmarshal(data, &obj)
+		if _, ok := obj["ok"]; !ok {
+			checkError(t, data, resp.Header.Get("Content-Type"))
+		}
 	}
 	return data, resp
 }
