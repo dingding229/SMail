@@ -31,6 +31,7 @@ import (
 )
 
 var binaryPath string
+var specDocument []byte
 var spec struct {
 	OpenAPI string                    `yaml:"openapi"`
 	Paths   map[string]map[string]any `yaml:"paths"`
@@ -55,6 +56,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	specDocument = data
 	if err = yaml.Unmarshal(data, &spec); err != nil || !strings.HasPrefix(spec.OpenAPI, "3.1.") {
 		fmt.Fprintln(os.Stderr, "无法加载 OpenAPI 3.1:", err)
 		os.Exit(1)
@@ -174,8 +176,9 @@ type session struct {
 	csrf   string
 }
 
-func start(t *testing.T) *app { return startWithLoopback(t, true) }
-func startWithLoopback(t *testing.T, allow bool) *app {
+func start(t *testing.T) *app                         { return startWithLoopback(t, true) }
+func startWithLoopback(t *testing.T, allow bool) *app { return startConfigured(t, allow) }
+func startConfigured(t *testing.T, allow bool, extra ...string) *app {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -190,6 +193,7 @@ func startWithLoopback(t *testing.T, allow bool) *app {
 	dir := t.TempDir()
 	cmd := exec.Command(binaryPath)
 	cmd.Env = append(os.Environ(), "SMAIL_LISTEN="+addr, "SMAIL_BASE_URL=http://"+addr, "SMAIL_DATA_DIR="+dir, "SMAIL_SECRET_KEY="+hex.EncodeToString(key[:]), "SMAIL_WEB_DIR="+filepath.Join(dir, "missing"), "SMAIL_DB_DSN="+filepath.Join(dir, "test.db"), fmt.Sprintf("SMAIL_ALLOW_LOOPBACK_MAIL=%t", allow))
+	cmd.Env = append(cmd.Env, extra...)
 	output := &lockedBuffer{}
 	cmd.Stdout = output
 	cmd.Stderr = output
@@ -281,6 +285,9 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	if err != nil {
 		t.Fatal(err)
 	}
+	if bytes.Contains(data, []byte("testpass")) {
+		t.Error("响应泄露测试 SMTP 密码")
+	}
 	if resp.StatusCode != want {
 		t.Fatalf("%s 状态码=%d, 期望=%d", key, resp.StatusCode, want)
 	}
@@ -290,7 +297,10 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	validationResp := *resp
 	validationResp.Body = io.NopCloser(bytes.NewReader(data))
 	validationResp.Request = req
-	valid, issues := validate.ValidateHttpResponse(req, &validationResp)
+	valid, issues, validationErr := validateResponse(req, &validationResp, data)
+	if validationErr != nil {
+		t.Errorf("响应校验器错误: %v", validationErr)
+	}
 	gap := fmt.Sprintf("%s %d", key, want)
 	if allowed[gap] {
 		knownGaps[gap] = true
@@ -310,7 +320,7 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	} else if !valid {
 		t.Errorf("%s: 响应契约错误: %v", gap, redact(fmt.Sprint(issues)))
 	}
-	if want != 204 && want != 202 && !(want == 200 && (strings.HasSuffix(req.URL.Path, "/raw") || strings.Contains(req.URL.Path, "/attachments/") || req.URL.Path == "/api/v1/proxy/image")) {
+	if len(data) > 0 && want != 204 && want != 202 && !(want == 200 && (strings.HasSuffix(req.URL.Path, "/raw") || strings.Contains(req.URL.Path, "/attachments/") || req.URL.Path == "/api/v1/proxy/image")) {
 		media, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 		if err != nil || media != "application/json" {
 			t.Errorf("%s: Content-Type=%q", key, resp.Header.Get("Content-Type"))

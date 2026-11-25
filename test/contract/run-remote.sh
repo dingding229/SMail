@@ -23,7 +23,7 @@ for _ in $(seq 1 60); do
 done
 [ "$ready" = 1 ] || { echo '临时邮局未就绪' >&2; exit 1; }
 # 仅在专用临时邮局创建回收站，不更改共享测试邮局。
-docker exec "$MAIL" python3 -c 'import imaplib,ssl; c=imaplib.IMAP4_SSL("127.0.0.1",993,ssl_context=ssl._create_unverified_context()); c.login("alice@test.local","testpass"); status,_=c.create("Trash"); assert status=="OK", "创建临时 Trash 失败"; c.logout()'
+docker exec "$MAIL" python3 -c 'import imaplib,ssl; c=imaplib.IMAP4_SSL("127.0.0.1",993,ssl_context=ssl._create_unverified_context()); c.login("alice@test.local","testpass"); exec("for name in (\"Trash\", \"Drafts\", \"Sent\"):\n status,_=c.create(name)\n assert status==\"OK\", name"); c.logout()'
 docker exec "$MAIL" python3 /test/seed/seed.py
 echo '=== 执行契约测试 ==='
 docker run --rm --name "$TEST" --network smail-test-net \

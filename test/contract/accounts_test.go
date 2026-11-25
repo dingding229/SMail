@@ -41,9 +41,15 @@ func operationKey(method, path string) string {
 }
 func (a *app) assertSafe(t *testing.T, b []byte) {
 	t.Helper()
-	for _, s := range []string{"testpass", "invalid-mail-password", "sealed_credentials", "sealedCredentials", "ciphertext"} {
-		if bytes.Contains(bytes.ToLower(b), bytes.ToLower([]byte(s))) {
-			t.Errorf("账户响应或日志包含禁止暴露的凭据字段或内容")
+	// 密码按原样匹配；忽略大小写会把临时目录 TestPassword 误判为 testpass。
+	for _, secret := range []string{"testpass", "invalid-mail-password"} {
+		if bytes.Contains(b, []byte(secret)) {
+			t.Error("账户响应或日志包含测试密码")
+		}
+	}
+	for _, field := range []string{"sealed_credentials", "sealedCredentials", "ciphertext"} {
+		if bytes.Contains(bytes.ToLower(b), bytes.ToLower([]byte(field))) {
+			t.Error("账户响应或日志包含禁止暴露的凭据字段")
 		}
 	}
 	for _, c := range a.ciphertext {

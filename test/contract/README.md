@@ -37,3 +37,11 @@ test/scripts/mail-helper.sh clean smail-t12-0123456789abcdef0123456789abcdef INB
 `test/scripts/contract.sh` 为邮件用例启动仅连接 `smail-test-net` 的独立临时 Dovecot/Postfix，数据放 tmpfs、无宿主端口；在其中建立 Trash 并投递 12 个样例。测试经 `mail-helper.sh` 定位和操作随机标记邮件，退出时销毁临时邮局；共享邮局用于既有账户测试，不删除其邮件。
 
 图片代理黑盒测试用当前测试进程的随机 `SMAIL_SECRET_KEY`，按 HKDF-SHA256 `smail/media-url/v1` 和 HMAC-SHA256 格式生成测试签名；过期签名也计算正确 MAC，不能只改 `exp`。受限目标使用 AF_PACKET SYN 观察与本机监听正向对照。合法公网图片 200 和公网源重定向到内网暂无法验证：环境没有可控公网源；重定向测试明确跳过，不能把上游 502 当作成功或 SSRF 防护通过。
+
+## T-55 媒体范围及写信测试
+
+`libopenapi-validator` v0.13 不支持响应 `*/*` 和 `type/*`。适配器只在原校验失败时按媒体范围匹配实际 Content-Type，复制原 OpenAPI 模型并将匹配范围映射为等价的精确类型，然后使用相同校验器继续检查响应状态和 schema；不会忽略整个接口。优先精确类型，再按 `type/*`、`*/*` 选择。回归测试覆盖有效范围、错误类型、错误响应状态和无效 schema；附件测试另行断言 `nosniff` 和 `Content-Disposition`。
+
+发信和草稿测试只使用 `run-remote.sh` 启动的独立 tmpfs 邮局；验证后该容器及邮件全部销毁。测试以临时后端的 1 MiB 上传上限、2 个收件人和每分钟 4 封进行边界验证，并通过只读 IMAP 解析收件邮件及草稿。遇到接口返回未在 OpenAPI 中声明的状态时测试不予豁免。
+
+如果并行工作区已挂载 events、push 和 settings，`TestRealtimeIfImplemented` 会在隔离数据库中执行 SSE 有限读取、VAPID 公钥、订阅增删和设置读写；尚未挂载时按探测结果跳过。订阅使用不可回调的测试路径，仅保存和删除，不发送推送。覆盖率中的已实现/未实现是运行时探测结果，会随并行开发变化；SSE 只读取初始事件，不代表心跳和重连已覆盖。
