@@ -2,7 +2,28 @@ import { messages } from '@/i18n/zh-CN';
 import type { components } from './schema';
 
 export type Account = components['schemas']['Account'];
+export type AccountInput = components['schemas']['AccountInput'];
+export type AccountPatch = components['schemas']['AccountPatch'];
+export type Address = components['schemas']['Address'];
 export type ApiErrorBody = components['schemas']['Error'];
+export type Attachment = components['schemas']['Attachment'];
+export type AuthType = components['schemas']['AuthType'];
+export type FlagPatch = components['schemas']['FlagPatch'];
+export type Flags = components['schemas']['Flags'];
+export type Folder = components['schemas']['Folder'];
+export type FolderRole = components['schemas']['FolderRole'];
+export type MessageDetail = components['schemas']['MessageDetail'];
+export type MessageSummary = components['schemas']['MessageSummary'];
+export type Provider = components['schemas']['Provider'];
+export type Security = components['schemas']['Security'];
+export type ServerConfig = components['schemas']['ServerConfig'];
+export type TestResult = components['schemas']['TestResult'];
+
+export interface ProviderDetectResult {
+  provider?: Provider | null;
+  imap?: ServerConfig;
+  smtp?: ServerConfig;
+}
 
 export interface SessionData {
   csrfToken: string;
@@ -14,17 +35,47 @@ export interface SetupStatus {
   initialized: boolean;
 }
 
+export interface MessageListParams {
+  accountId?: string;
+  folderId?: string;
+  role?: FolderRole;
+  q?: string;
+  unread?: boolean;
+  starred?: boolean;
+  hasAttachments?: boolean;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface MessageListResponse {
+  items: MessageSummary[];
+  nextCursor?: string | null;
+}
+
+export type BatchAction =
+  'markRead' | 'markUnread' | 'star' | 'unstar' | 'delete' | 'move' | 'archive' | 'markSpam';
+
+export interface BatchResult {
+  succeeded?: string[];
+  failed?: { id?: string; error?: string }[];
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
   details?: Record<string, unknown>;
   retryAfter?: number;
+  testResult?: TestResult;
 
   constructor(
     status: number,
     code: string,
     message: string,
-    options?: { details?: Record<string, unknown>; retryAfter?: number },
+    options?: {
+      details?: Record<string, unknown>;
+      retryAfter?: number;
+      testResult?: TestResult;
+    },
   ) {
     super(message);
     this.name = 'ApiError';
@@ -32,6 +83,7 @@ export class ApiError extends Error {
     this.code = code;
     this.details = options?.details;
     this.retryAfter = options?.retryAfter;
+    this.testResult = options?.testResult;
   }
 }
 
@@ -100,8 +152,11 @@ export async function apiRequest<T = void>(path: string, options: RequestOptions
     throw new ApiError(0, 'network_error', messages.common.networkError);
   }
 
-  if (response.status === 204) {
-    return undefined as T;
+  if (response.status === 204 || response.status === 202) {
+    const ct = response.headers.get('Content-Type') ?? '';
+    if (!ct.includes('application/json')) {
+      return undefined as T;
+    }
   }
 
   const contentType = response.headers.get('Content-Type') ?? '';
@@ -110,12 +165,25 @@ export async function apiRequest<T = void>(path: string, options: RequestOptions
 
   if (!response.ok) {
     const retryAfter = parseRetryAfter(response.headers.get('Retry-After'));
+    const obj = payload as Record<string, unknown> | null;
+    const isTestResult =
+      response.status === 422 &&
+      obj !== null &&
+      typeof obj.ok === 'boolean' &&
+      ('imap' in obj || 'smtp' in obj);
     const errBody = payload as Partial<ApiErrorBody> | null;
-    const code = typeof errBody?.code === 'string' ? errBody.code : 'unknown_error';
+    const code =
+      typeof errBody?.code === 'string'
+        ? errBody.code
+        : isTestResult
+          ? 'connect_failed'
+          : 'unknown_error';
     const message =
       typeof errBody?.message === 'string' && errBody.message.length > 0
         ? errBody.message
-        : messages.common.unknownError;
+        : isTestResult
+          ? '邮箱连接测试未通过，请检查服务器或凭据'
+          : messages.common.unknownError;
 
     if (response.status === 401 && !options.skipAuthRedirect) {
       csrfTokenInMemory = null;
@@ -125,6 +193,7 @@ export async function apiRequest<T = void>(path: string, options: RequestOptions
     throw new ApiError(response.status, code, message, {
       details: errBody?.details,
       retryAfter,
+      testResult: isTestResult ? (payload as TestResult) : undefined,
     });
   }
 
@@ -167,8 +236,122 @@ export const authApi = {
   },
 };
 
+export const providersApi = {
+  list(): Promise<Provider[]> {
+    return apiRequest<Provider[]>('/providers');
+  },
+  detect(email: string): Promise<ProviderDetectResult> {
+    return apiRequest<ProviderDetectResult>(`/providers/detect?email=${encodeURIComponent(email)}`);
+  },
+};
+
 export const accountsApi = {
-  list(): Promise<Account[]> {
+  async list(): Promise<Account[]> {
+    if (import.meta.env.VITE_MOCK === '1') {
+      const { mockMailApi } = await import('@/mocks/mailMock');
+      return mockMailApi.listAccounts();
+    }
     return apiRequest<Account[]>('/accounts');
+  },
+  create(input: AccountInput): Promise<Account> {
+    return apiRequest<Account>('/accounts', { method: 'POST', body: input });
+  },
+  update(accountId: string, patch: AccountPatch): Promise<Account> {
+    return apiRequest<Account>(`/accounts/${encodeURIComponent(accountId)}`, {
+      method: 'PATCH',
+      body: patch,
+    });
+  },
+  remove(accountId: string): Promise<void> {
+    return apiRequest<void>(`/accounts/${encodeURIComponent(accountId)}`, { method: 'DELETE' });
+  },
+  test(input: AccountInput): Promise<TestResult> {
+    return apiRequest<TestResult>('/accounts/test', { method: 'POST', body: input });
+  },
+  sync(accountId: string): Promise<void> {
+    return apiRequest<void>(`/accounts/${encodeURIComponent(accountId)}/sync`, { method: 'POST' });
+  },
+};
+
+export const foldersApi = {
+  async list(accountId?: string): Promise<Folder[]> {
+    if (import.meta.env.VITE_MOCK === '1') {
+      const { mockMailApi } = await import('@/mocks/mailMock');
+      return mockMailApi.listFolders(accountId);
+    }
+    const qs = accountId ? `?accountId=${encodeURIComponent(accountId)}` : '';
+    return apiRequest<Folder[]>(`/folders${qs}`);
+  },
+};
+
+export const messagesApi = {
+  async list(params: MessageListParams = {}): Promise<MessageListResponse> {
+    if (import.meta.env.VITE_MOCK === '1') {
+      const { mockMailApi } = await import('@/mocks/mailMock');
+      return mockMailApi.listMessages(params);
+    }
+    const qs = new URLSearchParams();
+    if (params.accountId) qs.set('accountId', params.accountId);
+    if (params.folderId) qs.set('folderId', params.folderId);
+    if (params.role) qs.set('role', params.role);
+    if (params.q) qs.set('q', params.q);
+    if (params.unread) qs.set('unread', 'true');
+    if (params.starred) qs.set('starred', 'true');
+    if (params.hasAttachments) qs.set('hasAttachments', 'true');
+    if (params.cursor) qs.set('cursor', params.cursor);
+    if (params.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString();
+    return apiRequest<MessageListResponse>(`/messages${query ? `?${query}` : ''}`);
+  },
+  async get(messageId: string, allowRemoteImages = false): Promise<MessageDetail> {
+    if (import.meta.env.VITE_MOCK === '1') {
+      const { mockMailApi } = await import('@/mocks/mailMock');
+      return mockMailApi.getMessage(messageId, allowRemoteImages);
+    }
+    const qs = allowRemoteImages ? '?allowRemoteImages=true' : '';
+    return apiRequest<MessageDetail>(`/messages/${encodeURIComponent(messageId)}${qs}`);
+  },
+  async patch(messageId: string, patch: FlagPatch): Promise<void> {
+    if (import.meta.env.VITE_MOCK === '1') {
+      const { mockMailApi } = await import('@/mocks/mailMock');
+      return mockMailApi.patchMessage(messageId, patch);
+    }
+    return apiRequest<void>(`/messages/${encodeURIComponent(messageId)}`, {
+      method: 'PATCH',
+      body: patch,
+    });
+  },
+  async remove(messageId: string): Promise<void> {
+    if (import.meta.env.VITE_MOCK === '1') {
+      const { mockMailApi } = await import('@/mocks/mailMock');
+      return mockMailApi.deleteMessage(messageId);
+    }
+    return apiRequest<void>(`/messages/${encodeURIComponent(messageId)}`, { method: 'DELETE' });
+  },
+  async thread(messageId: string): Promise<MessageSummary[]> {
+    if (import.meta.env.VITE_MOCK === '1') {
+      const { mockMailApi } = await import('@/mocks/mailMock');
+      return mockMailApi.getThread(messageId);
+    }
+    return apiRequest<MessageSummary[]>(`/messages/${encodeURIComponent(messageId)}/thread`);
+  },
+  async batch(payload: {
+    ids: string[];
+    action: BatchAction;
+    targetFolderId?: string;
+  }): Promise<BatchResult> {
+    if (import.meta.env.VITE_MOCK === '1') {
+      const { mockMailApi } = await import('@/mocks/mailMock');
+      return mockMailApi.batch(payload);
+    }
+    return apiRequest<BatchResult>('/messages/batch', { method: 'POST', body: payload });
+  },
+  rawUrl(messageId: string): string {
+    return `${API_BASE}/messages/${encodeURIComponent(messageId)}/raw`;
+  },
+  attachmentUrl(messageId: string, attachmentId: string, inline = false): string {
+    return `${API_BASE}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(
+      attachmentId,
+    )}${inline ? '?inline=true' : ''}`;
   },
 };

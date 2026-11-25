@@ -1,11 +1,32 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
-import { accountsApi, type Account } from '@/api/client';
+import { computed, ref } from 'vue';
+import { accountsApi, type Account, type AccountInput, type AccountPatch } from '@/api/client';
+
+export const ACCOUNT_COLOR_PALETTE = [
+  '#2563EB',
+  '#059669',
+  '#EA580C',
+  '#7C3AED',
+  '#E11D48',
+  '#0D9488',
+  '#D97706',
+  '#4F46E5',
+  '#C026D3',
+  '#65A30D',
+] as const;
 
 export const useAccountsStore = defineStore('accounts', () => {
   const items = ref<Account[]>([]);
   const loading = ref(false);
   const loaded = ref(false);
+
+  const byId = computed(() => {
+    const map = new Map<string, Account>();
+    for (const acc of items.value) {
+      map.set(acc.id, acc);
+    }
+    return map;
+  });
 
   async function fetchAccounts(force = false): Promise<void> {
     if (loading.value || (loaded.value && !force)) return;
@@ -21,10 +42,42 @@ export const useAccountsStore = defineStore('accounts', () => {
     }
   }
 
+  async function createAccount(input: AccountInput): Promise<Account> {
+    const created = await accountsApi.create(input);
+    items.value = [...items.value, created];
+    return created;
+  }
+
+  async function updateAccount(id: string, patch: AccountPatch): Promise<Account> {
+    const updated = await accountsApi.update(id, patch);
+    items.value = items.value.map((a) => (a.id === id ? updated : a));
+    return updated;
+  }
+
+  async function deleteAccount(id: string): Promise<void> {
+    await accountsApi.remove(id);
+    items.value = items.value.filter((a) => a.id !== id);
+  }
+
+  async function syncAccount(id: string): Promise<void> {
+    await accountsApi.sync(id);
+  }
+
   function reset(): void {
     items.value = [];
     loaded.value = false;
   }
 
-  return { items, loading, loaded, fetchAccounts, reset };
+  return {
+    items,
+    loading,
+    loaded,
+    byId,
+    fetchAccounts,
+    createAccount,
+    updateAccount,
+    deleteAccount,
+    syncAccount,
+    reset,
+  };
 });

@@ -1034,6 +1034,10 @@ export interface paths {
             parameters: {
                 query?: {
                     inline?: boolean;
+                    /** @description 签名过期时间（Unix 秒）；与 sig 一起使用 */
+                    exp?: number;
+                    /** @description 服务端 HMAC 签名。带有效 sig+exp 时无需会话 Cookie（供 sandbox iframe 内的 cid 图片使用） */
+                    sig?: string;
                 };
                 header?: never;
                 path: {
@@ -1053,6 +1057,10 @@ export interface paths {
                         "application/octet-stream": unknown;
                     };
                 };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                502: components["responses"]["Error"];
             };
         };
         put?: never;
@@ -1165,7 +1173,9 @@ export interface paths {
             parameters: {
                 query: {
                     url: string;
-                    /** @description 服务端 HMAC 签名，防止被当作开放代理 */
+                    /** @description 签名过期时间（Unix 秒） */
+                    exp: number;
+                    /** @description 服务端 HMAC 签名（覆盖 url+exp），防止被当作开放代理；带有效签名时无需会话 Cookie */
                     sig: string;
                 };
                 header?: never;
@@ -1181,6 +1191,9 @@ export interface paths {
                     };
                     content?: never;
                 };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                502: components["responses"]["Error"];
             };
         };
         put?: never;

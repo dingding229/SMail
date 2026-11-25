@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router';
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import AppShell from '@/components/layout/AppShell.vue';
-import { SButton, SEmptyState, SIcon, SIconButton } from '@/components/ui';
+import MailReader from '@/components/mail/MailReader.vue';
+import { SIcon, SIconButton } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 
 const route = useRoute();
+const router = useRouter();
+
+const messageId = computed(() => String(route.params.id ?? ''));
 </script>
 
 <template>
@@ -17,28 +22,6 @@ const route = useRoute();
       </RouterLink>
     </template>
 
-    <div class="page-center">
-      <SEmptyState
-        icon="mail"
-        :title="`${messages.placeholders.messageEmptyTitle} #${String(route.params.id ?? '')}`"
-        :description="messages.placeholders.messageEmptyDesc"
-      >
-        <template #action>
-          <RouterLink to="/inbox">
-            <SButton variant="secondary">返回收件箱</SButton>
-          </RouterLink>
-        </template>
-      </SEmptyState>
-    </div>
+    <MailReader :message-id="messageId" standalone @deleted="router.replace('/inbox')" />
   </AppShell>
 </template>
-
-<style scoped>
-.page-center {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px 16px;
-}
-</style>

@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from 'vue-router';
 import { SDrawer, SIcon, SIconButton } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 import { useAccountsStore } from '@/stores/accounts';
+import { useFoldersStore } from '@/stores/folders';
 
 defineProps<{
   title: string;
@@ -11,7 +12,9 @@ defineProps<{
 
 const route = useRoute();
 const accountsStore = useAccountsStore();
+const foldersStore = useFoldersStore();
 const drawerOpen = ref(false);
+const expandedAccounts = ref<Record<string, boolean>>({});
 
 const unifiedItems = [
   { key: 'inbox', label: messages.nav.inbox, icon: 'inbox' as const, to: '/inbox' },
@@ -36,12 +39,24 @@ function isPathActive(prefix: string): boolean {
   return route.path === prefix || route.path.startsWith(`${prefix}/`);
 }
 
+function isUnifiedActive(key: string): boolean {
+  if (!isPathActive('/inbox') || route.query.accountId || route.query.folderId) return false;
+  if (key === 'inbox') return !route.query.role && !route.query.filter;
+  if (key === 'starred') return route.query.filter === 'starred';
+  return route.query.role === key;
+}
+
+function toggleAccountExpand(id: string): void {
+  expandedAccounts.value[id] = !expandedAccounts.value[id];
+}
+
 function closeDrawer(): void {
   drawerOpen.value = false;
 }
 
 onMounted(() => {
   void accountsStore.fetchAccounts();
+  void foldersStore.fetchFolders();
 });
 </script>
 
@@ -68,19 +83,16 @@ onMounted(() => {
           v-for="item in unifiedItems"
           :key="item.key"
           :to="item.to"
-          :class="[
-            'nav-item',
-            {
-              'is-active':
-                item.key === 'inbox' &&
-                isPathActive('/inbox') &&
-                !route.query.role &&
-                !route.query.filter,
-            },
-          ]"
+          :class="['nav-item', { 'is-active': isUnifiedActive(item.key) }]"
         >
           <SIcon :name="item.icon" :size="16" />
           <span class="nav-item-label">{{ item.label }}</span>
+          <span
+            v-if="item.key === 'inbox' && foldersStore.unifiedInboxUnread > 0"
+            class="nav-count"
+          >
+            {{ foldersStore.unifiedInboxUnread }}
+          </span>
         </RouterLink>
 
         <div class="sidebar-section-title">
@@ -93,16 +105,44 @@ onMounted(() => {
         <div v-if="accountsStore.items.length === 0" class="sidebar-empty-accounts">
           {{ messages.nav.noAccountsYet }}
         </div>
-        <RouterLink
-          v-for="acc in accountsStore.items"
-          :key="acc.id"
-          :to="`/inbox?accountId=${encodeURIComponent(acc.id)}`"
-          class="nav-item"
-        >
-          <span class="acc-dot" :style="{ background: acc.color || 'var(--acc-cobalt)' }" />
-          <span class="nav-item-label">{{ acc.label || acc.email }}</span>
-          <span v-if="acc.unreadCount" class="nav-count">{{ acc.unreadCount }}</span>
-        </RouterLink>
+        <div v-for="acc in accountsStore.items" :key="acc.id" class="acc-tree">
+          <div class="acc-tree-head">
+            <RouterLink
+              :to="`/inbox?accountId=${encodeURIComponent(acc.id)}`"
+              :class="[
+                'nav-item',
+                { 'is-active': route.query.accountId === acc.id && !route.query.folderId },
+              ]"
+            >
+              <span class="acc-dot" :style="{ background: acc.color || 'var(--acc-cobalt)' }" />
+              <span class="nav-item-label">{{ acc.label || acc.email }}</span>
+              <span v-if="acc.unreadCount" class="nav-count">{{ acc.unreadCount }}</span>
+            </RouterLink>
+            <button
+              v-if="(foldersStore.byAccount.get(acc.id) ?? []).length > 0"
+              type="button"
+              class="tree-toggle"
+              :aria-label="`展开或折叠 ${acc.label || acc.email} 的文件夹`"
+              @click="toggleAccountExpand(acc.id)"
+            >
+              {{ expandedAccounts[acc.id] ? '▾' : '▸' }}
+            </button>
+          </div>
+          <div v-if="expandedAccounts[acc.id]" class="acc-tree-folders">
+            <RouterLink
+              v-for="folder in foldersStore.byAccount.get(acc.id) ?? []"
+              :key="folder.id"
+              :to="`/inbox?accountId=${encodeURIComponent(acc.id)}&folderId=${encodeURIComponent(folder.id)}`"
+              :class="[
+                'nav-item nav-item--sub',
+                { 'is-active': route.query.folderId === folder.id },
+              ]"
+            >
+              <span class="nav-item-label">{{ folder.name }}</span>
+              <span v-if="folder.unreadCount" class="nav-count">{{ folder.unreadCount }}</span>
+            </RouterLink>
+          </div>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
@@ -149,20 +189,17 @@ onMounted(() => {
           v-for="item in unifiedItems"
           :key="item.key"
           :to="item.to"
-          :class="[
-            'nav-item',
-            {
-              'is-active':
-                item.key === 'inbox' &&
-                isPathActive('/inbox') &&
-                !route.query.role &&
-                !route.query.filter,
-            },
-          ]"
+          :class="['nav-item', { 'is-active': isUnifiedActive(item.key) }]"
           @click="closeDrawer"
         >
           <SIcon :name="item.icon" :size="16" />
           <span class="nav-item-label">{{ item.label }}</span>
+          <span
+            v-if="item.key === 'inbox' && foldersStore.unifiedInboxUnread > 0"
+            class="nav-count"
+          >
+            {{ foldersStore.unifiedInboxUnread }}
+          </span>
         </RouterLink>
 
         <div class="sidebar-section-title">
@@ -175,17 +212,32 @@ onMounted(() => {
         <div v-if="accountsStore.items.length === 0" class="sidebar-empty-accounts">
           {{ messages.nav.noAccountsYet }}
         </div>
-        <RouterLink
-          v-for="acc in accountsStore.items"
-          :key="acc.id"
-          :to="`/inbox?accountId=${encodeURIComponent(acc.id)}`"
-          class="nav-item"
-          @click="closeDrawer"
-        >
-          <span class="acc-dot" :style="{ background: acc.color || 'var(--acc-cobalt)' }" />
-          <span class="nav-item-label">{{ acc.label || acc.email }}</span>
-          <span v-if="acc.unreadCount" class="nav-count">{{ acc.unreadCount }}</span>
-        </RouterLink>
+        <div v-for="acc in accountsStore.items" :key="acc.id" class="acc-tree">
+          <RouterLink
+            :to="`/inbox?accountId=${encodeURIComponent(acc.id)}`"
+            class="nav-item"
+            @click="closeDrawer"
+          >
+            <span class="acc-dot" :style="{ background: acc.color || 'var(--acc-cobalt)' }" />
+            <span class="nav-item-label">{{ acc.label || acc.email }}</span>
+            <span v-if="acc.unreadCount" class="nav-count">{{ acc.unreadCount }}</span>
+          </RouterLink>
+          <div class="acc-tree-folders">
+            <RouterLink
+              v-for="folder in foldersStore.byAccount.get(acc.id) ?? []"
+              :key="folder.id"
+              :to="`/inbox?accountId=${encodeURIComponent(acc.id)}&folderId=${encodeURIComponent(folder.id)}`"
+              :class="[
+                'nav-item nav-item--sub',
+                { 'is-active': route.query.folderId === folder.id },
+              ]"
+              @click="closeDrawer"
+            >
+              <span class="nav-item-label">{{ folder.name }}</span>
+              <span v-if="folder.unreadCount" class="nav-count">{{ folder.unreadCount }}</span>
+            </RouterLink>
+          </div>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
@@ -221,6 +273,7 @@ onMounted(() => {
           </SIconButton>
           <slot name="topbar-left" />
           <h1 class="shell-topbar__title">{{ title }}</h1>
+          <slot name="topbar-badge" />
         </div>
         <div class="shell-topbar__right">
           <slot name="topbar-right" />
@@ -378,6 +431,31 @@ onMounted(() => {
   color: var(--color-text-tertiary);
 }
 
+.acc-tree-head {
+  display: flex;
+  align-items: center;
+}
+
+.tree-toggle {
+  width: 26px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-tertiary);
+  flex-shrink: 0;
+}
+
+.tree-toggle:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.acc-tree-folders {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 .nav-item {
   width: 100%;
   display: flex;
@@ -392,6 +470,11 @@ onMounted(() => {
   transition:
     background var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
+}
+
+.nav-item--sub {
+  padding: 6px 10px;
+  font-size: var(--text-xs);
 }
 
 .nav-item:hover {

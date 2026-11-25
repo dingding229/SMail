@@ -3,15 +3,17 @@ import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError } from '@/api/client';
 import AppShell from '@/components/layout/AppShell.vue';
-import { SButton, SIcon, SPasswordInput, SSegmented } from '@/components/ui';
+import { SButton, SIcon, SPasswordInput, SSegmented, SSwitch } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 import { useAccountsStore } from '@/stores/accounts';
 import { useAuthStore } from '@/stores/auth';
+import { usePreferencesStore } from '@/stores/preferences';
 import { useThemeStore, type ThemeMode } from '@/stores/theme';
 import { useToastStore } from '@/stores/toast';
 
 const router = useRouter();
 const themeStore = useThemeStore();
+const preferencesStore = usePreferencesStore();
 const authStore = useAuthStore();
 const accountsStore = useAccountsStore();
 const toastStore = useToastStore();
@@ -91,7 +93,7 @@ async function handleLogout(): Promise<void> {
         <div class="card-header">
           <h2 class="card-title">{{ messages.settings.appearanceTitle }}</h2>
         </div>
-        <div class="setting-row">
+        <div class="setting-row setting-row--divider">
           <div class="setting-info">
             <div class="setting-name">{{ messages.settings.themeName }}</div>
             <div class="setting-desc">{{ messages.settings.themeDesc }}</div>
@@ -101,6 +103,17 @@ async function handleLogout(): Promise<void> {
             :options="themeOptions"
             :aria-label="messages.settings.themeName"
             @update:model-value="onThemeChange"
+          />
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-name">{{ messages.settings.markReadName }}</div>
+            <div class="setting-desc">{{ messages.settings.markReadDesc }}</div>
+          </div>
+          <SSwitch
+            :model-value="preferencesStore.markReadOnOpen"
+            :label="messages.settings.markReadName"
+            @update:model-value="preferencesStore.setMarkReadOnOpen"
           />
         </div>
       </section>
@@ -232,6 +245,10 @@ async function handleLogout(): Promise<void> {
   justify-content: space-between;
   gap: 16px;
   padding: 16px 20px;
+}
+
+.setting-row--divider {
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .setting-info {
