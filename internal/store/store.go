@@ -66,6 +66,7 @@ type Account struct {
 	LastSyncAt                                                                                         *time.Time
 	SealedCredentials                                                                                  []byte `json:"-"`
 	Revision                                                                                           int64  `json:"-"`
+	SyncAuthBlocked                                                                                    bool
 }
 type AccountRepository interface {
 	Account(context.Context, string) (Account, error)
@@ -94,6 +95,9 @@ type Folder struct {
 	ID, AccountID, Name, Path, Delimiter, ParentID string
 	Role                                           FolderRole
 	UIDValidity                                    uint32
+	HighestUID                                     uint32
+	ModSeq                                         uint64
+	SyncInitialized                                bool
 	UnreadCount, TotalCount                        int
 	Selectable                                     bool
 }
@@ -115,6 +119,7 @@ type Message struct {
 	Date                                                                                                         time.Time
 	Flags                                                                                                        Flags
 	HasAttachments, HasRemoteImages                                                                              bool
+	BodyFetched                                                                                                  bool
 	Size                                                                                                         int64
 }
 type MessageFilter struct {
@@ -140,9 +145,9 @@ type SearchIndex interface {
 }
 
 type Attachment struct {
-	ID, MessageID, Filename, ContentType, ContentID, StorageKey string
-	Size                                                        int64
-	Inline                                                      bool
+	ID, MessageID, Filename, ContentType, ContentID, StorageKey, MIMEPart string
+	Size                                                                  int64
+	Inline                                                                bool
 }
 type AttachmentRepository interface {
 	Attachment(context.Context, string, string) (Attachment, error)
@@ -170,7 +175,24 @@ type UploadRepository interface {
 	DeleteUpload(context.Context, string) error
 }
 
+// SyncRepository 提供同步所需的轻量查询及原子写入。
+type SyncRepository interface {
+	SetSyncStatus(context.Context, Account, string, string, *time.Time) error
+	ResetFolder(context.Context, Folder) error
+	MessageUIDs(context.Context, string) ([]MessageUID, error)
+	RemoveMessageUIDs(context.Context, string, []uint32) error
+	SetMessageFlags(context.Context, string, Flags) error
+	SaveMessageBody(context.Context, Message, []Attachment) error
+}
+
+type MessageUID struct {
+	ID    string
+	UID   uint32
+	Flags Flags
+}
+
 type Repository interface {
+	SyncRepository
 	AuthRepository
 	SessionRepository
 	SettingsRepository

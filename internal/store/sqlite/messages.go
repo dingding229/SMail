@@ -2,10 +2,12 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"smail/internal/store"
 )
@@ -14,7 +16,15 @@ func (d *DB) Message(ctx context.Context, id string) (store.Message, error) {
 	return readJSON[store.Message](d.db.QueryRowContext(ctx, `SELECT data FROM messages WHERE id=?`, id))
 }
 
+type executor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
 func (d *DB) SaveMessage(ctx context.Context, m store.Message) error {
+	return saveMessage(ctx, d.db, m)
+}
+
+func saveMessage(ctx context.Context, exec executor, m store.Message) error {
 	if m.ID == "" || len(m.ID) > 512 || m.AccountID == "" || m.FolderID == "" || m.UID == 0 || m.UIDValidity == 0 || m.Date.IsZero() || m.Size < 0 {
 		return store.ErrInvalid
 	}
@@ -26,7 +36,7 @@ func (d *DB) SaveMessage(ctx context.Context, m store.Message) error {
 			correspondents.WriteString(" " + a.Name + " " + a.Address)
 		}
 	}
-	return d.saveJSON(ctx, `INSERT INTO messages(id,account_id,folder_id,uidvalidity,uid,date,seen,starred,has_attachments,subject,sender,body,data)
+	return saveJSON(ctx, exec, `INSERT INTO messages(id,account_id,folder_id,uidvalidity,uid,date,seen,starred,has_attachments,subject,sender,body,data)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,folder_id=excluded.folder_id,
 		uidvalidity=excluded.uidvalidity,uid=excluded.uid,date=excluded.date,seen=excluded.seen,starred=excluded.starred,
 		has_attachments=excluded.has_attachments,subject=excluded.subject,sender=excluded.sender,body=excluded.body,data=excluded.data`,
@@ -38,7 +48,7 @@ func (d *DB) DeleteMessage(ctx context.Context, id string) error {
 }
 
 func (d *DB) Messages(ctx context.Context, f store.MessageFilter) (store.MessagePage, error) {
-	return d.messagePage(ctx, f, "")
+	return d.messagePage(ctx, f, "", nil)
 }
 
 func (d *DB) Search(ctx context.Context, query string, f store.MessageFilter) (store.MessagePage, error) {
@@ -46,11 +56,16 @@ func (d *DB) Search(ctx context.Context, query string, f store.MessageFilter) (s
 	if len(terms) == 0 || len(terms) > 64 || len(query) > 4096 || strings.ContainsRune(query, 0) {
 		return store.MessagePage{}, store.ErrInvalid
 	}
-	// 每个输入词作为字面短语处理，不将用户输入解释为 FTS 运算符。
-	for i, term := range terms {
-		terms[i] = `"` + strings.ReplaceAll(term, `"`, `""`) + `"`
+	// trigram 对不足三个字符的词无索引项，改用受同一筛选约束的字面子串匹配。
+	var indexed, short []string
+	for _, term := range terms {
+		if utf8.RuneCountInString(term) < 3 {
+			short = append(short, term)
+		} else {
+			indexed = append(indexed, `"`+strings.ReplaceAll(term, `"`, `""`)+`"`)
+		}
 	}
-	return d.messagePage(ctx, f, strings.Join(terms, " AND "))
+	return d.messagePage(ctx, f, strings.Join(indexed, " AND "), short)
 }
 
 type pageCursor struct {
@@ -58,7 +73,7 @@ type pageCursor struct {
 	ID   string `json:"i"`
 }
 
-func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match string) (store.MessagePage, error) {
+func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match string, short []string) (store.MessagePage, error) {
 	var page store.MessagePage
 	if f.Limit < 0 || f.Limit > 200 {
 		return page, store.ErrInvalid
@@ -76,6 +91,9 @@ func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match strin
 	if match != "" {
 		query += ` JOIN message_fts ON message_fts.rowid=m.rowid`
 		add(`message_fts MATCH ?`, match)
+	}
+	for _, term := range short {
+		add(`(instr(lower(m.subject), lower(?))>0 OR instr(lower(m.sender), lower(?))>0 OR instr(lower(m.body), lower(?))>0)`, term, term, term)
 	}
 	if f.AccountID != "" {
 		add(`m.account_id=?`, f.AccountID)

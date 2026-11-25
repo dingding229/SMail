@@ -1,0 +1,104 @@
+package sqlite
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"smail/internal/store"
+)
+
+func (d *DB) SetSyncStatus(ctx context.Context, a store.Account, status, message string, at *time.Time) error {
+	var last any
+	if at != nil {
+		last = at.UTC().Format(time.RFC3339Nano)
+	}
+	return changed(d.db.ExecContext(ctx, `UPDATE accounts SET data=json_set(data,
+		'$.Status',?, '$.LastError',?, '$.LastSyncAt', CASE WHEN ? IS NULL THEN json_extract(data,'$.LastSyncAt') ELSE ? END,
+		'$.SyncAuthBlocked', json(CASE WHEN ?='auth_error' OR json_extract(data,'$.SyncAuthBlocked')=1 THEN 'true' ELSE 'false' END)), revision=revision+CASE WHEN ?='auth_error' THEN 1 ELSE 0 END
+		WHERE id=? AND revision=? AND json_extract(data,'$.Enabled')=1`, status, message, last, last, status, status, a.ID, a.Revision))
+}
+
+func (d *DB) ResetFolder(ctx context.Context, folder store.Folder) error {
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE folder_id=?`, folder.ID); err != nil {
+		return mapped(err)
+	}
+	data, err := json.Marshal(folder)
+	if err != nil {
+		return err
+	}
+	if err := changed(tx.ExecContext(ctx, `UPDATE folders SET data=? WHERE id=?`, string(data), folder.ID)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (d *DB) MessageUIDs(ctx context.Context, folderID string) ([]store.MessageUID, error) {
+	rows, err := d.db.QueryContext(ctx, `SELECT id,uid,seen,starred,
+		coalesce(json_extract(data,'$.Flags.Answered'),0),coalesce(json_extract(data,'$.Flags.Draft'),0)
+		FROM messages WHERE folder_id=? ORDER BY uid`, folderID)
+	return collect(rows, err, func(row scanner) (item store.MessageUID, err error) {
+		err = row.Scan(&item.ID, &item.UID, &item.Flags.Seen, &item.Flags.Flagged, &item.Flags.Answered, &item.Flags.Draft)
+		return item, mapped(err)
+	})
+}
+
+func (d *DB) RemoveMessageUIDs(ctx context.Context, folderID string, uids []uint32) error {
+	if len(uids) == 0 {
+		return nil
+	}
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for start := 0; start < len(uids); start += 200 {
+		batch := uids[start:min(start+200, len(uids))]
+		args := make([]any, 1, len(batch)+1)
+		args[0] = folderID
+		for _, uid := range batch {
+			args = append(args, uid)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE folder_id=? AND uid IN (`+strings.Repeat("?,", len(batch)-1)+`?)`, args...); err != nil {
+			return mapped(err)
+		}
+	}
+	return tx.Commit()
+}
+
+func (d *DB) SetMessageFlags(ctx context.Context, id string, flags store.Flags) error {
+	raw, err := json.Marshal(flags)
+	if err != nil {
+		return err
+	}
+	return changed(d.db.ExecContext(ctx, `UPDATE messages SET seen=?,starred=?,data=json_set(data,'$.Flags',json(?)) WHERE id=?`, flags.Seen, flags.Flagged, string(raw), id))
+}
+
+func (d *DB) SaveMessageBody(ctx context.Context, m store.Message, attachments []store.Attachment) error {
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := saveMessage(ctx, tx, m); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM attachments WHERE message_id=?`, m.ID); err != nil {
+		return mapped(err)
+	}
+	for _, a := range attachments {
+		if a.MessageID != m.ID {
+			return store.ErrInvalid
+		}
+		if err := saveAttachment(ctx, tx, a); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

@@ -37,11 +37,15 @@ func collect[T any](rows *sql.Rows, err error, read func(scanner) (T, error)) ([
 }
 
 func (d *DB) saveJSON(ctx context.Context, query string, value any, args ...any) error {
+	return saveJSON(ctx, d.db, query, value, args...)
+}
+
+func saveJSON(ctx context.Context, exec executor, query string, value any, args ...any) error {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	_, err = d.db.ExecContext(ctx, query, append(args, string(raw))...)
+	_, err = exec.ExecContext(ctx, query, append(args, string(raw))...)
 	return mapped(err)
 }
 
@@ -139,10 +143,14 @@ func (d *DB) Attachments(ctx context.Context, messageID string) ([]store.Attachm
 }
 
 func (d *DB) SaveAttachment(ctx context.Context, a store.Attachment) error {
+	return saveAttachment(ctx, d.db, a)
+}
+
+func saveAttachment(ctx context.Context, exec executor, a store.Attachment) error {
 	if a.ID == "" || a.MessageID == "" || a.Size < 0 {
 		return store.ErrInvalid
 	}
-	return d.saveJSON(ctx, `INSERT INTO attachments(message_id,id,data) VALUES(?,?,?)
+	return saveJSON(ctx, exec, `INSERT INTO attachments(message_id,id,data) VALUES(?,?,?)
 		ON CONFLICT(message_id,id) DO UPDATE SET data=excluded.data`, a, a.MessageID, a.ID)
 }
 

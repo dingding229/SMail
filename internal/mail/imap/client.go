@@ -19,7 +19,8 @@ type Options struct {
 	SendID  bool
 	Version string
 	// Timeout 为每个阶段的期限；零值使用 15 秒。
-	Timeout time.Duration
+	Timeout  time.Duration
+	OnUpdate func()
 }
 
 func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfig, cred transport.Credentials, opts Options) (*imapclient.Client, error) {
@@ -37,6 +38,22 @@ func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfi
 	code := transport.ConnectFailed
 	err = transport.Interruptible(connection, raw, func() error {
 		config := transport.TLSConfig(server)
+		options := &imapclient.Options{TLSConfig: config, WordDecoder: WordDecoder()}
+		if notify := opts.OnUpdate; notify != nil {
+			options.UnilateralDataHandler = &imapclient.UnilateralDataHandler{
+				Expunge: func(uint32) { notify() },
+				Mailbox: func(data *imapclient.UnilateralDataMailbox) {
+					if data.NumMessages != nil {
+						notify()
+					}
+				},
+				Fetch: func(data *imapclient.FetchMessageData) {
+					for data.Next() != nil {
+					}
+					notify()
+				},
+			}
+		}
 		switch server.Security {
 		case "tls":
 			conn := tls.Client(raw, config)
@@ -44,9 +61,9 @@ func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfi
 				code = transport.TLSFailed
 				return err
 			}
-			client = imapclient.New(conn, nil)
+			client = imapclient.New(conn, options)
 		case "starttls":
-			client, err = imapclient.NewStartTLS(raw, &imapclient.Options{TLSConfig: config})
+			client, err = imapclient.NewStartTLS(raw, options)
 			if err != nil {
 				code = transport.StartTLSFailure(err)
 				return err
@@ -56,7 +73,7 @@ func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfi
 				return err
 			}
 		case "none":
-			client = imapclient.New(raw, nil)
+			client = imapclient.New(raw, options)
 		default:
 			return errors.New("未知的加密模式")
 		}

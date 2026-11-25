@@ -15,6 +15,8 @@
 | `SMAIL_LOG_LEVEL` | `info` | `debug`、`info`、`warn` 或 `error`。 |
 | `SMAIL_TRUSTED_PROXIES` | 空 | 逗号分隔的可信反向代理 CIDR，例如 `192.0.2.7/32,2001:db8::7/128`。仅这些代理能影响登录限流使用的客户端 IP。 |
 | `SMAIL_ALLOW_LOOPBACK_MAIL` | `false` | 在隔离测试环境设为 `true`，允许 IMAP/SMTP 拨号到 IPv4/IPv6 环回地址；不放开链路本地地址或云元数据地址。 |
+| `SMAIL_SYNC_INITIAL_LIMIT` | `500` | 每个文件夹首次同步或 UIDVALIDITY 重建时，最多拉取最近的 N 封邮件头部；允许 `1`–`100000`。 |
+| `SMAIL_SYNC_INTERVAL` | `2m` | 不支持 IMAP IDLE 时的 INBOX 轮询间隔，最短 `1s`。 |
 | `SMAIL_GMAIL_CLIENT_ID`、`SMAIL_GMAIL_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
 | `SMAIL_OUTLOOK_CLIENT_ID`、`SMAIL_OUTLOOK_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
 
@@ -26,6 +28,12 @@
 - 登录限流默认使用 TCP 对端 IP。只有直连对端匹配 `SMAIL_TRUSTED_PROXIES` 时，服务才会从右向左读取 `X-Forwarded-For`，使用第一个不可信 IP；缺失、无法识别或全为可信地址时回退为对端 IP。仅信任实际代理的精确 CIDR，并确保公网入口代理覆盖来访者自带的转发头或正确追加其真实来源地址。
 - IMAP/SMTP 允许自建邮局使用私网地址。连接前校验解析出的 IP 并直接拨号，默认禁止环回，始终禁止链路本地地址（含 `169.254.0.0/16`）。连接和登录各有 15 秒预算；建议使用 `tls` 或 `starttls`，`none` 会明文传输认证信息。自建账户的 `skipTlsVerify` 只影响对应账户、对应协议，建议仅在测试环境使用。
 - 前端目录只应存放可公开的构建产物。`/assets/` 使用一年不可变缓存，文件名应带内容哈希；`index.html` 和 `sw.js` 不缓存。
+
+## 邮箱同步
+
+- 启用的账户启动后立即同步；INBOX 优先使用 IDLE，每次至多 25 分钟。其他文件夹按设置项 `syncIntervalMinutes` 轮询（默认 5 分钟，范围 1–1440 分钟）。手动同步触发当前账户的全部文件夹；已记录认证失败的账户要重新验证并保存凭据后才恢复后台重试。
+- 文件夹计数反映当前本地缓存。首次同步只下载头部和结构，正文、附件元数据、200 字摘要在按需读取后持久化。单封原始邮件的按需读取上限为 32 MiB；不保存附件字节或原始邮件，不对外提供正文 API。
+- 全文索引覆盖主题、往来地址和已缓存的纯文本正文。三字及以上的搜索词使用 FTS5 `trigram`，支持中文子串；一到两字回落为受账户、文件夹等条件约束的字面匹配，短词查询可能较慢。
 
 ## 开发验证
 
@@ -41,3 +49,11 @@ scripts/remote.sh sh 'docker run --rm --name "smail-test-t11-go-$$" \
   -e SMAIL_MAIL_INTEGRATION_HOST=mail.smail.test \
   golang:1.25-bookworm go test -tags=integration -run "^TestMailIntegration$" -count=1 -v ./internal/account'
 ```
+
+同步集成测试使用同一网络和容器配置，把末行测试命令改为：
+
+```sh
+go test -tags=integration -run '^TestIMAPSyncIntegration$' -count=1 -v ./internal/sync
+```
+
+共享样例应已由测试会话导入。测试保留全部 12 封样例，只移动、标记或清理本次投递的邮件。

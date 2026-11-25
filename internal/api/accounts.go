@@ -36,6 +36,9 @@ func responseAccount(a store.Account) accountResponse {
 	out := accountResponse{ID: a.ID, Email: a.Email, Label: a.Label, DisplayName: a.DisplayName, Color: a.Color,
 		Signature: a.Signature, AuthType: a.AuthType, Username: a.Username, IMAP: a.IMAP, SMTP: a.SMTP,
 		Enabled: a.Enabled, Status: a.Status, CreatedAt: a.CreatedAt.UTC()}
+	if out.Status == "error" {
+		out.Status = "connect_error"
+	}
 	if a.ProviderID != "" {
 		out.ProviderID = &a.ProviderID
 	}

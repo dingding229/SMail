@@ -9,6 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/emersion/go-imap/v2/imapclient"
+
 	"smail/internal/crypto"
 	"smail/internal/mail/imap"
 	"smail/internal/mail/smtp"
@@ -28,7 +30,15 @@ type TestResult struct {
 	SMTP ProtocolResult `json:"smtp"`
 }
 
+type SyncControl interface {
+	AccountChanged(string)
+	Request(string)
+}
+
 type Service struct {
+	sync      SyncControl
+	dialer    transport.Dialer
+	version   string
 	repo      store.AccountRepository
 	cipher    *crypto.Cipher
 	catalog   *Catalog
@@ -38,7 +48,7 @@ type Service struct {
 }
 
 func NewService(repo store.AccountRepository, cipher *crypto.Cipher, catalog *Catalog, dialer transport.Dialer, version string, logger *slog.Logger) *Service {
-	return &Service{repo: repo, cipher: cipher, catalog: catalog, logger: logger,
+	return &Service{repo: repo, cipher: cipher, catalog: catalog, logger: logger, dialer: dialer, version: version,
 		checkIMAP: func(ctx context.Context, server store.ServerConfig, cred transport.Credentials, id bool) error {
 			client, err := imap.Open(ctx, dialer, server, cred, imap.Options{SendID: id, Version: version})
 			if err == nil {
@@ -85,6 +95,7 @@ func (s *Service) Create(ctx context.Context, input Input) (store.Account, *Test
 	if err := s.repo.SaveAccount(ctx, a); err != nil {
 		return store.Account{}, nil, err
 	}
+	s.changed(a.ID)
 	return a, nil, nil
 }
 
@@ -99,7 +110,11 @@ func (s *Service) List(ctx context.Context) ([]store.Account, error) {
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
-	return s.repo.DeleteAccount(ctx, id)
+	if err := s.repo.DeleteAccount(ctx, id); err != nil {
+		return err
+	}
+	s.changed(id)
+	return nil
 }
 
 func (s *Service) RequestSync(ctx context.Context, id string) error {
@@ -107,7 +122,10 @@ func (s *Service) RequestSync(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	s.logger.InfoContext(ctx, "已收到邮箱同步请求（同步任务将在后续版本实现）", "account_id", a.ID)
+	if s.sync != nil && a.Enabled {
+		s.sync.Request(a.ID)
+	}
+	s.logger.InfoContext(ctx, "已收到邮箱同步请求", "account_id", a.ID)
 	return nil
 }
 
@@ -186,15 +204,19 @@ func (s *Service) Update(ctx context.Context, id string, patch Patch) (store.Acc
 			}
 		}
 		a.LastError = ""
+		a.SyncAuthBlocked = false
 	}
 	if !a.Enabled {
 		a.Status = "disabled"
+	} else if a.SyncAuthBlocked {
+		a.Status = "auth_error"
 	} else if retest || !before.Enabled {
 		a.Status = "ok"
 	}
 	if err := s.repo.UpdateAccount(ctx, a); err != nil {
 		return store.Account{}, nil, err
 	}
+	s.changed(a.ID)
 	return a, nil, nil
 }
 
@@ -208,16 +230,40 @@ func (s *Service) check(ctx context.Context, a store.Account, password string) T
 	return TestResult{OK: incoming.OK && smtpResult.OK, IMAP: incoming, SMTP: smtpResult}
 }
 
-func (s *Service) imapID(a store.Account) bool {
+// SetSyncControl 在启动 HTTP 服务前绑定同步生命周期。
+func (s *Service) SetSyncControl(control SyncControl) { s.sync = control }
+
+func (s *Service) changed(id string) {
+	if s.sync != nil {
+		s.sync.AccountChanged(id)
+	}
+}
+
+func (s *Service) OpenIMAP(ctx context.Context, a store.Account, update func()) (*imapclient.Client, error) {
+	if a.AuthType != "password" {
+		return nil, &transport.Failure{Code: transport.AuthFailed, Message: "邮箱账户需要重新授权"}
+	}
+	plain, err := s.cipher.Open(a.SealedCredentials, credentialPurpose(a.ID))
+	if err != nil {
+		return nil, &transport.Failure{Code: transport.AuthFailed, Message: "无法解密邮箱凭据，请重新保存凭据"}
+	}
+	defer clear(plain)
+	return imap.Open(ctx, s.dialer, a.IMAP, transport.Credentials{Username: a.Username, Password: string(plain)},
+		imap.Options{SendID: s.imapID(a), Version: s.version, OnUpdate: update})
+}
+
+func (s *Service) imapID(a store.Account) bool { return s.HasQuirk(a, "imap_id") }
+
+func (s *Service) HasQuirk(a store.Account, quirk string) bool {
 	if i, ok := s.catalog.byID[a.ProviderID]; ok {
-		return slices.Contains(s.catalog.providers[i].Quirks, "imap_id")
+		return slices.Contains(s.catalog.providers[i].Quirks, quirk)
 	}
 	domain, _ := emailDomain(a.Email)
-	if i, ok := s.catalog.byDomain[domain]; ok && slices.Contains(s.catalog.providers[i].Quirks, "imap_id") {
+	if i, ok := s.catalog.byDomain[domain]; ok && slices.Contains(s.catalog.providers[i].Quirks, quirk) {
 		return true
 	}
 	for _, p := range s.catalog.providers {
-		if a.IMAP.Host == p.IMAP.Host && slices.Contains(p.Quirks, "imap_id") {
+		if a.IMAP.Host == p.IMAP.Host && slices.Contains(p.Quirks, quirk) {
 			return true
 		}
 	}

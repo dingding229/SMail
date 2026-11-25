@@ -27,6 +27,8 @@ type Config struct {
 	Gmail, Outlook                           OAuth
 	TrustedProxies                           []netip.Prefix
 	AllowLoopbackMail                        bool
+	SyncInterval                             time.Duration
+	SyncInitialLimit                         int
 }
 
 func Load() (Config, error) { return load(os.Getenv) }
@@ -103,6 +105,14 @@ func load(env func(string) string) (Config, error) {
 		c.AllowLoopbackMail = true
 	default:
 		return c, errors.New("SMAIL_ALLOW_LOOPBACK_MAIL 必须是 true 或 false")
+	}
+	c.SyncInterval, err = time.ParseDuration(get("SMAIL_SYNC_INTERVAL", "2m"))
+	if err != nil || c.SyncInterval < time.Second {
+		return c, errors.New("SMAIL_SYNC_INTERVAL 必须是至少 1s 的 Go 时长，例如 2m")
+	}
+	c.SyncInitialLimit, err = strconv.Atoi(get("SMAIL_SYNC_INITIAL_LIMIT", "500"))
+	if err != nil || c.SyncInitialLimit < 1 || c.SyncInitialLimit > 100000 {
+		return c, errors.New("SMAIL_SYNC_INITIAL_LIMIT 必须在 1–100000 之间")
 	}
 	for _, o := range []struct {
 		name  string

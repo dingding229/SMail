@@ -19,6 +19,7 @@ import (
 	"smail/internal/crypto"
 	"smail/internal/mail/transport"
 	"smail/internal/store/factory"
+	mailsync "smail/internal/sync"
 )
 
 func main() {
@@ -54,6 +55,19 @@ func run() error {
 		return fmt.Errorf("加载服务商预设失败: %w", err)
 	}
 	accounts := account.NewService(repo, cipher, providers, transport.Dialer{AllowLoopback: cfg.AllowLoopbackMail}, api.Version, logger)
+	manager := mailsync.New(ctx, repo, accounts.OpenIMAP, mailsync.Config{
+		InitialLimit: cfg.SyncInitialLimit, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk,
+	}, logger)
+	if err := manager.Start(); err != nil { return fmt.Errorf("启动邮箱同步失败: %w", err) }
+	accounts.SetSyncControl(manager)
+	stopped := false
+	defer func() {
+		if !stopped {
+			deadline, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			_ = manager.Stop(deadline)
+		}
+	}()
 	srv := &http.Server{
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
 			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts,
@@ -81,12 +95,18 @@ func run() error {
 	case <-ctx.Done():
 		stop()
 		logger.Info("SMail 正在关闭")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err = srv.Shutdown(shutdownCtx); err != nil {
+		httpCtx, cancelHTTP := context.WithTimeout(shutdownCtx, 10*time.Second)
+		defer cancelHTTP()
+		err = srv.Shutdown(httpCtx)
+		if err != nil {
 			_ = srv.Close()
-			return fmt.Errorf("HTTP 服务未能在期限内关闭: %w", err)
+			err = fmt.Errorf("HTTP 服务未能在期限内关闭: %w", err)
 		}
-		return nil
+		syncErr := manager.Stop(shutdownCtx)
+		stopped = true
+		if syncErr != nil { syncErr=fmt.Errorf("邮箱同步未能在 30 秒内停止: %w",syncErr) }
+		return errors.Join(err,syncErr)
 	}
 }
