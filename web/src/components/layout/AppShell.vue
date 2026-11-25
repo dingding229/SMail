@@ -7,6 +7,7 @@ import { useAccountsStore } from '@/stores/accounts';
 import { useFoldersStore } from '@/stores/folders';
 import { usePwaStore } from '@/stores/pwa';
 import { useRealtimeStore } from '@/stores/realtime';
+import { buildOAuthStartUrl, resolveOAuthProvider } from '@/utils/oauth';
 
 withDefaults(
   defineProps<{
@@ -31,6 +32,17 @@ const expandedAccounts = ref<Record<string, boolean>>({});
 const authErrorAccounts = computed(() =>
   accountsStore.items.filter((a) => a.status === 'auth_error'),
 );
+
+const firstOAuthErrorAccount = computed(
+  () => authErrorAccounts.value.find((a) => a.authType === 'oauth2') ?? null,
+);
+
+function startOAuthReauth(): void {
+  const acc = firstOAuthErrorAccount.value;
+  if (!acc) return;
+  const provider = resolveOAuthProvider(acc.providerId, acc.email);
+  window.location.assign(buildOAuthStartUrl(provider, acc.id));
+}
 
 const unifiedItems = [
   { key: 'inbox', label: messages.nav.inbox, icon: 'inbox' as const, to: '/inbox' },
@@ -337,6 +349,15 @@ onMounted(() => {
         <span>
           邮箱账户「{{ authErrorAccounts.map((a) => a.label || a.email).join('、') }}」认证已失效
         </span>
+        <button
+          v-if="firstOAuthErrorAccount"
+          type="button"
+          class="banner-action"
+          data-testid="global-reauth-btn"
+          @click="startOAuthReauth"
+        >
+          重新授权
+        </button>
         <RouterLink class="banner-action" to="/accounts">前往处理</RouterLink>
       </div>
 

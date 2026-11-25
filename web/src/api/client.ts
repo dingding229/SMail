@@ -8,7 +8,14 @@ export type Address = components['schemas']['Address'];
 export type ApiErrorBody = components['schemas']['Error'];
 export type Attachment = components['schemas']['Attachment'];
 export type AuthType = components['schemas']['AuthType'];
-export type ComposeInput = components['schemas']['ComposeInput'];
+export interface InlineImageInput {
+  uploadId: string;
+  contentId: string;
+}
+
+export type ComposeInput = components['schemas']['ComposeInput'] & {
+  inlineImages?: InlineImageInput[];
+};
 export type FlagPatch = components['schemas']['FlagPatch'];
 export type Flags = components['schemas']['Flags'];
 export type Folder = components['schemas']['Folder'];
@@ -471,6 +478,31 @@ export interface PushSubscriptionInput {
   };
   deviceName?: string;
 }
+
+export interface OAuthConfig {
+  gmail: boolean;
+  outlook: boolean;
+}
+
+export const oauthApi = {
+  getConfig(): Promise<OAuthConfig> {
+    return apiRequest<OAuthConfig>('/oauth/config');
+  },
+};
+
+export interface ContactItem {
+  name?: string;
+  address: string;
+  lastSeenAt?: string;
+  count?: number;
+}
+
+export const contactsApi = {
+  search(q: string, limit = 10): Promise<ContactItem[]> {
+    const sp = new URLSearchParams({ q, limit: String(limit) });
+    return apiRequest<ContactItem[]>(`/contacts?${sp.toString()}`);
+  },
+};
 
 export const pushApi = {
   getVapidKey(): Promise<{ publicKey: string }> {

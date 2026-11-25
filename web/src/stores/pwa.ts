@@ -13,6 +13,7 @@ export const usePwaStore = defineStore('pwa', () => {
   const deferredPrompt = ref<BeforeInstallPromptEvent | null>(null);
   const installed = ref(false);
   let initialized = false;
+  let reloadingForUpdate = false;
 
   const isStandalone = computed(() => {
     if (typeof window === 'undefined') return false;
@@ -74,7 +75,9 @@ export const usePwaStore = defineStore('pwa', () => {
         });
       });
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        window.location.reload();
+        if (reloadingForUpdate) {
+          window.location.reload();
+        }
       });
     } catch {
       // Service Worker 注册失败时不阻塞主应用
@@ -82,6 +85,7 @@ export const usePwaStore = defineStore('pwa', () => {
   }
 
   function applyUpdate(): void {
+    reloadingForUpdate = true;
     if (waitingWorker.value) {
       waitingWorker.value.postMessage({ type: 'SKIP_WAITING' });
     } else {

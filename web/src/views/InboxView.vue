@@ -47,10 +47,10 @@ let observer: IntersectionObserver | null = null;
 let pullStartY = 0;
 
 const forceSwipeDemo = computed(() => route.query.swipe === '1');
+// 仅在列表已向下滚动离开顶部时显示“N 封新邮件 ↑”浮标；已在顶部时直接插入列表不遮挡第一封邮件
 const newMailPillCount = computed(() => {
-  if (messagesStore.pendingNewCount > 0) return messagesStore.pendingNewCount;
-  if (route.query.newmail === '1') return 2;
-  return 0;
+  if (!messagesStore.isScrolledDown) return 0;
+  return messagesStore.pendingNewCount;
 });
 
 function onListScroll(): void {

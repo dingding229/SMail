@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
-import { ApiError, composeApi, messagesApi, type Address, type ComposeInput } from '@/api/client';
+import {
+  ApiError,
+  composeApi,
+  contactsApi,
+  messagesApi,
+  type Address,
+  type ComposeInput,
+  type InlineImageInput,
+} from '@/api/client';
 import AddressChipInput from '@/components/compose/AddressChipInput.vue';
 import RichTextEditor from '@/components/compose/RichTextEditor.vue';
 import AppShell from '@/components/layout/AppShell.vue';
@@ -9,19 +17,23 @@ import { SButton, SDialog, SIcon, SIconButton, SMenu } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 import { useAccountsStore } from '@/stores/accounts';
 import { useFoldersStore } from '@/stores/folders';
-import { useMessagesStore } from '@/stores/messages';
 import { useToastStore } from '@/stores/toast';
 import {
   buildQuotedHtml,
   computeReplyRecipients,
   createDraftAutoSaver,
   createUndoableSend,
-  dedupeAddresses,
   formatSubjectPrefix,
   mentionsAttachment,
   replaceAccountSignature,
 } from '@/utils/compose';
 import { formatFileSize } from '@/utils/date';
+import {
+  extractDraftInlineImageMap,
+  extractReferencedCids,
+  generateContentId,
+  replaceUrlsWithCid,
+} from '@/utils/inlineImages';
 
 interface UploadedAttachmentItem {
   localId: string;
@@ -35,13 +47,19 @@ interface UploadedAttachmentItem {
   error?: string;
 }
 
+interface InlineImageTrack {
+  uploadId: string;
+  contentId: string;
+  previewUrl: string;
+  isBlob: boolean;
+}
+
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 
 const route = useRoute();
 const router = useRouter();
 const accountsStore = useAccountsStore();
 const foldersStore = useFoldersStore();
-const messagesStore = useMessagesStore();
 const toastStore = useToastStore();
 
 const mode = ref<'new' | 'reply' | 'replyAll' | 'forward'>('new');
@@ -54,6 +72,9 @@ const showCcBcc = ref(false);
 const subject = ref('');
 const htmlBody = ref('');
 const attachments = ref<UploadedAttachmentItem[]>([]);
+const inlineImages = ref<InlineImageTrack[]>([]);
+const draftInlineUrlToCid = ref<Map<string, string>>(new Map());
+const editorCompRef = ref<InstanceType<typeof RichTextEditor> | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 const dirty = ref(false);
@@ -78,17 +99,11 @@ const enabledAccounts = computed(() => accountsStore.items.filter((a) => a.enabl
 
 const selectedAccount = computed(() => accountsStore.items.find((a) => a.id === accountId.value));
 
-// 地址自动补全候选来自最近已同步的邮件列表
-const addressSuggestions = computed<Address[]>(() => {
-  const pool: Address[] = [];
-  for (const m of messagesStore.items) {
-    if (m.from?.address) pool.push(m.from);
-    for (const t of m.to ?? []) {
-      if (t.address) pool.push(t);
-    }
-  }
-  return dedupeAddresses(pool);
-});
+// 地址自动补全改用后端 GET /contacts?q= 接口
+async function searchContacts(query: string): Promise<Address[]> {
+  const items = await contactsApi.search(query, 10);
+  return items.map((c) => ({ name: c.name, address: c.address }));
+}
 
 const mobileMoreItems = [
   { id: 'saveDraft', label: '保存草稿' },
@@ -111,6 +126,17 @@ function buildComposePayload(): ComposeInput {
       attachmentId: a.forwardAttachmentId as string,
     }));
 
+  // 将编辑器中的 blob 预览 URL 与草稿签名 URL 统一还原为 cid:<contentId>
+  const urlToCid = new Map<string, string>(draftInlineUrlToCid.value);
+  for (const img of inlineImages.value) {
+    urlToCid.set(img.previewUrl, img.contentId);
+  }
+  const outgoingHtml = replaceUrlsWithCid(htmlBody.value, urlToCid);
+  const referencedCids = extractReferencedCids(outgoingHtml);
+  const activeInlineImages: InlineImageInput[] = inlineImages.value
+    .filter((img) => referencedCids.has(img.contentId))
+    .map((img) => ({ uploadId: img.uploadId, contentId: img.contentId }));
+
   return {
     accountId: accountId.value,
     draftId: autoSaver.getDraftId(),
@@ -118,8 +144,9 @@ function buildComposePayload(): ComposeInput {
     cc: ccList.value.length ? ccList.value : undefined,
     bcc: bccList.value.length ? bccList.value : undefined,
     subject: subject.value,
-    html: htmlBody.value,
+    html: outgoingHtml,
     uploadIds: uploadIds.length ? uploadIds : undefined,
+    inlineImages: activeInlineImages.length ? activeInlineImages : undefined,
     forwardAttachments: forwardAttachments.length ? forwardAttachments : undefined,
     inReplyToMessageId: inReplyToMessageId.value,
     mode: mode.value,
@@ -213,6 +240,28 @@ async function handleDiscard(): Promise<void> {
 function onMobileMore(id: string): void {
   if (id === 'saveDraft') void handleSaveDraftManual();
   else if (id === 'discard') void handleDiscard();
+}
+
+async function handleInlineImages(files: File[]): Promise<void> {
+  for (const file of files) {
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      toastStore.show(`图片「${file.name}」超过 25 MB 上限`, 'danger');
+      continue;
+    }
+    try {
+      const uploaded = await composeApi.uploadAttachment(file);
+      const contentId = generateContentId(file.name.replace(/\.[^.]+$/, ''));
+      const previewUrl = URL.createObjectURL(file);
+      inlineImages.value = [
+        ...inlineImages.value,
+        { uploadId: uploaded.uploadId, contentId, previewUrl, isBlob: true },
+      ];
+      editorCompRef.value?.insertInlineImage(previewUrl, file.name || '内联图片', contentId);
+      markDirty();
+    } catch {
+      toastStore.show(`图片「${file.name || '粘贴图片'}」上传失败`, 'danger');
+    }
+  }
 }
 
 async function handleFiles(files: File[]): Promise<void> {
@@ -417,9 +466,11 @@ onMounted(async () => {
       bccList.value = draft.bcc ?? [];
       if (ccList.value.length || bccList.value.length) showCcBcc.value = true;
       subject.value = draft.subject ?? '';
-      htmlBody.value = draft.html ?? (draft.text ? `<p>${draft.text}</p>` : '');
+      const rawDraftHtml = draft.html ?? (draft.text ? `<p>${draft.text}</p>` : '');
+      htmlBody.value = rawDraftHtml;
+      draftInlineUrlToCid.value = extractDraftInlineImageMap(rawDraftHtml, draft.attachments ?? []);
       attachments.value = (draft.attachments ?? [])
-        .filter((a) => Boolean(a.id))
+        .filter((a) => Boolean(a.id) && !(a.inline && a.contentId))
         .map((a) => ({
           localId: `draft-${a.id}`,
           forwardMessageId: draft.id,
@@ -474,6 +525,9 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onBeforeUnload);
   autoSaver.cancel();
   undoableSend.clear();
+  for (const img of inlineImages.value) {
+    if (img.isBlob) URL.revokeObjectURL(img.previewUrl);
+  }
 });
 </script>
 
@@ -555,7 +609,11 @@ onBeforeUnmount(() => {
         <div class="compose-row">
           <label class="compose-label" for="compose-to">收件人</label>
           <div class="compose-row__main">
-            <AddressChipInput id="compose-to" v-model="toList" :suggestions="addressSuggestions" />
+            <AddressChipInput
+              id="compose-to"
+              v-model="toList"
+              :fetch-suggestions="searchContacts"
+            />
             <p v-if="recipientError" class="inline-err" role="alert">{{ recipientError }}</p>
           </div>
           <button type="button" class="cc-toggle" @click="showCcBcc = !showCcBcc">抄送/密送</button>
@@ -568,7 +626,7 @@ onBeforeUnmount(() => {
             id="compose-cc"
             v-model="ccList"
             placeholder="添加抄送人…"
-            :suggestions="addressSuggestions"
+            :fetch-suggestions="searchContacts"
           />
         </div>
         <div v-if="showCcBcc" class="compose-row">
@@ -577,7 +635,7 @@ onBeforeUnmount(() => {
             id="compose-bcc"
             v-model="bccList"
             placeholder="添加密送人…"
-            :suggestions="addressSuggestions"
+            :fetch-suggestions="searchContacts"
           />
         </div>
 
@@ -595,8 +653,10 @@ onBeforeUnmount(() => {
 
         <!-- 富文本编辑器 -->
         <RichTextEditor
+          ref="editorCompRef"
           v-model="htmlBody"
           :force-keyboard-offset="forceKeyboardOffset"
+          @inline-images="handleInlineImages"
           @paste-files="handleFiles"
           @drop-files="handleFiles"
           @keyboard-change="(open) => (keyboardOpen = open)"

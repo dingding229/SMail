@@ -3,8 +3,10 @@ import { computed, reactive, ref, watch } from 'vue';
 import {
   accountsApi,
   ApiError,
+  oauthApi,
   providersApi,
   type AccountInput,
+  type OAuthConfig,
   type Provider,
   type Security,
   type TestResult,
@@ -13,6 +15,7 @@ import { SButton, SDialog, SIcon, SInput, SPasswordInput, SSelect } from '@/comp
 import { messages } from '@/i18n/zh-CN';
 import { ACCOUNT_COLOR_PALETTE, useAccountsStore } from '@/stores/accounts';
 import { useToastStore } from '@/stores/toast';
+import { buildOAuthStartUrl } from '@/utils/oauth';
 
 const props = defineProps<{
   open: boolean;
@@ -58,6 +61,15 @@ const testing = ref(false);
 const saving = ref(false);
 const testResult = ref<TestResult | null>(null);
 const generalError = ref('');
+const oauthConfig = ref<OAuthConfig>({ gmail: false, outlook: false });
+
+const oauthProvider = computed<'gmail' | 'outlook' | null>(() => {
+  const p = detectedProvider.value;
+  if (!p) return null;
+  if (p.oauthProvider === 'gmail' || p.id === 'gmail') return 'gmail';
+  if (p.oauthProvider === 'outlook' || p.id === 'outlook') return 'outlook';
+  return null;
+});
 
 const isOAuthOnly = computed(() => {
   const p = detectedProvider.value;
@@ -67,11 +79,31 @@ const isOAuthOnly = computed(() => {
   return authTypes.length > 0 && !authTypes.includes('password');
 });
 
+const isOAuthConfigured = computed(() => {
+  if (oauthProvider.value === 'gmail') return oauthConfig.value.gmail;
+  if (oauthProvider.value === 'outlook') return oauthConfig.value.outlook;
+  return false;
+});
+
+function startOAuth(provider: 'gmail' | 'outlook'): void {
+  // 必须使用顶层整页跳转，不能用 fetch
+  window.location.assign(buildOAuthStartUrl(provider));
+}
+
+async function loadOAuthConfig(): Promise<void> {
+  try {
+    oauthConfig.value = await oauthApi.getConfig();
+  } catch {
+    oauthConfig.value = { gmail: false, outlook: false };
+  }
+}
+
 watch(
   () => props.open,
   (isOpen) => {
     if (isOpen) {
       resetForm();
+      void loadOAuthConfig();
     }
   },
 );
@@ -252,12 +284,52 @@ async function handleSave(): Promise<void> {
         </a>
       </div>
 
-      <div v-if="isOAuthOnly" class="warn-box" role="alert">
-        <SIcon name="alert" :size="16" />
-        <span>{{ messages.accounts.oauthNotReady }}</span>
+      <!-- Outlook（仅 OAuth） -->
+      <div v-if="isOAuthOnly" class="oauth-card">
+        <template v-if="oauthProvider === 'outlook' && isOAuthConfigured">
+          <p class="oauth-card__desc">
+            Microsoft / Outlook 邮箱需通过 OAuth 2.0 授权接入，点击下方按钮将跳转至 Microsoft
+            登录页完成授权。
+          </p>
+          <SButton
+            type="button"
+            variant="primary"
+            data-testid="oauth-outlook-btn"
+            @click="startOAuth('outlook')"
+          >
+            使用 Microsoft 授权
+          </SButton>
+        </template>
+        <div v-else class="warn-box" role="alert">
+          <SIcon name="alert" :size="16" />
+          <span>管理员尚未配置 Microsoft OAuth，见部署文档。</span>
+        </div>
       </div>
 
       <template v-else>
+        <!-- Gmail 场景：保留应用专用密码作为默认方式，同时在已配置时提供 Google OAuth -->
+        <div v-if="oauthProvider === 'gmail'" class="oauth-card">
+          <div class="oauth-card__head">
+            <strong>连接方式</strong>
+            <span class="oauth-card__tag">默认：应用专用密码</span>
+          </div>
+          <p class="oauth-card__desc">
+            个人长期使用推荐在 Google
+            账户开启两步验证后生成「应用专用密码」填入下方密码框（稳定且不会在测试期 7 天失效）。
+          </p>
+          <div v-if="isOAuthConfigured" class="oauth-card__alt">
+            <SButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-testid="oauth-gmail-btn"
+              @click="startOAuth('gmail')"
+            >
+              使用 Google 授权
+            </SButton>
+            <span class="oauth-card__hint">或直接跳转到 Google 页面 OAuth 授权</span>
+          </div>
+        </div>
         <div class="two-col">
           <SInput
             id="wizard-label"
@@ -454,8 +526,55 @@ async function handleSave(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-height: 75vh;
-  overflow-y: auto;
+}
+
+.wizard-form > * {
+  flex-shrink: 0;
+}
+
+.oauth-card {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface-subtle);
+  border: 1px solid var(--color-border-default);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.oauth-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.oauth-card__tag {
+  font-size: var(--text-xs);
+  color: var(--color-brand-text);
+  background: var(--color-brand-soft);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+
+.oauth-card__desc {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  line-height: var(--leading-normal);
+}
+
+.oauth-card__alt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.oauth-card__hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
 }
 
 .email-row {
@@ -567,12 +686,13 @@ async function handleSave(): Promise<void> {
 .advanced-section {
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .advanced-toggle {
   width: 100%;
   padding: 10px 12px;
+  border-radius: var(--radius-md);
   background: var(--color-bg-surface-subtle);
   display: flex;
   align-items: center;
@@ -615,6 +735,7 @@ async function handleSave(): Promise<void> {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 36px;
   font-size: var(--text-xs);
   color: var(--color-text-secondary);
   cursor: pointer;

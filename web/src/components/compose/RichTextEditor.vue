@@ -18,6 +18,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: string];
   'paste-files': [files: File[]];
   'drop-files': [files: File[]];
+  'inline-images': [files: File[]];
   'keyboard-change': [open: boolean];
 }>();
 
@@ -69,11 +70,52 @@ function insertLink(): void {
   }
 }
 
+function splitImageFiles(files: File[]): { images: File[]; others: File[] } {
+  const images: File[] = [];
+  const others: File[] = [];
+  for (const f of files) {
+    if ((f.type || '').toLowerCase().startsWith('image/')) {
+      images.push(f);
+    } else {
+      others.push(f);
+    }
+  }
+  return { images, others };
+}
+
+function insertInlineImage(previewUrl: string, alt: string, contentId: string): void {
+  if (!editorRef.value) return;
+  editorRef.value.focus();
+  const img = document.createElement('img');
+  img.src = previewUrl;
+  img.alt = alt || '内联图片';
+  img.setAttribute('data-smail-cid', contentId);
+  img.style.maxWidth = '100%';
+  img.style.height = 'auto';
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && editorRef.value.contains(sel.anchorNode)) {
+    const range = sel.getRangeAt(0);
+    range.deleteContents();
+    range.insertNode(img);
+    range.setStartAfter(img);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  } else {
+    editorRef.value.appendChild(img);
+  }
+  emitCurrentHtml();
+}
+
+defineExpose({ insertInlineImage });
+
 function onPaste(e: ClipboardEvent): void {
   const files = Array.from(e.clipboardData?.files ?? []);
   if (files.length > 0) {
     e.preventDefault();
-    emit('paste-files', files);
+    const { images, others } = splitImageFiles(files);
+    if (images.length > 0) emit('inline-images', images);
+    if (others.length > 0) emit('paste-files', others);
     return;
   }
   const html = e.clipboardData?.getData('text/html');
@@ -90,7 +132,9 @@ function onDrop(e: DragEvent): void {
   const files = Array.from(e.dataTransfer?.files ?? []);
   if (files.length > 0) {
     e.preventDefault();
-    emit('drop-files', files);
+    const { images, others } = splitImageFiles(files);
+    if (images.length > 0) emit('inline-images', images);
+    if (others.length > 0) emit('drop-files', others);
   }
 }
 

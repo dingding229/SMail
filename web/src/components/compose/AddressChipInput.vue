@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Address } from '@/api/client';
 import { dedupeAddresses, parseAddressInput } from '@/utils/compose';
 
@@ -9,11 +9,15 @@ const props = withDefaults(
     id?: string;
     placeholder?: string;
     suggestions?: Address[];
+    fetchSuggestions?: (query: string) => Promise<Address[]>;
+    debounceMs?: number;
   }>(),
   {
     id: undefined,
     placeholder: '输入邮箱后按回车添加…',
     suggestions: () => [],
+    fetchSuggestions: undefined,
+    debounceMs: 150,
   },
 );
 
@@ -24,19 +28,79 @@ const emit = defineEmits<{
 const inputText = ref('');
 const invalidHint = ref('');
 const focused = ref(false);
+const remoteResults = ref<Address[]>([]);
+const activeIndex = ref(-1);
+
+let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let requestSeq = 0;
 
 const filteredSuggestions = computed(() => {
   const q = inputText.value.trim().toLowerCase();
   if (!q || !focused.value) return [];
   const existing = new Set(props.modelValue.map((a) => a.address.toLowerCase()));
-  return props.suggestions
+  const pool = props.fetchSuggestions ? remoteResults.value : props.suggestions;
+  return pool
     .filter((s) => {
       const addr = s.address.toLowerCase();
       if (existing.has(addr)) return false;
+      if (props.fetchSuggestions) return true;
       return addr.includes(q) || (s.name ?? '').toLowerCase().includes(q);
     })
-    .slice(0, 6);
+    .slice(0, 8);
 });
+
+watch(filteredSuggestions, (list) => {
+  if (list.length === 0) {
+    activeIndex.value = -1;
+  } else if (activeIndex.value < 0 || activeIndex.value >= list.length) {
+    activeIndex.value = 0;
+  }
+});
+
+watch(inputText, (val) => {
+  if (!props.fetchSuggestions) return;
+  if (debounceTimer !== null) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  const q = val.trim();
+  if (!q) {
+    remoteResults.value = [];
+    return;
+  }
+  const seq = ++requestSeq;
+  debounceTimer = setTimeout(async () => {
+    try {
+      const items = await props.fetchSuggestions!(q);
+      if (seq === requestSeq) {
+        remoteResults.value = Array.isArray(items) ? items : [];
+      }
+    } catch {
+      if (seq === requestSeq) {
+        remoteResults.value = [];
+      }
+    }
+  }, props.debounceMs);
+});
+
+onBeforeUnmount(() => {
+  if (debounceTimer !== null) clearTimeout(debounceTimer);
+});
+
+function splitHighlight(text: string, query: string): Array<{ text: string; match: boolean }> {
+  const q = query.trim();
+  if (!q) return [{ text, match: false }];
+  const lower = text.toLowerCase();
+  const idx = lower.indexOf(q.toLowerCase());
+  if (idx < 0) return [{ text, match: false }];
+  const parts: Array<{ text: string; match: boolean }> = [];
+  if (idx > 0) parts.push({ text: text.slice(0, idx), match: false });
+  parts.push({ text: text.slice(idx, idx + q.length), match: true });
+  if (idx + q.length < text.length) {
+    parts.push({ text: text.slice(idx + q.length), match: false });
+  }
+  return parts;
+}
 
 function commitRaw(raw: string): void {
   invalidHint.value = '';
@@ -50,11 +114,39 @@ function commitRaw(raw: string): void {
     inputText.value = invalid.join(', ');
   } else {
     inputText.value = '';
+    remoteResults.value = [];
   }
 }
 
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Enter' || e.key === ',' || e.key === ';') {
+  const list = filteredSuggestions.value;
+  if (e.key === 'ArrowDown' && list.length > 0) {
+    e.preventDefault();
+    activeIndex.value = (activeIndex.value + 1) % list.length;
+    return;
+  }
+  if (e.key === 'ArrowUp' && list.length > 0) {
+    e.preventDefault();
+    activeIndex.value = (activeIndex.value - 1 + list.length) % list.length;
+    return;
+  }
+  if (e.key === 'Escape' && list.length > 0) {
+    e.preventDefault();
+    remoteResults.value = [];
+    activeIndex.value = -1;
+    return;
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const picked = list[activeIndex.value];
+    if (picked) {
+      pickSuggestion(picked);
+    } else {
+      commitRaw(inputText.value);
+    }
+    return;
+  }
+  if (e.key === ',' || e.key === ';') {
     e.preventDefault();
     commitRaw(inputText.value);
   } else if (e.key === 'Backspace' && !inputText.value && props.modelValue.length > 0) {
@@ -76,14 +168,15 @@ function onBlur(): void {
     if (inputText.value.trim()) {
       commitRaw(inputText.value);
     }
-  }, 120);
+  }, 140);
 }
 
 function pickSuggestion(addr: Address): void {
   emit('update:modelValue', dedupeAddresses([...props.modelValue, addr]));
   inputText.value = '';
+  remoteResults.value = [];
+  activeIndex.value = -1;
   invalidHint.value = '';
-  focused.value = false;
 }
 
 function removeAt(index: number): void {
@@ -116,6 +209,9 @@ function removeAt(index: number): void {
         class="chip-input"
         :placeholder="modelValue.length === 0 ? placeholder : ''"
         autocomplete="off"
+        role="combobox"
+        :aria-expanded="filteredSuggestions.length > 0"
+        aria-autocomplete="list"
         @focus="focused = true"
         @blur="onBlur"
         @keydown="onKeydown"
@@ -125,11 +221,36 @@ function removeAt(index: number): void {
 
     <p v-if="invalidHint" class="chip-err" role="alert">{{ invalidHint }}</p>
 
-    <ul v-if="filteredSuggestions.length > 0" class="suggest-list" role="listbox">
-      <li v-for="s in filteredSuggestions" :key="s.address">
-        <button type="button" class="suggest-item" @mousedown.prevent="pickSuggestion(s)">
-          <span v-if="s.name" class="suggest-name">{{ s.name }}</span>
-          <span class="mono suggest-addr">{{ s.address }}</span>
+    <ul
+      v-if="filteredSuggestions.length > 0"
+      class="suggest-list"
+      data-testid="contact-suggest-list"
+      role="listbox"
+    >
+      <li
+        v-for="(s, idx) in filteredSuggestions"
+        :key="s.address"
+        role="option"
+        :aria-selected="idx === activeIndex"
+      >
+        <button
+          type="button"
+          :class="['suggest-item', { 'is-active': idx === activeIndex }]"
+          @mouseenter="activeIndex = idx"
+          @mousedown.prevent="pickSuggestion(s)"
+        >
+          <span v-if="s.name" class="suggest-name">
+            <template v-for="(seg, si) in splitHighlight(s.name, inputText)" :key="si">
+              <mark v-if="seg.match" class="suggest-mark">{{ seg.text }}</mark>
+              <template v-else>{{ seg.text }}</template>
+            </template>
+          </span>
+          <span class="mono suggest-addr">
+            <template v-for="(seg, si) in splitHighlight(s.address, inputText)" :key="si">
+              <mark v-if="seg.match" class="suggest-mark">{{ seg.text }}</mark>
+              <template v-else>{{ seg.text }}</template>
+            </template>
+          </span>
         </button>
       </li>
     </ul>
@@ -231,16 +352,25 @@ function removeAt(index: number): void {
   text-align: left;
 }
 
-.suggest-item:hover {
+.suggest-item:hover,
+.suggest-item.is-active {
   background: var(--color-bg-hover);
 }
 
 .suggest-name {
   font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
 }
 
 .suggest-addr {
   font-size: var(--text-xs);
   color: var(--color-text-tertiary);
+}
+
+.suggest-mark {
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  border-radius: 2px;
+  padding: 0 1px;
 }
 </style>

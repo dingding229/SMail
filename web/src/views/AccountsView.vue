@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { ApiError, type Account } from '@/api/client';
 import AccountEditDialog from '@/components/accounts/AccountEditDialog.vue';
 import AccountWizardDialog from '@/components/accounts/AccountWizardDialog.vue';
@@ -10,8 +10,16 @@ import { messages } from '@/i18n/zh-CN';
 import { useAccountsStore } from '@/stores/accounts';
 import { useFoldersStore } from '@/stores/folders';
 import { useToastStore } from '@/stores/toast';
+import {
+  buildOAuthStartUrl,
+  parseOAuthCallback,
+  resolveOAuthProvider,
+  stripOAuthQuery,
+  type OAuthCallbackInfo,
+} from '@/utils/oauth';
 
 const route = useRoute();
+const router = useRouter();
 const accountsStore = useAccountsStore();
 const foldersStore = useFoldersStore();
 const toastStore = useToastStore();
@@ -21,6 +29,18 @@ const editingAccount = ref<Account | null>(null);
 const deletingAccount = ref<Account | null>(null);
 const syncingId = ref<string | null>(null);
 const deleting = ref(false);
+const oauthNotice = ref<OAuthCallbackInfo | null>(null);
+
+function needsOAuthReauth(acc: Account): boolean {
+  return (
+    acc.authType === 'oauth2' && (acc.status === 'auth_error' || acc.status === 'needs_reauth')
+  );
+}
+
+function handleReauthorize(acc: Account): void {
+  const provider = resolveOAuthProvider(acc.providerId, acc.email);
+  window.location.assign(buildOAuthStartUrl(provider, acc.id));
+}
 
 function statusVariant(
   status: Account['status'],
@@ -64,6 +84,15 @@ async function confirmDelete(): Promise<void> {
 }
 
 onMounted(async () => {
+  const cb = parseOAuthCallback(route.query);
+  if (cb) {
+    oauthNotice.value = cb;
+    toastStore.show(cb.message, cb.status === 'success' ? 'success' : 'danger', 6000);
+    await router.replace({ path: route.path, query: stripOAuthQuery(route.query) });
+    if (cb.status === 'success') {
+      void foldersStore.fetchFolders(true);
+    }
+  }
   await accountsStore.fetchAccounts(true);
   if (route.query.wizard === '1') {
     wizardOpen.value = true;
@@ -81,6 +110,27 @@ onMounted(async () => {
 
     <div class="accounts-wrap">
       <p class="accounts-intro">{{ messages.accounts.intro }}</p>
+
+      <div
+        v-if="oauthNotice"
+        :class="[
+          'oauth-banner',
+          oauthNotice.status === 'success' ? 'oauth-banner--success' : 'oauth-banner--danger',
+        ]"
+        data-testid="oauth-callback-banner"
+        role="status"
+      >
+        <SIcon :name="oauthNotice.status === 'success' ? 'check' : 'alert'" :size="16" />
+        <span>{{ oauthNotice.message }}</span>
+        <button
+          type="button"
+          class="oauth-banner__close"
+          aria-label="关闭提示"
+          @click="oauthNotice = null"
+        >
+          ×
+        </button>
+      </div>
 
       <div v-if="accountsStore.loading && accountsStore.items.length === 0" class="skeleton-list">
         <SSkeleton v-for="i in 3" :key="i" height="76px" radius="var(--radius-lg)" />
@@ -128,6 +178,15 @@ onMounted(async () => {
             </div>
 
             <div class="account-actions">
+              <SButton
+                v-if="needsOAuthReauth(acc)"
+                variant="primary"
+                size="sm"
+                data-testid="reauth-btn"
+                @click="handleReauthorize(acc)"
+              >
+                重新授权
+              </SButton>
               <SButton
                 variant="secondary"
                 size="sm"
@@ -201,6 +260,34 @@ onMounted(async () => {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
+}
+
+.oauth-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.oauth-banner--success {
+  background: var(--color-success-soft);
+  border: 1px solid var(--color-success-border);
+  color: var(--color-success-text);
+}
+
+.oauth-banner--danger {
+  background: var(--color-danger-soft);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-text);
+}
+
+.oauth-banner__close {
+  margin-left: auto;
+  padding: 0 6px;
+  font-size: 16px;
+  color: inherit;
 }
 
 .skeleton-list,

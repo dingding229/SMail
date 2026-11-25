@@ -58,7 +58,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
 .s-dialog {
   width: 100%;
-  max-width: 460px;
+  max-width: 480px;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
   background: var(--color-bg-surface-elevated);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-lg);
@@ -67,6 +70,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 }
 
 .s-dialog__head {
+  flex-shrink: 0;
   padding: 14px 18px;
   border-bottom: 1px solid var(--color-border-subtle);
   display: flex;
@@ -82,10 +86,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 }
 
 .s-dialog__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 18px;
 }
 
 .s-dialog__footer {
+  flex-shrink: 0;
   padding: 12px 18px;
   border-top: 1px solid var(--color-border-subtle);
   display: flex;
