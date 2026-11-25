@@ -5,11 +5,15 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/textproto"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/emersion/go-sasl"
+	protocol "github.com/emersion/go-smtp"
 
 	"smail/internal/mail/transport"
 	"smail/internal/store"
@@ -112,4 +116,65 @@ func serveLogin(raw net.Conn, correct bool) error {
 		return send("235 2.7.0 OK")
 	}
 	return send(fmt.Sprintf("535 5.7.8 rejected secret %s", password))
+}
+
+type oauthSMTPSession struct{}
+
+func (*oauthSMTPSession) Reset()                                   {}
+func (*oauthSMTPSession) Logout() error                            { return nil }
+func (*oauthSMTPSession) Mail(string, *protocol.MailOptions) error { return nil }
+func (*oauthSMTPSession) Rcpt(string, *protocol.RcptOptions) error { return nil }
+func (*oauthSMTPSession) Data(r io.Reader) error                   { _, err := io.Copy(io.Discard, r); return err }
+func (*oauthSMTPSession) AuthMechanisms() []string                 { return []string{"XOAUTH2"} }
+func (*oauthSMTPSession) Auth(mech string) (sasl.Server, error) {
+	if mech != "XOAUTH2" {
+		return nil, errors.New("未使用 XOAUTH2")
+	}
+	return &oauthSMTPSASL{}, nil
+}
+
+type oauthSMTPSASL struct{ challenged bool }
+
+func (s *oauthSMTPSASL) Next(response []byte) ([]byte, bool, error) {
+	if response == nil && !s.challenged {
+		return []byte{}, false, nil
+	}
+	if string(response) == "user=fixture@fixture.test\x01auth=Bearer fixture-token\x01\x01" {
+		return nil, true, nil
+	}
+	if !s.challenged {
+		s.challenged = true
+		return []byte(`{"status":"401"}`), false, nil
+	}
+	if len(response) != 0 {
+		return nil, false, errors.New("XOAUTH2 失败挑战必须收到空响应")
+	}
+	return nil, false, &protocol.SMTPError{Code: 535, Message: "模拟 SMTP 认证拒绝 fixture-wrong-token"}
+}
+
+func TestXOAUTH2SMTP(t *testing.T) {
+	server := protocol.NewServer(protocol.BackendFunc(func(*protocol.Conn) (protocol.Session, error) { return &oauthSMTPSession{}, nil }))
+	server.Domain, server.AllowInsecureAuth = "fixture.test", true
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); _ = server.Serve(ln) }()
+	t.Cleanup(func() { _ = ln.Close(); _ = server.Close(); <-done })
+	cfg := store.ServerConfig{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: "none"}
+	for _, token := range []string{"fixture-token", "fixture-wrong-token"} {
+		client, err := Open(context.Background(), transport.Dialer{AllowLoopback: true}, cfg, transport.Credentials{Username: "fixture@fixture.test", AccessToken: token}, 2*time.Second)
+		if token == "fixture-token" {
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = client.Close()
+		} else {
+			var fail *transport.Failure
+			if client != nil || !errors.As(err, &fail) || fail.Code != transport.AuthFailed || strings.Contains(err.Error(), token) {
+				t.Fatal("SMTP XOAUTH2 失败未脱敏或归类")
+			}
+		}
+	}
 }

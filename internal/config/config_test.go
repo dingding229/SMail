@@ -22,7 +22,7 @@ func TestLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 		if cfg.SecretKey != key || cfg.Listen != ":8080" || cfg.DBDriver != "sqlite" || cfg.DBDSN != filepath.Join("/data", "smail.db") ||
-			cfg.WebDir != "/app/web" || cfg.SessionTTL != 720*time.Hour || cfg.LogLevel != slog.LevelInfo || cfg.SecureCookie() {
+			cfg.OutlookTenant != "common" || cfg.WebDir != "/app/web" || cfg.SessionTTL != 720*time.Hour || cfg.LogLevel != slog.LevelInfo || cfg.SecureCookie() {
 			t.Fatal("默认配置不正确")
 		}
 	}
@@ -39,6 +39,7 @@ func TestValidation(t *testing.T) {
 		{"SMAIL_SESSION_TTL", "0s", "SMAIL_SESSION_TTL"},
 		{"SMAIL_LOG_LEVEL", "trace", "SMAIL_LOG_LEVEL"},
 		{"SMAIL_GMAIL_CLIENT_ID", "fake-id", "SMAIL_GMAIL_CLIENT_ID"},
+		{"SMAIL_OUTLOOK_TENANT", "other/tenant", "SMAIL_OUTLOOK_TENANT"},
 	} {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
 			_, err := load(func(name string) string {
@@ -82,5 +83,22 @@ func TestNetworkOptions(t *testing.T) {
 	env["SMAIL_ALLOW_LOOPBACK_MAIL"] = "yes"
 	if _, err := load(loadEnv); err == nil || !strings.Contains(err.Error(), "SMAIL_ALLOW_LOOPBACK_MAIL") {
 		t.Fatal("应拒绝无效的环回开关")
+	}
+}
+
+func TestOutlookTenant(t *testing.T) {
+	for _, tenant := range []string{"common", "organizations", "consumers", "12345678-1234-1234-1234-123456789abc"} {
+		cfg, err := load(func(name string) string {
+			if name == "SMAIL_OUTLOOK_TENANT" {
+				return strings.ToUpper(tenant)
+			}
+			if name == "SMAIL_SECRET_KEY" {
+				return strings.Repeat("ab", 32)
+			}
+			return ""
+		})
+		if err != nil || cfg.OutlookTenant != tenant {
+			t.Fatalf("Outlook 租户配置错误：%v", err)
+		}
 	}
 }

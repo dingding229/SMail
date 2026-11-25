@@ -17,10 +17,16 @@ import (
 	"smail/internal/auth"
 	"smail/internal/crypto"
 	"smail/internal/mail/transport"
+	"smail/internal/oauth"
 	"smail/internal/store/sqlite"
 )
 
 func newTestAPI(t *testing.T, root string) http.Handler {
+	t.Helper()
+	return newTestAPIWithOAuth(t, root, nil)
+}
+
+func newTestAPIWithOAuth(t *testing.T, root string, oauthService *oauth.Service) http.Handler {
 	t.Helper()
 	db, err := sqlite.New(context.Background(), filepath.Join(t.TempDir(), "api.db"))
 	if err != nil {
@@ -37,7 +43,7 @@ func newTestAPI(t *testing.T, root string) http.Handler {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return New(auth.New(db, cipher, key, time.Hour), catalog, logger, Options{SecureCookie: true, WebDir: root,
+	return New(auth.New(db, cipher, key, time.Hour), catalog, logger, Options{SecureCookie: true, WebDir: root, OAuth: oauthService,
 		Accounts: account.NewService(db, cipher, catalog, transport.Dialer{}, Version, logger)})
 }
 

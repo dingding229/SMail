@@ -22,8 +22,10 @@ import (
 	"smail/internal/events"
 	"smail/internal/mail/transport"
 	"smail/internal/mailview"
+	"smail/internal/oauth"
 	"smail/internal/push"
 	"smail/internal/settings"
+	"smail/internal/store"
 	"smail/internal/store/factory"
 	mailsync "smail/internal/sync"
 )
@@ -92,8 +94,13 @@ func run() error {
 	defer func() { cancelPush(); <-pushDone }()
 	bus := events.New()
 	defer bus.Close()
+	notifier := events.Fanout{cache, events.NewNotifier(bus, repo), pushService}
+	oauthService := oauth.New(cfg)
+	accounts.SetOAuth(oauthService, func(ctx context.Context, a store.Account) {
+		notifier.Notify(ctx, mailsync.Event{Kind: mailsync.AccountStatusChanged, AccountID: a.ID, Status: a.Status, LastError: a.LastError})
+	})
 	manager := mailsync.New(ctx, repo, accounts.OpenIMAP, mailsync.Config{
-		InitialLimit: cfg.SyncInitialLimit, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, Notifier: events.Fanout{cache, events.NewNotifier(bus, repo), pushService},
+		InitialLimit: cfg.SyncInitialLimit, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, Notifier: notifier,
 	}, logger)
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("启动邮箱同步失败: %w", err)
@@ -132,7 +139,7 @@ func run() error {
 	defer func() { cancelCleanup(); <-cleanupDone }()
 	srv := &http.Server{
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
-			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts, Version: version,
+			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts, OAuth: oauthService, Version: version,
 			Realtime: &api.RealtimeOptions{Bus: bus, Push: pushService, Settings: preferences},
 			Compose:  composer,
 			Mail:     &api.MailOptions{Repo: repo, Search: search, Sync: manager, Signer: mailview.NewSigner(cfg.SecretKey), Cache: cache},

@@ -1,8 +1,13 @@
 package transport
 
-import "github.com/emersion/go-sasl"
+import (
+	"errors"
+	"strings"
 
-// Credentials 由调用方提供凭据；访问令牌的获取与刷新留给 OAuth 任务。
+	"github.com/emersion/go-sasl"
+)
+
+// Credentials 由调用方提供凭据；OAuth 访问令牌已由账户服务取得。
 type Credentials struct {
 	Username    string
 	Password    string
@@ -14,6 +19,9 @@ func (c Credentials) XOAUTH2() sasl.Client { return &xoauth2{c.Username, c.Acces
 type xoauth2 struct{ username, token string }
 
 func (c *xoauth2) Start() (string, []byte, error) {
+	if c.username == "" || c.token == "" || strings.ContainsAny(c.username+c.token, "\x00\x01\r\n") {
+		return "", nil, errors.New("XOAUTH2 凭据无效")
+	}
 	return "XOAUTH2", []byte("user=" + c.username + "\x01auth=Bearer " + c.token + "\x01\x01"), nil
 }
 

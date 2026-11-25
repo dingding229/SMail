@@ -8,7 +8,7 @@ import (
 	"smail/internal/store"
 )
 
-var ErrOAuth = errors.New("OAuth 授权将在后续版本开放")
+var ErrOAuth = errors.New("请通过 /oauth/{provider}/start 添加 OAuth 账户")
 
 type InputError string
 

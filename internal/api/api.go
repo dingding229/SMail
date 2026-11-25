@@ -17,6 +17,7 @@ import (
 	"smail/internal/account"
 	"smail/internal/auth"
 	"smail/internal/compose"
+	"smail/internal/oauth"
 	"smail/internal/store"
 )
 
@@ -32,6 +33,7 @@ type Options struct {
 	WebDir         string
 	TrustedProxies []netip.Prefix
 	Accounts       *account.Service
+	OAuth          *oauth.Service
 	Mail           *MailOptions
 	Compose        *compose.Service
 	Realtime       *RealtimeOptions
@@ -41,6 +43,7 @@ type server struct {
 	auth           *auth.Service
 	providers      *account.Catalog
 	accounts       *account.Service
+	oauth          *oauth.Service
 	mail           *mailEndpoints
 	compose        *compose.Service
 	realtime       *RealtimeOptions
@@ -51,7 +54,7 @@ type server struct {
 }
 
 func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger, opts Options) http.Handler {
-	s := &server{auth: service, providers: providers, accounts: opts.Accounts, compose: opts.Compose, realtime: opts.Realtime, logger: logger, secure: opts.SecureCookie,
+	s := &server{auth: service, providers: providers, accounts: opts.Accounts, oauth: opts.OAuth, compose: opts.Compose, realtime: opts.Realtime, logger: logger, secure: opts.SecureCookie,
 		trustedProxies: append([]netip.Prefix(nil), opts.TrustedProxies...),
 		limiter:        loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
 	r := chi.NewRouter()
@@ -65,6 +68,9 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 		r.NotFound(notFound)
 		r.MethodNotAllowed(methodNotAllowed)
 		r.Route("/v1", func(r chi.Router) {
+			r.Get("/oauth/config", s.protected(s.oauthConfig))
+			r.Get("/oauth/{provider}/start", s.protected(s.oauthStart))
+			r.Get("/oauth/{provider}/callback", s.oauthCallback)
 			if opts.Realtime != nil {
 				s.mountRealtime(r)
 			}

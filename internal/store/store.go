@@ -75,6 +75,10 @@ type AccountRepository interface {
 	SaveAccount(context.Context, Account) error
 	// UpdateAccount 只更新既有账户，且要求 Revision 与读取时一致。
 	UpdateAccount(context.Context, Account) error
+	// UpdateOAuthCredentials 只更新密文并检查 Revision；刷新不重启同步 worker。
+	UpdateOAuthCredentials(context.Context, Account, []byte) error
+	// BlockOAuth 标记当前版本的 OAuth 授权失效，并增加 Revision。
+	BlockOAuth(context.Context, Account, string) error
 	DeleteAccount(context.Context, string) error
 }
 

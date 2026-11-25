@@ -101,6 +101,17 @@ func (d *DB) UpdateAccount(ctx context.Context, a store.Account) error {
 		a.SealedCredentials, string(raw), a.ID, a.Revision))
 }
 
+func (d *DB) UpdateOAuthCredentials(ctx context.Context, a store.Account, sealed []byte) error {
+	return changed(d.db.ExecContext(ctx, `UPDATE accounts SET sealed_credentials=?
+		WHERE id=? AND revision=? AND sealed_credentials=?`, sealed, a.ID, a.Revision, a.SealedCredentials))
+}
+
+func (d *DB) BlockOAuth(ctx context.Context, a store.Account, message string) error {
+	return changed(d.db.ExecContext(ctx, `UPDATE accounts SET data=json_set(data,
+		'$.Status','auth_error','$.LastError',?,'$.SyncAuthBlocked',json('true')), revision=revision+1
+		WHERE id=? AND revision=? AND sealed_credentials=?`, message, a.ID, a.Revision, a.SealedCredentials))
+}
+
 // DeleteAccount 以单条语句原子级联删除文件夹、邮件、附件元数据及 FTS 索引。
 func (d *DB) DeleteAccount(ctx context.Context, id string) error {
 	return d.deleteOne(ctx, `DELETE FROM accounts WHERE id=?`, id)

@@ -82,3 +82,23 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 - **Gmail 登录失败**：个人账户通常需要开启两步验证，并在 Google 账户中生成应用专用密码，用它替代普通密码。能否生成由账户或组织策略决定。
 - **QQ 或 163 登录失败**：在邮箱网页版开启相应的 IMAP/SMTP 服务，使用服务商生成的授权码，而非网页登录密码。163 必须开启 IMAP，添加时选择 163 预设以应用其 IMAP 客户端兼容设置。
 - **登录后仍显示未登录**：检查 `SMAIL_BASE_URL` 与浏览器的实际协议一致。配置为 HTTPS 时使用 Secure Cookie，不能再通过裸 HTTP 访问来验证登录。
+
+## Gmail / Outlook OAuth2
+
+先将 `SMAIL_BASE_URL` 配置为浏览器实际访问的外部 HTTPS 地址。以下以 `https://mail.example.com` 为例，替换成自己的地址。授权期间使用同一个浏览器会话，不要退出 SMail 或切换部署主机；授权请求有效期为 10 分钟，服务重启后请重新发起。不要把 Client Secret 写入源码、截图或日志；反向代理也应避免在 OAuth 回调的访问日志中记录查询串（其中含一次性授权码）。
+
+### Google Cloud Console
+
+1. 创建项目，在 Google Auth Platform 中配置品牌信息与 OAuth 同意屏幕。个人自用可将受众设为「外部」、发布状态保持「测试」，并在「测试用户」中添加自己的 Google 账户。
+2. 在客户端页面创建「Web 应用」OAuth 客户端。将 `https://mail.example.com/api/v1/oauth/gmail/callback` 加入「已获授权的重定向 URI」。
+3. 在数据访问设置中添加 `https://mail.google.com/`，用于 IMAP/SMTP；此权限属于受限 scope，不适合未经验证就公开给其他用户使用。SMail 也请求 `openid email` 以识别授权邮箱。
+4. 将客户端 ID 和密钥分别设为 `SMAIL_GMAIL_CLIENT_ID` 与 `SMAIL_GMAIL_CLIENT_SECRET`。外部应用在「测试」状态使用该邮件权限时，refresh token 会在 7 天后过期，届时需要重新授权。个人长期使用且账户允许时，建议改用 Google 应用专用密码。
+
+### Microsoft Entra ID（Azure 应用注册）
+
+1. 在 Microsoft Entra 管理中心进入「应用注册」→「新注册」。如需同时支持 Outlook.com/Hotmail 与工作或学校账户，选择组织目录账户和个人 Microsoft 账户，并使用 `SMAIL_OUTLOOK_TENANT=common`。仅个人账户用 `consumers`，仅组织账户用 `organizations`，单租户注册用租户 UUID。
+2. 在「身份验证」中添加「Web」平台，登记 `https://mail.example.com/api/v1/oauth/outlook/callback`（不要登记为 SPA 回调）。在「证书和机密」中创建客户端密钥，保存其**值**，不要使用密钥 ID。
+3. 在「API 权限」中添加 Office 365 Exchange Online 的**委托权限** `IMAP.AccessAsUser.All` 和 `SMTP.Send`（不是应用程序权限）。SMail 同时请求 `offline_access`、`openid` 和 `email`。组织的同意策略可能要求管理员批准；还要确保邮箱启用了 IMAP 及 SMTP AUTH。
+4. 将应用程序（客户端）ID 与客户端密钥值分别设为 `SMAIL_OUTLOOK_CLIENT_ID` 与 `SMAIL_OUTLOOK_CLIENT_SECRET`。如果 Microsoft 账户没有返回 `email` 声明，SMail 不会把 `preferred_username` 当作邮箱。组织应用可检查应用注册的「令牌配置」是否允许在 ID token 中返回 `email`。
+
+把配置写入部署 `.env` 后执行 `docker compose up -d`。登录 SMail 后从账户页发起授权。如果部署的前端版本还没有授权按钮，可在同一个已登录浏览器中打开 `/api/v1/oauth/gmail/start` 或 `/api/v1/oauth/outlook/start`，重新授权时附加 `?accountId=<原账户 ID>`。授权失效时对原账户重新授权，不要另建账户；SMail 会核对邮箱及提供方签发的身份。OAuth 账户的 IMAP/SMTP 主机固定为服务商预设，只允许校验服务器证书的 TLS 或 STARTTLS；不允许切换到密码认证。

@@ -9,7 +9,7 @@
 | `SMAIL_SECRET_KEY` | 无，必填 | 32 字节密钥，以 Base64 或 64 位十六进制字符串提供。用 `openssl rand -hex 32` 生成。 |
 | `SMAIL_DB_DRIVER` | `sqlite` | `sqlite` 或 `postgres`。PostgreSQL 入口已预留，但当前版本启动时会提示暂未实现。 |
 | `SMAIL_DB_DSN` | SQLite：`$SMAIL_DATA_DIR/smail.db` | SQLite 使用本地数据库文件路径（可为绝对或相对路径，不是 URI）。选择 `postgres` 时必填。 |
-| `SMAIL_BASE_URL` | `http://localhost:8080` | 浏览器访问的外部 HTTP(S) 源地址，不含子路径、查询参数或凭据。用于决定 Cookie 的 `Secure` 属性，并为后续 OAuth 回调提供基地址。HTTPS 反向代理部署时应填外部 HTTPS 地址。 |
+| `SMAIL_BASE_URL` | `http://localhost:8080` | 浏览器访问的外部 HTTP(S) 源地址，不含子路径、查询参数或凭据。用于决定 Cookie 的 `Secure` 属性，并为 OAuth 回调提供基地址。HTTPS 反向代理部署时应填外部 HTTPS 地址。 |
 | `SMAIL_WEB_DIR` | `/app/web` | 前端构建产物目录。不存在或没有 `index.html` 时，无法匹配的非 API 页面显示占位页。 |
 | `SMAIL_SESSION_TTL` | `720h` | 固定会话有效期，不随访问续期。使用 Go 时长格式，最短 `1s`。 |
 | `SMAIL_LOG_LEVEL` | `info` | `debug`、`info`、`warn` 或 `error`。 |
@@ -23,8 +23,9 @@
 | `SMAIL_SEND_MAX_RECIPIENTS` | `100` | To、Cc、Bcc 去重后的合计上限，范围 1–1000。 |
 | `SMAIL_SEND_PER_MINUTE` | `30` | 每个账户滚动一分钟内的 SMTP 提交尝试上限，范围 1–1000。校验不通过不计入；超过限制返回 429 和 `Retry-After`。 |
 | `SMAIL_PUSH_SUBJECT` | `mailto:admin@localhost` | Web Push VAPID 联系方式，接受邮箱、`mailto:` 或 HTTPS 联系地址。对外部署请填写真实可联系的地址。 |
-| `SMAIL_GMAIL_CLIENT_ID`、`SMAIL_GMAIL_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
-| `SMAIL_OUTLOOK_CLIENT_ID`、`SMAIL_OUTLOOK_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
+| `SMAIL_GMAIL_CLIENT_ID`、`SMAIL_GMAIL_CLIENT_SECRET` | 无 | 可选，必须成对设置；用于 Gmail OAuth 授权。 |
+| `SMAIL_OUTLOOK_CLIENT_ID`、`SMAIL_OUTLOOK_CLIENT_SECRET` | 无 | 可选，必须成对设置；用于 Outlook OAuth 授权。 |
+| `SMAIL_OUTLOOK_TENANT` | `common` | 可选。支持 `common`（个人及组织账户）、`organizations`（组织账户）、`consumers`（个人账户）或租户 UUID；须与应用注册的账户类型一致。 |
 
 ## 部署注意事项
 

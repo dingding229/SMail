@@ -16,6 +16,7 @@ import (
 	"smail/internal/mail/imap"
 	"smail/internal/mail/smtp"
 	"smail/internal/mail/transport"
+	"smail/internal/oauth"
 	"smail/internal/store"
 )
 
@@ -37,15 +38,18 @@ type SyncControl interface {
 }
 
 type Service struct {
-	sync      SyncControl
-	dialer    transport.Dialer
-	version   string
-	repo      store.AccountRepository
-	cipher    *crypto.Cipher
-	catalog   *Catalog
-	logger    *slog.Logger
-	checkIMAP func(context.Context, store.ServerConfig, transport.Credentials, bool) error
-	checkSMTP func(context.Context, store.ServerConfig, transport.Credentials) error
+	oauth       *oauth.Service
+	oauthLocks  oauthLocks
+	oauthStatus func(context.Context, store.Account)
+	sync        SyncControl
+	dialer      transport.Dialer
+	version     string
+	repo        store.AccountRepository
+	cipher      *crypto.Cipher
+	catalog     *Catalog
+	logger      *slog.Logger
+	checkIMAP   func(context.Context, store.ServerConfig, transport.Credentials, bool) error
+	checkSMTP   func(context.Context, store.ServerConfig, transport.Credentials) error
 }
 
 func NewService(repo store.AccountRepository, cipher *crypto.Cipher, catalog *Catalog, dialer transport.Dialer, version string, logger *slog.Logger) *Service {
@@ -72,7 +76,7 @@ func (s *Service) Test(ctx context.Context, input Input) (TestResult, error) {
 	if err != nil {
 		return TestResult{}, err
 	}
-	return s.check(ctx, a, input.Password), nil
+	return s.check(ctx, a, transport.Credentials{Username: a.Username, Password: input.Password}), nil
 }
 
 func (s *Service) Create(ctx context.Context, input Input) (store.Account, *TestResult, error) {
@@ -80,7 +84,7 @@ func (s *Service) Create(ctx context.Context, input Input) (store.Account, *Test
 	if err != nil {
 		return a, nil, err
 	}
-	if result := s.check(ctx, a, input.Password); !result.OK {
+	if result := s.check(ctx, a, transport.Credentials{Username: a.Username, Password: input.Password}); !result.OK {
 		return store.Account{}, &result, nil
 	}
 	var id [16]byte
@@ -111,10 +115,32 @@ func (s *Service) List(ctx context.Context) ([]store.Account, error) {
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
+	unlock, err := s.oauthLocks.lock(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	a, err := s.repo.Account(ctx, id)
+	if err != nil {
+		return err
+	}
+	var refresh string
+	if a.AuthType == "oauth2" && a.ProviderID == "gmail" && s.oauth != nil {
+		if saved, err := s.openOAuth(a); err == nil {
+			refresh = saved.Token.Refresh
+		}
+	}
 	if err := s.repo.DeleteAccount(ctx, id); err != nil {
 		return err
 	}
 	s.changed(id)
+	if refresh != "" {
+		revokeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if err := s.oauth.RevokeGoogle(revokeCtx, refresh); err != nil {
+			s.logger.Warn("邮箱账户已删除，但未能撤销 Google 授权", "account_id", id)
+		}
+	}
 	return nil
 }
 
@@ -131,6 +157,11 @@ func (s *Service) RequestSync(ctx context.Context, id string) error {
 }
 
 func (s *Service) Update(ctx context.Context, id string, patch Patch) (store.Account, *TestResult, error) {
+	unlock, err := s.oauthLocks.lock(ctx, id)
+	if err != nil {
+		return store.Account{}, nil, err
+	}
+	defer unlock()
 	a, err := s.repo.Account(ctx, id)
 	if err != nil {
 		return store.Account{}, nil, err
@@ -179,29 +210,51 @@ func (s *Service) Update(ctx context.Context, id string, patch Patch) (store.Acc
 	retest := newPassword || a.IMAP != before.IMAP || a.SMTP != before.SMTP || a.Username != before.Username
 	if retest {
 		if a.AuthType == "oauth2" {
-			return store.Account{}, nil, ErrOAuth
-		}
-		var password string
-		if newPassword {
-			password = *patch.Password
-			if !validateCredential(password, 4096) {
-				return store.Account{}, nil, InputError("请输入有效的邮箱密码或授权码")
+			if newPassword || a.Username != before.Username {
+				return store.Account{}, nil, InputError("OAuth 账户不能修改用户名或切换为密码认证，请重新授权")
 			}
+			if !s.safeOAuthServers(a) {
+				return store.Account{}, nil, InputError("OAuth 账户只能使用服务商预设主机和校验证书的 TLS 或 STARTTLS")
+			}
+			cred, err := s.oauthCredentialsLocked(ctx, before)
+			if err != nil {
+				p := protocolResult(err)
+				return store.Account{}, &TestResult{IMAP: p, SMTP: p}, nil
+			}
+			if result := s.check(ctx, a, cred); !result.OK {
+				return store.Account{}, &result, nil
+			}
+			fresh, err := s.repo.Account(ctx, id)
+			if err != nil {
+				return store.Account{}, nil, err
+			}
+			if fresh.Revision != before.Revision {
+				return store.Account{}, nil, store.ErrConflict
+			}
+			a.SealedCredentials, a.LastSyncAt = fresh.SealedCredentials, fresh.LastSyncAt
 		} else {
-			plain, err := s.cipher.Open(a.SealedCredentials, credentialPurpose(a.ID))
-			if err != nil {
-				return store.Account{}, nil, err
+			var password string
+			if newPassword {
+				password = *patch.Password
+				if !validateCredential(password, 4096) {
+					return store.Account{}, nil, InputError("请输入有效的邮箱密码或授权码")
+				}
+			} else {
+				plain, err := s.cipher.Open(a.SealedCredentials, credentialPurpose(a.ID))
+				if err != nil {
+					return store.Account{}, nil, err
+				}
+				password = string(plain)
+				clear(plain)
 			}
-			password = string(plain)
-			clear(plain)
-		}
-		if result := s.check(ctx, a, password); !result.OK {
-			return store.Account{}, &result, nil
-		}
-		if newPassword {
-			a.SealedCredentials, err = s.cipher.Seal([]byte(password), credentialPurpose(a.ID))
-			if err != nil {
-				return store.Account{}, nil, err
+			if result := s.check(ctx, a, transport.Credentials{Username: a.Username, Password: password}); !result.OK {
+				return store.Account{}, &result, nil
+			}
+			if newPassword {
+				a.SealedCredentials, err = s.cipher.Seal([]byte(password), credentialPurpose(a.ID))
+				if err != nil {
+					return store.Account{}, nil, err
+				}
 			}
 		}
 		a.LastError = ""
@@ -221,8 +274,7 @@ func (s *Service) Update(ctx context.Context, id string, patch Patch) (store.Acc
 	return a, nil, nil
 }
 
-func (s *Service) check(ctx context.Context, a store.Account, password string) TestResult {
-	cred := transport.Credentials{Username: a.Username, Password: password}
+func (s *Service) check(ctx context.Context, a store.Account, cred transport.Credentials) TestResult {
 	quirk := s.imapID(a)
 	imapResult := make(chan ProtocolResult, 1)
 	go func() { imapResult <- protocolResult(s.checkIMAP(ctx, a.IMAP, cred, quirk)) }()
@@ -241,16 +293,11 @@ func (s *Service) changed(id string) {
 }
 
 func (s *Service) OpenIMAP(ctx context.Context, a store.Account, update func()) (*imapclient.Client, error) {
-	if a.AuthType != "password" {
-		return nil, &transport.Failure{Code: transport.AuthFailed, Message: "邮箱账户需要重新授权"}
-	}
-	plain, err := s.cipher.Open(a.SealedCredentials, credentialPurpose(a.ID))
+	cred, err := s.credentials(ctx, a)
 	if err != nil {
-		return nil, &transport.Failure{Code: transport.AuthFailed, Message: "无法解密邮箱凭据，请重新保存凭据"}
+		return nil, err
 	}
-	defer clear(plain)
-	return imap.Open(ctx, s.dialer, a.IMAP, transport.Credentials{Username: a.Username, Password: string(plain)},
-		imap.Options{SendID: s.imapID(a), Version: s.version, OnUpdate: update})
+	return imap.Open(ctx, s.dialer, a.IMAP, cred, imap.Options{SendID: s.imapID(a), Version: s.version, OnUpdate: update})
 }
 
 func (s *Service) imapID(a store.Account) bool { return s.HasQuirk(a, "imap_id") }
@@ -285,15 +332,11 @@ func protocolResult(err error) ProtocolResult {
 
 // OpenSMTP 复用已保存凭据和 T-11 的传输限制。
 func (s *Service) OpenSMTP(ctx context.Context, a store.Account) (*smtpprotocol.Client, error) {
-	if a.AuthType != "password" {
-		return nil, &transport.Failure{Code: transport.AuthFailed, Message: "邮箱账户需要重新授权"}
-	}
-	plain, err := s.cipher.Open(a.SealedCredentials, credentialPurpose(a.ID))
+	cred, err := s.credentials(ctx, a)
 	if err != nil {
-		return nil, &transport.Failure{Code: transport.AuthFailed, Message: "无法解密发信凭据，请重新保存凭据"}
+		return nil, err
 	}
-	defer clear(plain)
-	return smtp.Open(ctx, s.dialer, a.SMTP, transport.Credentials{Username: a.Username, Password: string(plain)}, 0)
+	return smtp.Open(ctx, s.dialer, a.SMTP, cred, 0)
 }
 
 // MessageLimit 取部署上限与服务商预设上限中较严格的值。

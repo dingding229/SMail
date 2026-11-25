@@ -50,7 +50,7 @@ func TestAccountRoutesValidationAndCSRF(t *testing.T) {
 		t.Fatal("连通性测试失败的账户被保存")
 	}
 	result = call("POST", "/accounts", `{"authType":"oauth2"}`, csrf, 422)
-	if !strings.Contains(result, `"code":"invalid_input"`) || !strings.Contains(result, "OAuth 授权将在后续版本开放") {
+	if !strings.Contains(result, `"code":"invalid_input"`) || !strings.Contains(result, "请通过 /oauth/{provider}/start 添加 OAuth 账户") {
 		t.Fatal("OAuth 预留错误与约定不一致")
 	}
 	for _, invalid := range []string{

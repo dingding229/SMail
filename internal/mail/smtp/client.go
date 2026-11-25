@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,6 +73,10 @@ func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfi
 		_, advertised := client.Extension("AUTH")
 		methods := strings.Fields(strings.ToUpper(advertised))
 		if cred.AccessToken != "" {
+			if !slices.Contains(methods, "XOAUTH2") {
+				code = transport.AuthFailed
+				return errors.New("服务器未提供 XOAUTH2 认证")
+			}
 			auth = cred.XOAUTH2()
 		} else {
 			for _, method := range methods {

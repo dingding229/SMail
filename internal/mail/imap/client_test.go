@@ -14,6 +14,7 @@ import (
 
 	"github.com/emersion/go-imap/v2/imapserver"
 	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
+	"github.com/emersion/go-sasl"
 
 	"smail/internal/mail/transport"
 	"smail/internal/store"
@@ -143,5 +144,60 @@ func TestLoginHasIndependentTimeout(t *testing.T) {
 	var failure *transport.Failure
 	if client != nil || !errors.As(err, &failure) || failure.Code != transport.TimedOut || len(entered) != 1 {
 		t.Fatalf("登录阶段没有被超时中止：%v", err)
+	}
+}
+
+type oauthIMAPSession struct{ imapserver.Session }
+
+func (s *oauthIMAPSession) AuthenticateMechanisms() []string { return []string{"XOAUTH2"} }
+func (s *oauthIMAPSession) Authenticate(mech string) (sasl.Server, error) {
+	if mech != "XOAUTH2" {
+		return nil, errors.New("未使用 XOAUTH2")
+	}
+	return &oauthIMAPSASL{session: s.Session}, nil
+}
+
+type oauthIMAPSASL struct{ session imapserver.Session }
+
+func (s *oauthIMAPSASL) Next(response []byte) ([]byte, bool, error) {
+	if response == nil {
+		return []byte{}, false, nil
+	}
+	if string(response) != "user=fixture@fixture.test\x01auth=Bearer fixture-token\x01\x01" {
+		return nil, false, errors.New("模拟 IMAP 认证拒绝 fixture-wrong-token")
+	}
+	return nil, true, s.session.Login("fixture@fixture.test", "fixture-server-only")
+}
+
+func TestXOAUTH2IMAP(t *testing.T) {
+	mem := imapmemserver.New()
+	mem.AddUser(imapmemserver.NewUser("fixture@fixture.test", "fixture-server-only"))
+	server := imapserver.New(&imapserver.Options{
+		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+			return &oauthIMAPSession{mem.NewSession()}, nil, nil
+		},
+		InsecureAuth: true, Logger: log.New(io.Discard, "", 0),
+	})
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); _ = server.Serve(ln) }()
+	t.Cleanup(func() { _ = ln.Close(); _ = server.Close(); <-done })
+	cfg := store.ServerConfig{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: "none"}
+	for _, token := range []string{"fixture-token", "fixture-wrong-token"} {
+		client, err := Open(context.Background(), transport.Dialer{AllowLoopback: true}, cfg, transport.Credentials{Username: "fixture@fixture.test", AccessToken: token}, Options{Timeout: 2 * time.Second})
+		if token == "fixture-token" {
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = client.Close()
+		} else {
+			var fail *transport.Failure
+			if client != nil || !errors.As(err, &fail) || fail.Code != transport.AuthFailed || strings.Contains(err.Error(), token) {
+				t.Fatal("IMAP XOAUTH2 失败未脱敏或归类")
+			}
+		}
 	}
 }

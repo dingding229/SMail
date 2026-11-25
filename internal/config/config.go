@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type OAuth struct{ ClientID, ClientSecret string }
@@ -25,6 +27,7 @@ type Config struct {
 	SessionTTL                               time.Duration
 	LogLevel                                 slog.Level
 	Gmail, Outlook                           OAuth
+	OutlookTenant                            string
 	TrustedProxies                           []netip.Prefix
 	AllowLoopbackMail                        bool
 	SyncInterval                             time.Duration
@@ -49,6 +52,15 @@ func load(env func(string) string) (Config, error) {
 		DBDriver: get("SMAIL_DB_DRIVER", "sqlite"), DBDSN: env("SMAIL_DB_DSN"),
 		Gmail:   OAuth{env("SMAIL_GMAIL_CLIENT_ID"), env("SMAIL_GMAIL_CLIENT_SECRET")},
 		Outlook: OAuth{env("SMAIL_OUTLOOK_CLIENT_ID"), env("SMAIL_OUTLOOK_CLIENT_SECRET")},
+	}
+	c.OutlookTenant = strings.ToLower(strings.TrimSpace(get("SMAIL_OUTLOOK_TENANT", "common")))
+	switch c.OutlookTenant {
+	case "common", "organizations", "consumers":
+	default:
+		tenant, err := uuid.Parse(c.OutlookTenant)
+		if err != nil || tenant.String() != c.OutlookTenant {
+			return c, errors.New("SMAIL_OUTLOOK_TENANT 必须是 common、organizations、consumers 或租户 UUID")
+		}
 	}
 	_, port, err := net.SplitHostPort(c.Listen)
 	if n, e := strconv.Atoi(port); err != nil || e != nil || n < 0 || n > 65535 {
