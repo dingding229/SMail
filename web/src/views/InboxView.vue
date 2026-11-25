@@ -127,6 +127,11 @@ function clearSearch(): void {
 }
 
 function handleOpenMail(id: string): void {
+  const clicked = messagesStore.items.find((m) => m.id === id);
+  if (clicked?.flags.draft || route.query.role === 'drafts') {
+    void router.push({ path: '/compose', query: { draftId: id } });
+    return;
+  }
   messagesStore.activeId = id;
   if (window.innerWidth < 1200) {
     void router.push(`/message/${encodeURIComponent(id)}`);

@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { useToastStore } from '@/stores/toast';
+import { useToastStore, type ToastItem } from '@/stores/toast';
 import SIcon from './SIcon.vue';
 
 const toastStore = useToastStore();
+
+function triggerAction(item: ToastItem): void {
+  item.onAction?.();
+  toastStore.remove(item.id);
+}
 </script>
 
 <template>
@@ -13,8 +18,19 @@ const toastStore = useToastStore();
         :key="item.id"
         :class="['s-toast', `s-toast--${item.type}`]"
       >
-        <SIcon :name="item.type === 'danger' ? 'alert' : 'check'" :size="16" />
+        <SIcon
+          :name="item.type === 'danger' || item.type === 'warning' ? 'alert' : 'check'"
+          :size="16"
+        />
         <span class="s-toast__text">{{ item.message }}</span>
+        <button
+          v-if="item.actionLabel"
+          type="button"
+          class="s-toast__action"
+          @click="triggerAction(item)"
+        >
+          {{ item.actionLabel }}
+        </button>
       </div>
     </div>
   </Teleport>
@@ -53,6 +69,11 @@ const toastStore = useToastStore();
   color: var(--color-success-text);
 }
 
+.s-toast--warning {
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text);
+}
+
 .s-toast--danger {
   border-color: var(--color-danger-border);
   color: var(--color-danger-text);
@@ -60,6 +81,19 @@ const toastStore = useToastStore();
 
 .s-toast__text {
   color: var(--color-text-primary);
+  flex: 1;
+}
+
+.s-toast__action {
+  color: var(--color-brand-text);
+  font-weight: var(--weight-semibold);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.s-toast__action:hover {
+  background: var(--color-brand-soft);
 }
 
 @media (max-width: 767px) {

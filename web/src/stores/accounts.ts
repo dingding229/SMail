@@ -19,6 +19,7 @@ export const useAccountsStore = defineStore('accounts', () => {
   const items = ref<Account[]>([]);
   const loading = ref(false);
   const loaded = ref(false);
+  let inFlight: Promise<void> | null = null;
 
   const byId = computed(() => {
     const map = new Map<string, Account>();
@@ -29,17 +30,23 @@ export const useAccountsStore = defineStore('accounts', () => {
   });
 
   async function fetchAccounts(force = false): Promise<void> {
-    if (loading.value || (loaded.value && !force)) return;
+    if (inFlight && !force) return inFlight;
+    if (loaded.value && !force) return;
     loading.value = true;
-    try {
-      const list = await accountsApi.list();
-      items.value = Array.isArray(list) ? list : [];
-      loaded.value = true;
-    } catch {
-      // 账户列表拉取失败时不阻塞外框渲染
-    } finally {
-      loading.value = false;
-    }
+    const req = (async () => {
+      try {
+        const list = await accountsApi.list();
+        items.value = Array.isArray(list) ? list : [];
+        loaded.value = true;
+      } catch {
+        // 账户列表拉取失败时不阻塞外框渲染
+      } finally {
+        loading.value = false;
+        inFlight = null;
+      }
+    })();
+    inFlight = req;
+    return req;
   }
 
   async function createAccount(input: AccountInput): Promise<Account> {

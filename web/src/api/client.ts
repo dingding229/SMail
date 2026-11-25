@@ -8,6 +8,7 @@ export type Address = components['schemas']['Address'];
 export type ApiErrorBody = components['schemas']['Error'];
 export type Attachment = components['schemas']['Attachment'];
 export type AuthType = components['schemas']['AuthType'];
+export type ComposeInput = components['schemas']['ComposeInput'];
 export type FlagPatch = components['schemas']['FlagPatch'];
 export type Flags = components['schemas']['Flags'];
 export type Folder = components['schemas']['Folder'];
@@ -353,5 +354,88 @@ export const messagesApi = {
     return `${API_BASE}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(
       attachmentId,
     )}${inline ? '?inline=true' : ''}`;
+  },
+};
+
+export interface UploadResult {
+  uploadId: string;
+  filename: string;
+  size: number;
+  contentType: string;
+}
+
+export interface DraftResult {
+  draftId: string;
+}
+
+export interface SendResult {
+  messageId: string;
+  warning?: string | null;
+}
+
+export const composeApi = {
+  saveDraft(input: ComposeInput): Promise<DraftResult> {
+    return apiRequest<DraftResult>('/drafts', { method: 'POST', body: input });
+  },
+  updateDraft(draftId: string, input: ComposeInput): Promise<DraftResult> {
+    return apiRequest<DraftResult>(`/drafts/${encodeURIComponent(draftId)}`, {
+      method: 'PUT',
+      body: input,
+    });
+  },
+  deleteDraft(draftId: string): Promise<void> {
+    return apiRequest<void>(`/drafts/${encodeURIComponent(draftId)}`, { method: 'DELETE' });
+  },
+  send(input: ComposeInput): Promise<SendResult> {
+    return apiRequest<SendResult>('/send', { method: 'POST', body: input });
+  },
+  uploadAttachment(file: File, onProgress?: (percent: number) => void): Promise<UploadResult> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/uploads`);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Accept', 'application/json');
+      if (csrfTokenInMemory) {
+        xhr.setRequestHeader('X-CSRF-Token', csrfTokenInMemory);
+      }
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && onProgress) {
+          onProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        let parsed: Record<string, unknown> | null = null;
+        try {
+          parsed = JSON.parse(xhr.responseText) as Record<string, unknown>;
+        } catch {
+          parsed = null;
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && parsed) {
+          onProgress?.(100);
+          resolve(parsed as unknown as UploadResult);
+          return;
+        }
+        if (xhr.status === 401) {
+          csrfTokenInMemory = null;
+          unauthorizedHandler?.();
+        }
+        const code = typeof parsed?.code === 'string' ? parsed.code : 'upload_failed';
+        const message =
+          typeof parsed?.message === 'string' && parsed.message.length > 0
+            ? parsed.message
+            : '附件上传失败';
+        reject(new ApiError(xhr.status, code, message));
+      };
+
+      xhr.onerror = () => {
+        reject(new ApiError(0, 'network_error', messages.common.networkError));
+      };
+
+      const form = new FormData();
+      form.append('file', file);
+      xhr.send(form);
+    });
   },
 };
