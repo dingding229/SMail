@@ -1,7 +1,9 @@
 package api
 
 import (
+	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 )
@@ -72,9 +74,40 @@ func (b *loginBucket) expire(now time.Time) {
 	}
 }
 
-func peerIP(remote string) string {
-	if port, err := netip.ParseAddrPort(remote); err == nil {
-		return port.Addr().WithZone("").Unmap().String()
+// clientIP 只沿着明确受信任的代理链回溯，不采信客户端自行添加的头部。
+func clientIP(r *http.Request, trusted []netip.Prefix) string {
+	port, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return "未知"
 	}
-	return "未知"
+	peer := port.Addr().WithZone("").Unmap()
+	isTrusted := func(ip netip.Addr) bool {
+		for _, prefix := range trusted {
+			if prefix.Contains(ip) {
+				return true
+			}
+		}
+		return false
+	}
+	if !isTrusted(peer) {
+		return peer.String()
+	}
+	lines := r.Header.Values("X-Forwarded-For")
+	for i := len(lines) - 1; i >= 0; i-- {
+		for rest := lines[i]; ; {
+			cut := strings.LastIndexByte(rest, ',')
+			ip, err := netip.ParseAddr(strings.TrimSpace(rest[cut+1:]))
+			if err != nil || ip.Zone() != "" {
+				return peer.String()
+			}
+			if ip = ip.Unmap(); !isTrusted(ip) {
+				return ip.String()
+			}
+			if cut < 0 {
+				break
+			}
+			rest = rest[:cut]
+		}
+	}
+	return peer.String()
 }

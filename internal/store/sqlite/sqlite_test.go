@@ -38,7 +38,7 @@ func TestMigrationsAndPragmas(t *testing.T) {
 	if mode != "wal" {
 		t.Fatalf("未启用 WAL：%s", mode)
 	}
-	for query, want := range map[string]int{"PRAGMA foreign_keys": 1, "PRAGMA busy_timeout": 5000, "PRAGMA user_version": 2} {
+	for query, want := range map[string]int{"PRAGMA foreign_keys": 1, "PRAGMA busy_timeout": 5000, "PRAGMA user_version": 3} {
 		var got int
 		requireOK(t, d.db.QueryRowContext(ctx, query).Scan(&got))
 		if got != want {
@@ -195,6 +195,7 @@ func TestMetadataRepositories(t *testing.T) {
 	requireOK(t, d.SaveAccount(ctx, a))
 	accounts, err := d.Accounts(ctx)
 	requireOK(t, err)
+	a.Revision = 1
 	if !reflect.DeepEqual(accounts, []store.Account{a}) {
 		t.Fatal("账户或加密凭据未正确保存")
 	}

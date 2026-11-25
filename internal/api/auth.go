@@ -83,7 +83,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if !readPublicJSON(w, r, &body) || !required(w, body.Password) {
 		return
 	}
-	finish, retry := s.limiter.begin(peerIP(r.RemoteAddr))
+	finish, retry := s.limiter.begin(clientIP(r, s.trustedProxies))
 	if finish == nil {
 		retryAfter(w, retry)
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "登录失败次数过多，请稍后重试")

@@ -62,3 +62,25 @@ func TestValidation(t *testing.T) {
 		t.Fatalf("HTTPS 配置未启用 Secure：%v", err)
 	}
 }
+
+func TestNetworkOptions(t *testing.T) {
+	env := map[string]string{
+		"SMAIL_SECRET_KEY":          strings.Repeat("ab", 32),
+		"SMAIL_TRUSTED_PROXIES":     " 192.0.2.7/24, ::ffff:10.0.0.2/128, 2001:db8::1/48 ",
+		"SMAIL_ALLOW_LOOPBACK_MAIL": "true",
+	}
+	loadEnv := func(key string) string { return env[key] }
+	cfg, err := load(loadEnv)
+	if err != nil || !cfg.AllowLoopbackMail || len(cfg.TrustedProxies) != 3 || cfg.TrustedProxies[0].String() != "192.0.2.0/24" || cfg.TrustedProxies[1].String() != "10.0.0.2/32" || cfg.TrustedProxies[2].String() != "2001:db8::/48" {
+		t.Fatalf("网络配置读取失败：%v", err)
+	}
+	env["SMAIL_TRUSTED_PROXIES"] = "192.0.2.1"
+	if _, err := load(loadEnv); err == nil || !strings.Contains(err.Error(), "SMAIL_TRUSTED_PROXIES") {
+		t.Fatal("应拒绝非 CIDR 可信代理")
+	}
+	delete(env, "SMAIL_TRUSTED_PROXIES")
+	env["SMAIL_ALLOW_LOOPBACK_MAIL"] = "yes"
+	if _, err := load(loadEnv); err == nil || !strings.Contains(err.Error(), "SMAIL_ALLOW_LOOPBACK_MAIL") {
+		t.Fatal("应拒绝无效的环回开关")
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"smail/internal/auth"
 	"smail/internal/config"
 	"smail/internal/crypto"
+	"smail/internal/mail/transport"
 	"smail/internal/store/factory"
 )
 
@@ -52,11 +53,14 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("加载服务商预设失败: %w", err)
 	}
+	accounts := account.NewService(repo, cipher, providers, transport.Dialer{AllowLoopback: cfg.AllowLoopbackMail}, api.Version, logger)
 	srv := &http.Server{
-		Handler:           api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, cfg.SecureCookie(), cfg.WebDir),
+		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
+			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      50 * time.Second, // 请求体读取后仍须容纳连接、登录两个阶段。
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    32 << 10,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -24,6 +25,8 @@ type Config struct {
 	SessionTTL                               time.Duration
 	LogLevel                                 slog.Level
 	Gmail, Outlook                           OAuth
+	TrustedProxies                           []netip.Prefix
+	AllowLoopbackMail                        bool
 }
 
 func Load() (Config, error) { return load(os.Getenv) }
@@ -81,6 +84,25 @@ func load(env func(string) string) (Config, error) {
 		c.LogLevel = slog.LevelError
 	default:
 		return c, errors.New("SMAIL_LOG_LEVEL 必须是 debug、info、warn 或 error")
+	}
+	if raw := strings.TrimSpace(env("SMAIL_TRUSTED_PROXIES")); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			prefix, e := netip.ParsePrefix(strings.TrimSpace(part))
+			if e != nil {
+				return c, errors.New("SMAIL_TRUSTED_PROXIES 必须是以逗号分隔的 CIDR")
+			}
+			if prefix.Addr().Is4In6() && prefix.Bits() >= 96 {
+				prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+			}
+			c.TrustedProxies = append(c.TrustedProxies, prefix.Masked())
+		}
+	}
+	switch env("SMAIL_ALLOW_LOOPBACK_MAIL") {
+	case "", "false":
+	case "true":
+		c.AllowLoopbackMail = true
+	default:
+		return c, errors.New("SMAIL_ALLOW_LOOPBACK_MAIL 必须是 true 或 false")
 	}
 	for _, o := range []struct {
 		name  string

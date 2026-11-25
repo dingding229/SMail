@@ -3,10 +3,14 @@ package account
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"errors"
+	"net"
 	"net/mail"
 	"strings"
+	"sync"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -41,6 +45,12 @@ type Detection struct {
 type Catalog struct {
 	providers []Provider
 	byDomain  map[string]int
+	byID      map[string]int
+	resolver  mxResolver
+	now       func() time.Time
+	mxMu      sync.Mutex
+	mxCache   map[string]mxEntry
+	mxJobs    chan struct{}
 }
 
 func LoadProviders() (*Catalog, error) {
@@ -55,8 +65,13 @@ func LoadProviders() (*Catalog, error) {
 	if len(cfg.Providers) == 0 {
 		return nil, errors.New("内置服务商预设为空")
 	}
-	c := &Catalog{providers: cfg.Providers, byDomain: make(map[string]int)}
+	c := &Catalog{providers: cfg.Providers, byDomain: make(map[string]int), byID: make(map[string]int),
+		resolver: net.DefaultResolver, now: time.Now, mxCache: make(map[string]mxEntry), mxJobs: make(chan struct{}, 32)}
 	for i, p := range c.providers {
+		if _, exists := c.byID[p.ID]; exists || p.ID == "" {
+			return nil, errors.New("内置服务商预设 ID 为空或重复")
+		}
+		c.byID[p.ID] = i
 		for _, domain := range p.Domains {
 			domain = strings.ToLower(domain)
 			if _, exists := c.byDomain[domain]; exists {
@@ -88,21 +103,34 @@ func copyProvider(p Provider) Provider {
 	return p
 }
 
-func (c *Catalog) Detect(email string) (Detection, error) {
-	email = strings.TrimSpace(email)
+func emailDomain(email string) (string, error) {
+	if len(email) > 254 {
+		return "", ErrEmail
+	}
 	a, err := mail.ParseAddress(email)
-	if err != nil || a.Name != "" || a.Address != email || len(email) > 254 {
-		return Detection{}, ErrEmail
+	if err != nil || a.Name != "" || a.Address != email {
+		return "", ErrEmail
 	}
 	domain := strings.ToLower(a.Address[strings.LastIndexByte(a.Address, '@')+1:])
-	if !validDomain(domain) {
-		return Detection{}, ErrEmail
+	if !validDomain(domain) || len(domain) > 248 {
+		return "", ErrEmail
 	}
-	if i, ok := c.byDomain[domain]; ok {
+	return domain, nil
+}
+
+func (c *Catalog) Detect(ctx context.Context, email string) (Detection, error) {
+	domain, err := emailDomain(strings.TrimSpace(email))
+	if err != nil {
+		return Detection{}, err
+	}
+	i, ok := c.byDomain[domain]
+	if !ok {
+		i = c.inferMX(ctx, domain)
+	}
+	if i >= 0 {
 		p := copyProvider(c.providers[i])
 		return Detection{&p, p.IMAP, p.SMTP}, nil
 	}
-	// TODO(T-11)：基于 MX 记录推断企业邮箱服务商。
 	return Detection{
 		IMAP: store.ServerConfig{Host: "imap." + domain, Port: 993, Security: "tls"},
 		SMTP: store.ServerConfig{Host: "smtp." + domain, Port: 465, Security: "tls"},
@@ -110,7 +138,7 @@ func (c *Catalog) Detect(email string) (Detection, error) {
 }
 
 func validDomain(domain string) bool {
-	if len(domain) > 248 {
+	if len(domain) > 253 {
 		return false
 	}
 	for _, label := range strings.Split(domain, ".") {

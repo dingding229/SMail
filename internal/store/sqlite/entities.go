@@ -60,7 +60,7 @@ func (d *DB) deleteOne(ctx context.Context, query string, args ...any) error {
 func readAccount(row scanner) (a store.Account, err error) {
 	var raw string
 	var credentials []byte
-	if err = row.Scan(&raw, &credentials); err != nil {
+	if err = row.Scan(&raw, &credentials, &a.Revision); err != nil {
 		return a, mapped(err)
 	}
 	err = json.Unmarshal([]byte(raw), &a)
@@ -69,11 +69,11 @@ func readAccount(row scanner) (a store.Account, err error) {
 }
 
 func (d *DB) Account(ctx context.Context, id string) (store.Account, error) {
-	return readAccount(d.db.QueryRowContext(ctx, `SELECT data,sealed_credentials FROM accounts WHERE id=?`, id))
+	return readAccount(d.db.QueryRowContext(ctx, `SELECT data,sealed_credentials,revision FROM accounts WHERE id=?`, id))
 }
 
 func (d *DB) Accounts(ctx context.Context) ([]store.Account, error) {
-	rows, err := d.db.QueryContext(ctx, `SELECT data,sealed_credentials FROM accounts ORDER BY id`)
+	rows, err := d.db.QueryContext(ctx, `SELECT data,sealed_credentials,revision FROM accounts ORDER BY id`)
 	return collect(rows, err, readAccount)
 }
 
@@ -82,9 +82,22 @@ func (d *DB) SaveAccount(ctx context.Context, a store.Account) error {
 		return store.ErrInvalid
 	}
 	return d.saveJSON(ctx, `INSERT INTO accounts(id,sealed_credentials,data) VALUES(?,?,?)
-		ON CONFLICT(id) DO UPDATE SET sealed_credentials=excluded.sealed_credentials,data=excluded.data`, a, a.ID, a.SealedCredentials)
+		ON CONFLICT(id) DO UPDATE SET sealed_credentials=excluded.sealed_credentials,data=excluded.data,revision=accounts.revision+1`, a, a.ID, a.SealedCredentials)
 }
 
+func (d *DB) UpdateAccount(ctx context.Context, a store.Account) error {
+	if a.ID == "" || a.Revision <= 0 {
+		return store.ErrInvalid
+	}
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	return changed(d.db.ExecContext(ctx, `UPDATE accounts SET sealed_credentials=?,data=?,revision=revision+1 WHERE id=? AND revision=?`,
+		a.SealedCredentials, string(raw), a.ID, a.Revision))
+}
+
+// DeleteAccount 以单条语句原子级联删除文件夹、邮件、附件元数据及 FTS 索引。
 func (d *DB) DeleteAccount(ctx context.Context, id string) error {
 	return d.deleteOne(ctx, `DELETE FROM accounts WHERE id=?`, id)
 }

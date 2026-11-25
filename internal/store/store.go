@@ -65,11 +65,14 @@ type Account struct {
 	CreatedAt                                                                                          time.Time
 	LastSyncAt                                                                                         *time.Time
 	SealedCredentials                                                                                  []byte `json:"-"`
+	Revision                                                                                           int64  `json:"-"`
 }
 type AccountRepository interface {
 	Account(context.Context, string) (Account, error)
 	Accounts(context.Context) ([]Account, error)
 	SaveAccount(context.Context, Account) error
+	// UpdateAccount 只更新既有账户，且要求 Revision 与读取时一致。
+	UpdateAccount(context.Context, Account) error
 	DeleteAccount(context.Context, string) error
 }
 

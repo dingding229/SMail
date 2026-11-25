@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -21,20 +22,30 @@ import (
 const (
 	maxBody     = 1 << 20
 	sessionName = "smail_session"
-	version     = "0.1.0"
+	Version     = "0.1.0"
 )
 
-type server struct {
-	auth      *auth.Service
-	providers *account.Catalog
-	logger    *slog.Logger
-	secure    bool
-	limiter   loginLimiter
+type Options struct {
+	SecureCookie   bool
+	WebDir         string
+	TrustedProxies []netip.Prefix
+	Accounts       *account.Service
 }
 
-func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger, secure bool, webDir string) http.Handler {
-	s := &server{auth: service, providers: providers, logger: logger, secure: secure,
-		limiter: loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
+type server struct {
+	auth           *auth.Service
+	providers      *account.Catalog
+	accounts       *account.Service
+	logger         *slog.Logger
+	secure         bool
+	trustedProxies []netip.Prefix
+	limiter        loginLimiter
+}
+
+func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger, opts Options) http.Handler {
+	s := &server{auth: service, providers: providers, accounts: opts.Accounts, logger: logger, secure: opts.SecureCookie,
+		trustedProxies: append([]netip.Prefix(nil), opts.TrustedProxies...),
+		limiter:        loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
 	r := chi.NewRouter()
 	r.Use(s.observe)
 	r.Route("/api", func(r chi.Router) {
@@ -54,9 +65,16 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 			r.Delete("/auth/totp", s.protected(s.disableTOTP))
 			r.Get("/providers", s.protected(s.listProviders))
 			r.Get("/providers/detect", s.protected(s.detectProvider))
+			r.Get("/accounts", s.protected(s.listAccounts))
+			r.Post("/accounts", s.protected(s.createAccount))
+			r.Post("/accounts/test", s.protected(s.testAccount))
+			r.Get("/accounts/{accountId}", s.protected(s.getAccount))
+			r.Patch("/accounts/{accountId}", s.protected(s.updateAccount))
+			r.Delete("/accounts/{accountId}", s.protected(s.deleteAccount))
+			r.Post("/accounts/{accountId}/sync", s.protected(s.syncAccount))
 		})
 	})
-	static := staticHandler{root: webDir}
+	static := staticHandler{root: opts.WebDir}
 	r.Handle("/*", static)
 	return r
 }
@@ -145,7 +163,7 @@ func retryAfter(w http.ResponseWriter, delay time.Duration) {
 }
 
 func health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": Version})
 }
 
 func (s *server) listProviders(w http.ResponseWriter, _ *http.Request, _ auth.Session, _ string) {
@@ -153,7 +171,7 @@ func (s *server) listProviders(w http.ResponseWriter, _ *http.Request, _ auth.Se
 }
 
 func (s *server) detectProvider(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
-	result, err := s.providers.Detect(r.URL.Query().Get("email"))
+	result, err := s.providers.Detect(r.Context(), r.URL.Query().Get("email"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

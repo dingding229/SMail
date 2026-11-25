@@ -16,6 +16,7 @@ import (
 	"smail/internal/account"
 	"smail/internal/auth"
 	"smail/internal/crypto"
+	"smail/internal/mail/transport"
 	"smail/internal/store/sqlite"
 )
 
@@ -35,7 +36,9 @@ func newTestAPI(t *testing.T, root string) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(auth.New(db, cipher, key, time.Hour), catalog, slog.New(slog.NewTextHandler(io.Discard, nil)), true, root)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	return New(auth.New(db, cipher, key, time.Hour), catalog, logger, Options{SecureCookie: true, WebDir: root,
+		Accounts: account.NewService(db, cipher, catalog, transport.Dialer{}, Version, logger)})
 }
 
 func TestAPIAuthFlow(t *testing.T) {
