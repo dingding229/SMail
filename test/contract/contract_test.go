@@ -167,6 +167,7 @@ type app struct {
 	log        *lockedBuffer
 	responses  [][]byte
 	ciphertext [][]byte
+	secret     [32]byte
 }
 type session struct {
 	cookie *http.Cookie
@@ -192,7 +193,7 @@ func startWithLoopback(t *testing.T, allow bool) *app {
 	output := &lockedBuffer{}
 	cmd.Stdout = output
 	cmd.Stderr = output
-	a := &app{base: "http://" + addr, client: &http.Client{Timeout: 40 * time.Second}, dbPath: filepath.Join(dir, "test.db"), log: output}
+	a := &app{base: "http://" + addr, client: &http.Client{Timeout: 40 * time.Second}, dbPath: filepath.Join(dir, "test.db"), log: output, secret: key}
 	if err = cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +243,11 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	key := method + " " + path
+	// 不把包含签名的查询串写入测试日志。
+	key := method + " " + strings.TrimPrefix(req.URL.Path, "/api/v1")
+	if signature := req.URL.Query().Get("sig"); signature != "" {
+		sensitive = append(sensitive, signature)
+	}
 	operation := operationKey(method, req.URL.Path)
 	// 库验证会消费 body；对拷贝进行验证并显式重置。
 	copyReq := req.Clone(context.Background())
@@ -305,7 +310,7 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	} else if !valid {
 		t.Errorf("%s: 响应契约错误: %v", gap, redact(fmt.Sprint(issues)))
 	}
-	if want != 204 && want != 202 {
+	if want != 204 && want != 202 && !(want == 200 && (strings.HasSuffix(req.URL.Path, "/raw") || strings.Contains(req.URL.Path, "/attachments/") || req.URL.Path == "/api/v1/proxy/image")) {
 		media, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 		if err != nil || media != "application/json" {
 			t.Errorf("%s: Content-Type=%q", key, resp.Header.Get("Content-Type"))

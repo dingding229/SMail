@@ -31,3 +31,9 @@ test/scripts/mail-helper.sh clean smail-t12-0123456789abcdef0123456789abcdef INB
 ```
 
 辅助工具发送前不修改现有样例，定位时校验完整自定义头；清理只对匹配 UID 使用 UIDPLUS `UID EXPUNGE`，不使用全局 EXPUNGE。SMTP 投递成功但确认超时时，错误会返回标记以便按该标记清理。工具不会自动跨文件夹搜索，移动后须指定目标文件夹。
+
+## T-54 邮件与媒体安全
+
+`test/scripts/contract.sh` 为邮件用例启动仅连接 `smail-test-net` 的独立临时 Dovecot/Postfix，数据放 tmpfs、无宿主端口；在其中建立 Trash 并投递 12 个样例。测试经 `mail-helper.sh` 定位和操作随机标记邮件，退出时销毁临时邮局；共享邮局用于既有账户测试，不删除其邮件。
+
+图片代理黑盒测试用当前测试进程的随机 `SMAIL_SECRET_KEY`，按 HKDF-SHA256 `smail/media-url/v1` 和 HMAC-SHA256 格式生成测试签名；过期签名也计算正确 MAC，不能只改 `exp`。受限目标使用 AF_PACKET SYN 观察与本机监听正向对照。合法公网图片 200 和公网源重定向到内网暂无法验证：环境没有可控公网源；重定向测试明确跳过，不能把上游 502 当作成功或 SSRF 防护通过。

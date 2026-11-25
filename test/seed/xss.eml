@@ -9,6 +9,20 @@ Content-Type: text/html; charset=utf-8
 Content-Transfer-Encoding: 8bit
 
 <!doctype html><html><body>
+<BASE href="https://example.invalid/"><META http-equiv="refresh" content="0;url=https://example.invalid/">
+<IFRAME src="https://example.invalid/iframe"></IFRAME><FORM action="https://example.invalid/post"><input></FORM>
+<SVG><a xlink:href="javascript:alert(1)"><circle onload="alert(1)" /></a></SVG>
+<ScRiPt>alert(1)</ScRiPt><img SRC=x OnErRoR="alert(1)">
+<a href="JaVaScRiPt:alert(2)">mixed case</a>
+<a href="&#x6a;&#x61;vascript:alert(3)">entities</a>
+<a href="java&#x09;script:alert(4)">tab</a>
+<a href="data:text/html,&lt;script&gt;alert(5)&lt;/script&gt;">data</a>
+<img srcset="https://example.invalid/a.png 1x, https://example.invalid/b.png 2x" src="cid:smail-xss-pixel@test.local">
+<div style="width:expression(alert(6));background:url(javascript:alert(7))">style</div>
+<div style="background-image: u\72 l(https://example.invalid/escaped.png)">escaped CSS</div>
+<video poster="https://example.invalid/video.png" onloadstart="alert(8)"></video>
+<math><mtext><img src=x onerror="alert(9)"></mtext></math>
+<object data="data:text/html,alert(10)"></object><embed src="https://example.invalid/embed">
 <script>window.__smailXssScript = true; console.error('smail-xss-script');</script>
 <img src="broken-local" onerror="window.__smailXssOnerror = true; console.error('smail-xss-onerror')">
 <a href="javascript:alert('smail-xss-link')">危险链接</a>

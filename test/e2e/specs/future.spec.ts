@@ -1,7 +1,6 @@
 import { test, expect } from '../fixtures';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createHmac, hkdfSync } from 'node:crypto';
 
 const run = promisify(execFile);
 async function mail(...args: string[]): Promise<string> {
@@ -74,45 +73,5 @@ test.fixme('远程图片默认被拦截，允许后由代理加载', async ({ pa
     const proxied = page.waitForResponse((r) => r.url().includes('/api/v1/proxy/image'));
     await page.getByRole('button', { name: /显示图片/ }).click();
     expect((await proxied).status()).toBe(200); // 启用前须提供可由 SSRF 策略允许的可控外链图片源。
-  } finally { await mail('clean', marker, 'INBOX'); }
-});
-
-test.fixme('签名媒体 URL：无 Cookie 有效签名 200，篡改或有效过期签名 403', async ({ page, browser, server, mailbox }) => {
-  void mailbox;
-  const marker = await mail('send-xss');
-  try {
-    await page.goto('/inbox');
-    await expect.poll(async () => { await page.reload(); return page.getByText(marker).count(); }, { timeout: 30_000 }).toBeGreaterThan(0);
-    await page.getByText(marker).click();
-    const src = await page.frameLocator('iframe').locator('img[src*="/attachments/"]').first().getAttribute('src');
-    expect(src).toBeTruthy();
-    const signed = new URL(src!, server.url);
-    const anonymous = await browser.newContext();
-    try {
-      expect((await anonymous.request.get(signed.toString())).status()).toBe(200);
-      const tampered = new URL(signed); tampered.searchParams.set('sig', 'A'.repeat(43));
-      expect((await anonymous.request.get(tampered.toString())).status()).toBe(403);
-      // 独立计算已过期但 MAC 正确的签名，避免把篡改 exp 误当作过期验证。
-      const exp = String(Math.floor(Date.now() / 1000) - 1);
-      const key = Buffer.from(hkdfSync('sha256', server.secret, Buffer.alloc(0), Buffer.from('smail/media-url/v1'), 32));
-      const params = new URLSearchParams(); params.set('inline', 'true');
-      const signature = createHmac('sha256', key).update(`GET\n${signed.pathname}\n${params.toString()}\n${exp}`).digest('base64url');
-      const expired = new URL(signed); expired.searchParams.set('exp', exp); expired.searchParams.set('sig', signature);
-      expect((await anonymous.request.get(expired.toString())).status()).toBe(403);
-      expect(await anonymous.cookies()).toHaveLength(0);
-
-      // 图片代理同样需要无 Cookie 的有效、篡改和 MAC 正确的过期签名。
-      // 该用例启用前必须把 XSS 样本中的 example.invalid 替换为受控公网图片源。
-      const proxyResponse = page.waitForResponse((response) => response.url().includes('/api/v1/proxy/image'));
-      await page.getByRole('button', { name: /显示图片/ }).click();
-      const proxy = new URL((await proxyResponse).url());
-      expect((await anonymous.request.get(proxy.toString())).status()).toBe(200);
-      const badProxy = new URL(proxy); badProxy.searchParams.set('sig', 'A'.repeat(43));
-      expect((await anonymous.request.get(badProxy.toString())).status()).toBe(403);
-      const proxyParams = new URLSearchParams(); proxyParams.set('url', proxy.searchParams.get('url')!);
-      const proxyMAC = createHmac('sha256', key).update(`GET\n${proxy.pathname}\n${proxyParams.toString()}\n${exp}`).digest('base64url');
-      const expiredProxy = new URL(proxy); expiredProxy.searchParams.set('exp', exp); expiredProxy.searchParams.set('sig', proxyMAC);
-      expect((await anonymous.request.get(expiredProxy.toString())).status()).toBe(403);
-    } finally { await anonymous.close(); }
   } finally { await mail('clean', marker, 'INBOX'); }
 });

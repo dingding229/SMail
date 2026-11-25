@@ -415,6 +415,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/MessageSummary' }
                   nextCursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/Error' }
 
   /messages/{messageId}:
     parameters:
@@ -475,9 +476,10 @@ paths:
         - { name: sig, in: query, description: 服务端 HMAC 签名。带有效 sig+exp 时无需会话 Cookie（供 sandbox iframe 内的 cid 图片使用）, schema: { type: string } }
       responses:
         '200':
-          description: 附件二进制
+          description: 附件二进制，Content-Type 为附件自身的 MIME 类型
           content:
-            application/octet-stream: {}
+            '*/*':
+              schema: { type: string, format: binary }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -635,9 +637,21 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [messageId]
                 properties:
                   messageId: { type: string, description: RFC5322 Message-ID }
+                  warning:
+                    type: [string, 'null']
+                    description: SMTP 已接收，但后续步骤（追加到已发送、删除草稿、设置 Answered）失败时的说明。有 warning 也表示已发出，客户端不得据此重发
+        '400': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+        '429':
+          description: 发件过于频繁
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '502': { $ref: '#/components/responses/Error' }
 
   /events:
