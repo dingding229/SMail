@@ -6,9 +6,15 @@ import { messages } from '@/i18n/zh-CN';
 import { useAccountsStore } from '@/stores/accounts';
 import { useFoldersStore } from '@/stores/folders';
 
-defineProps<{
-  title: string;
-}>();
+withDefaults(
+  defineProps<{
+    title: string;
+    hideDrawerToggle?: boolean;
+  }>(),
+  {
+    hideDrawerToggle: false,
+  },
+);
 
 const route = useRoute();
 const accountsStore = useAccountsStore();
@@ -265,6 +271,7 @@ onMounted(() => {
       <header class="shell-topbar">
         <div class="shell-topbar__left">
           <SIconButton
+            v-if="!hideDrawerToggle"
             class="shell-menu-btn"
             :label="messages.nav.openSidebar"
             @click="drawerOpen = true"

@@ -13,7 +13,7 @@ const messageId = computed(() => String(route.params.id ?? ''));
 </script>
 
 <template>
-  <AppShell :title="messages.placeholders.messageTitle">
+  <AppShell :title="messages.placeholders.messageTitle" hide-drawer-toggle>
     <template #topbar-left>
       <RouterLink to="/inbox">
         <SIconButton label="返回收件箱">

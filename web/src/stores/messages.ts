@@ -8,6 +8,8 @@ import {
   type MessageSummary,
 } from '@/api/client';
 import { messages as i18n } from '@/i18n/zh-CN';
+import { useAccountsStore } from './accounts';
+import { useFoldersStore } from './folders';
 import { useToastStore } from './toast';
 
 export const useMessagesStore = defineStore('messages', () => {
@@ -22,6 +24,24 @@ export const useMessagesStore = defineStore('messages', () => {
 
   function snapshot(): MessageSummary[] {
     return items.value.map((m) => ({ ...m, flags: { ...m.flags } }));
+  }
+
+  function applyUnreadDeltas(
+    deltas: { folderId: string; accountId: string; delta: number }[],
+  ): void {
+    const foldersStore = useFoldersStore();
+    const accountsStore = useAccountsStore();
+    for (const d of deltas) {
+      foldersStore.adjustUnread(d.folderId, d.delta);
+      accountsStore.adjustUnread(d.accountId, d.delta);
+    }
+  }
+
+  function refreshCountsInBackground(): void {
+    const foldersStore = useFoldersStore();
+    const accountsStore = useAccountsStore();
+    void foldersStore.fetchFolders(true);
+    void accountsStore.fetchAccounts(true);
   }
 
   async function fetchList(params: MessageListParams = {}): Promise<void> {
@@ -83,19 +103,38 @@ export const useMessagesStore = defineStore('messages', () => {
   ): Promise<boolean> {
     const toast = useToastStore();
     const prev = snapshot();
+    const deltas: { folderId: string; accountId: string; delta: number }[] = [];
     const target = items.value.find((m) => m.id === id);
+
     if (target) {
+      const wasUnread = !target.flags.seen;
+      if (patch.seen !== undefined && patch.seen === wasUnread) {
+        deltas.push({
+          folderId: target.folderId,
+          accountId: target.accountId,
+          delta: patch.seen ? -1 : 1,
+        });
+      }
+      if (patch.folderId && patch.folderId !== target.folderId && wasUnread) {
+        deltas.push({ folderId: target.folderId, accountId: target.accountId, delta: -1 });
+      }
       if (patch.seen !== undefined) target.flags.seen = patch.seen;
       if (patch.flagged !== undefined) target.flags.flagged = patch.flagged;
       if (patch.folderId) {
         items.value = items.value.filter((m) => m.id !== id);
       }
+      applyUnreadDeltas(deltas);
     }
+
     try {
       await messagesApi.patch(id, patch);
+      if (deltas.length > 0 || patch.folderId) {
+        refreshCountsInBackground();
+      }
       return true;
     } catch {
       items.value = prev;
+      applyUnreadDeltas(deltas.map((d) => ({ ...d, delta: -d.delta })));
       toast.show(i18n.inbox.rollbackToast, 'danger');
       return false;
     }
@@ -110,6 +149,25 @@ export const useMessagesStore = defineStore('messages', () => {
     const toast = useToastStore();
     const prev = snapshot();
     const idSet = new Set(ids);
+    const deltas: { folderId: string; accountId: string; delta: number }[] = [];
+
+    for (const m of items.value) {
+      if (!idSet.has(m.id)) continue;
+      const wasUnread = !m.flags.seen;
+      if (action === 'markRead' && wasUnread) {
+        deltas.push({ folderId: m.folderId, accountId: m.accountId, delta: -1 });
+      } else if (action === 'markUnread' && !wasUnread) {
+        deltas.push({ folderId: m.folderId, accountId: m.accountId, delta: 1 });
+      } else if (
+        (action === 'delete' ||
+          action === 'archive' ||
+          action === 'move' ||
+          action === 'markSpam') &&
+        wasUnread
+      ) {
+        deltas.push({ folderId: m.folderId, accountId: m.accountId, delta: -1 });
+      }
+    }
 
     if (action === 'delete' || action === 'archive' || action === 'move' || action === 'markSpam') {
       items.value = items.value.filter((m) => !idSet.has(m.id));
@@ -126,17 +184,24 @@ export const useMessagesStore = defineStore('messages', () => {
       }
     }
 
+    applyUnreadDeltas(deltas);
+
     try {
       const res = await messagesApi.batch({ ids, action, targetFolderId });
       if (res.failed && res.failed.length > 0) {
         items.value = prev;
+        applyUnreadDeltas(deltas.map((d) => ({ ...d, delta: -d.delta })));
         toast.show(i18n.inbox.rollbackToast, 'danger');
         return false;
       }
       selectedIds.value = selectedIds.value.filter((id) => !idSet.has(id));
+      if (deltas.length > 0 || action === 'delete' || action === 'archive' || action === 'move') {
+        refreshCountsInBackground();
+      }
       return true;
     } catch {
       items.value = prev;
+      applyUnreadDeltas(deltas.map((d) => ({ ...d, delta: -d.delta })));
       toast.show(i18n.inbox.rollbackToast, 'danger');
       return false;
     }

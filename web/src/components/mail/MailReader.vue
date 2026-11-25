@@ -16,6 +16,7 @@ import {
   SEmptyState,
   SIcon,
   SIconButton,
+  SMenu,
   SSkeleton,
 } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
@@ -172,6 +173,36 @@ async function handleMove(folderId: string): Promise<void> {
 function toggleThreadItem(id: string): void {
   expandedThreadIds.value[id] = !expandedThreadIds.value[id];
 }
+
+const moreMenuItems = computed(() => {
+  const list: { id: string; label: string }[] = [
+    { id: 'replyAll', label: messages.reader.replyAll },
+    { id: 'forward', label: messages.reader.forward },
+    { id: 'markUnread', label: messages.reader.markUnread },
+    { id: 'move', label: messages.reader.move },
+    { id: 'downloadRaw', label: messages.reader.downloadRaw },
+  ];
+  if (!props.standalone && detail.value) {
+    list.push({ id: 'viewThread', label: messages.reader.viewThread });
+  }
+  return list;
+});
+
+function onMoreAction(id: string): void {
+  if (!detail.value) return;
+  if (id === 'replyAll') goCompose('replyAll');
+  else if (id === 'forward') goCompose('forward');
+  else if (id === 'markUnread') void markUnread();
+  else if (id === 'move') moveDialogOpen.value = true;
+  else if (id === 'downloadRaw') {
+    const a = document.createElement('a');
+    a.href = messagesApi.rawUrl(detail.value.id);
+    a.download = '';
+    a.click();
+  } else if (id === 'viewThread') {
+    void router.push(`/message/${encodeURIComponent(detail.value.id)}`);
+  }
+}
 </script>
 
 <template>
@@ -201,17 +232,11 @@ function toggleThreadItem(id: string): void {
     </div>
 
     <div v-else-if="detail" class="reader-content-col">
-      <!-- 操作工具栏 -->
+      <!-- 操作工具栏（单行不换行：回复 + 归档/删除/星标 + 更多菜单） -->
       <div class="reader-toolbar" role="toolbar" aria-label="邮件操作">
         <div class="toolbar-group">
           <SButton variant="primary" size="sm" @click="goCompose('reply')">
             {{ messages.reader.reply }}
-          </SButton>
-          <SButton variant="secondary" size="sm" @click="goCompose('replyAll')">
-            {{ messages.reader.replyAll }}
-          </SButton>
-          <SButton variant="secondary" size="sm" @click="goCompose('forward')">
-            {{ messages.reader.forward }}
           </SButton>
         </div>
 
@@ -229,23 +254,7 @@ function toggleThreadItem(id: string): void {
           >
             <SIcon name="star" :size="17" />
           </SIconButton>
-          <SButton variant="ghost" size="sm" @click="markUnread">
-            {{ messages.reader.markUnread }}
-          </SButton>
-          <SButton variant="ghost" size="sm" @click="moveDialogOpen = true">
-            {{ messages.reader.move }}
-          </SButton>
-          <a :href="messagesApi.rawUrl(detail.id)" download class="raw-link">
-            {{ messages.reader.downloadRaw }}
-          </a>
-          <SButton
-            v-if="!standalone"
-            variant="ghost"
-            size="sm"
-            @click="router.push(`/message/${encodeURIComponent(detail.id)}`)"
-          >
-            {{ messages.reader.viewThread }}
-          </SButton>
+          <SMenu :items="moreMenuItems" @select="onMoreAction" />
         </div>
       </div>
 
@@ -429,21 +438,21 @@ function toggleThreadItem(id: string): void {
 }
 
 .reader-toolbar {
-  padding: 8px 16px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--color-border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   flex-shrink: 0;
 }
 
 .toolbar-group {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 4px;
+  flex-wrap: nowrap;
 }
 
 .raw-link,

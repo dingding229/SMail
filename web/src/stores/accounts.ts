@@ -63,6 +63,14 @@ export const useAccountsStore = defineStore('accounts', () => {
     await accountsApi.sync(id);
   }
 
+  function adjustUnread(accountId: string, delta: number): void {
+    if (delta === 0) return;
+    const acc = items.value.find((a) => a.id === accountId);
+    if (acc) {
+      acc.unreadCount = Math.max(0, (acc.unreadCount ?? 0) + delta);
+    }
+  }
+
   function reset(): void {
     items.value = [];
     loaded.value = false;
@@ -78,6 +86,7 @@ export const useAccountsStore = defineStore('accounts', () => {
     updateAccount,
     deleteAccount,
     syncAccount,
+    adjustUnread,
     reset,
   };
 });

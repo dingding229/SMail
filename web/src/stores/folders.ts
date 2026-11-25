@@ -35,10 +35,27 @@ export const useFoldersStore = defineStore('folders', () => {
     }
   }
 
+  function adjustUnread(folderId: string, delta: number): void {
+    if (delta === 0) return;
+    const folder = items.value.find((f) => f.id === folderId);
+    if (folder) {
+      folder.unreadCount = Math.max(0, (folder.unreadCount ?? 0) + delta);
+    }
+  }
+
   function reset(): void {
     items.value = [];
     loaded.value = false;
   }
 
-  return { items, loading, loaded, byAccount, unifiedInboxUnread, fetchFolders, reset };
+  return {
+    items,
+    loading,
+    loaded,
+    byAccount,
+    unifiedInboxUnread,
+    fetchFolders,
+    adjustUnread,
+    reset,
+  };
 });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppShell from '@/components/layout/AppShell.vue';
-import { SButton, SEmptyState, SIcon } from '@/components/ui';
+import { SButton, SEmptyState, SIcon, SIconButton } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 import { useToastStore } from '@/stores/toast';
 
@@ -8,7 +8,14 @@ const toast = useToastStore();
 </script>
 
 <template>
-  <AppShell :title="messages.placeholders.composeTitle">
+  <AppShell :title="messages.placeholders.composeTitle" hide-drawer-toggle>
+    <template #topbar-left>
+      <RouterLink to="/inbox">
+        <SIconButton label="返回收件箱">
+          <SIcon name="back" :size="19" />
+        </SIconButton>
+      </RouterLink>
+    </template>
     <template #topbar-right>
       <SButton
         variant="secondary"
