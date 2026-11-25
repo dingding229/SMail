@@ -644,7 +644,105 @@ svg {
   min-width: 240px;
 }
 
-/* -------------------- 顶栏与通用页头 -------------------- */
+/* -------------------- 统一应用外框 (App Shell) -------------------- */
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background: var(--color-bg-app);
+}
+
+.app-shell--fixed {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  height: var(--topbar-height);
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-default);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.app-topbar-left,
+.app-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-topbar-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.drawer-toggle-btn {
+  display: none;
+}
+
+/* 弹出菜单 (更多 ⋯) */
+.menu-wrap {
+  position: relative;
+}
+
+.dropdown-menu {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  min-width: 168px;
+  background: var(--color-bg-surface-elevated);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 4px;
+  z-index: var(--z-modal);
+}
+
+.dropdown-menu.is-open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.dropdown-item:hover {
+  background: var(--color-bg-hover);
+}
+
+/* 原型导航页专用顶栏 (仅 index.html 使用) */
 .subpage-header {
   position: sticky;
   top: 0;
@@ -667,32 +765,6 @@ svg {
   min-width: 0;
 }
 
-.subpage-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.subpage-nav a {
-  padding: 6px 12px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-
-.subpage-nav a:hover {
-  background: var(--color-bg-hover);
-  color: var(--color-text-primary);
-  text-decoration: none;
-}
-
-.subpage-nav a.is-active {
-  background: var(--color-brand-soft);
-  color: var(--color-brand-text);
-}
-
 /* -------------------- 侧边栏导航 -------------------- */
 .sidebar {
   width: var(--sidebar-width);
@@ -700,7 +772,9 @@ svg {
   border-right: 1px solid var(--color-border-default);
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: 100vh;
+  position: sticky;
+  top: 0;
   flex-shrink: 0;
   overflow: hidden;
 }
@@ -717,6 +791,10 @@ svg {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.sidebar-close-btn {
+  display: none;
 }
 
 .sidebar-scroll {
@@ -784,6 +862,47 @@ svg {
   color: var(--color-brand-text);
 }
 
+.acc-group {
+  margin-top: 2px;
+}
+
+.acc-group-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
+  text-align: left;
+  text-decoration: none;
+}
+
+.acc-group-btn:hover {
+  background: var(--color-bg-hover);
+  text-decoration: none;
+}
+
+.acc-group-sub {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.acc-group.is-collapsed .acc-group-sub {
+  display: none;
+}
+
+.acc-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
 .sidebar-footer {
   padding: 10px;
   border-top: 1px solid var(--color-border-subtle);
@@ -804,6 +923,29 @@ svg {
   display: block;
 }
 
+/* ==================== 平板断点 (768px - 1199px) ==================== */
+@media (max-width: 1199px) {
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: var(--z-drawer);
+    transform: translateX(-100%);
+    transition: transform var(--duration-slow) var(--ease-standard);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .sidebar-close-btn,
+  .drawer-toggle-btn {
+    display: inline-flex;
+  }
+}
+
 /* -------------------- 移动端底部导航栏 -------------------- */
 .mobile-bottom-bar {
   display: none;
@@ -814,6 +956,8 @@ svg {
   .btn-sm,
   .icon-btn,
   .nav-item,
+  .acc-group-btn,
+  .dropdown-item,
   .switch {
     min-height: var(--touch-target);
   }
@@ -822,12 +966,9 @@ svg {
     min-width: var(--touch-target);
   }
 
+  .app-topbar,
   .subpage-header {
     padding: 0 12px;
-  }
-
-  .subpage-nav {
-    display: none;
   }
 
   .mobile-bottom-bar {

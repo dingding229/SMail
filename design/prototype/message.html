@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./shared.css" />
   <style>
     .msg-layout {
+      width: 100%;
       max-width: 960px;
       margin: 0 auto;
       padding: 20px 20px 72px;
@@ -203,7 +204,6 @@
       color: var(--color-text-tertiary);
     }
 
-    /* 会话线程 */
     .thread-card {
       background: var(--color-bg-surface);
       border: 1px solid var(--color-border-default);
@@ -295,226 +295,282 @@
   </style>
 </head>
 <body>
-  <header class="subpage-header">
-    <div class="subpage-header-left">
-      <a class="icon-btn" href="./inbox.html" aria-label="返回收件箱">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-      </a>
-      <a class="brand-mark" href="./index.html">
-        <span class="brand-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="3"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
-        </span>
-        <span>阅读邮件</span>
-      </a>
-      <nav class="subpage-nav" aria-label="页面导航">
-        <a href="./inbox.html">收件箱</a>
-        <a href="./compose.html">写信</a>
-        <a href="./accounts.html">账户管理</a>
-        <a href="./settings.html">设置</a>
+  <div class="drawer-backdrop" data-drawer-backdrop></div>
+
+  <div class="app-shell">
+    <!-- 统一左侧栏 -->
+    <aside class="sidebar" data-drawer aria-label="邮箱与文件夹导航">
+      <div class="sidebar-top">
+        <div class="sidebar-brand-row">
+          <a class="brand-mark" href="./inbox.html">
+            <span class="brand-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="3"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
+            </span>
+            <span>SMail</span>
+          </a>
+          <button type="button" class="icon-btn sidebar-close-btn" data-drawer-close aria-label="关闭侧栏">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <a class="btn btn-primary btn-block" href="./compose.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+          <span>写新邮件</span>
+        </a>
+      </div>
+
+      <nav class="sidebar-scroll">
+        <div class="sidebar-section-title">统一视图</div>
+        <a class="nav-item is-active" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+          <span class="nav-item-label">统一收件箱</span>
+          <span class="nav-count">18</span>
+        </a>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+          <span class="nav-item-label">星标邮件</span>
+          <span class="nav-count">4</span>
+        </a>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+          <span class="nav-item-label">已发送</span>
+        </a>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          <span class="nav-item-label">草稿箱</span>
+          <span class="nav-count">2</span>
+        </a>
+
+        <div class="sidebar-section-title">
+          <span>邮箱账户 (4)</span>
+          <a href="./accounts.html" style="font-size:11px;font-weight:500">管理</a>
+        </div>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-cobalt)"></span><span class="nav-item-label">工作 Gmail</span><span class="nav-count">9</span></a>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-emerald)"></span><span class="nav-item-label">个人 QQ</span><span class="nav-count">5</span></a>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-coral)"></span><span class="nav-item-label">网易 163</span><span class="acc-status-dot" style="background:var(--color-danger)"></span><span class="nav-count">2</span></a>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-violet)"></span><span class="nav-item-label">自建域名</span><span class="nav-count">2</span></a>
       </nav>
-    </div>
 
-    <div class="subpage-header-right">
-      <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle aria-label="切换明暗主题">
-        <svg data-icon-moon width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
-        <svg data-icon-sun style="display:none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
-        <span data-theme-label>暗色</span>
-      </button>
-    </div>
-  </header>
-
-  <main class="msg-layout">
-    <!-- 操作工具栏 -->
-    <div class="action-bar" role="toolbar" aria-label="邮件操作">
-      <div class="action-group">
-        <a class="btn btn-primary btn-sm" href="./compose.html">回复</a>
-        <a class="btn btn-secondary btn-sm" href="./compose.html">全部回复</a>
-        <a class="btn btn-secondary btn-sm" href="./compose.html">转发</a>
+      <div class="sidebar-footer">
+        <a class="nav-item" href="./accounts.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="22" y1="11" x2="16" y2="11"></line></svg>
+          <span class="nav-item-label">账户管理</span>
+        </a>
+        <a class="nav-item" href="./settings.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"></path></svg>
+          <span class="nav-item-label">系统设置</span>
+        </a>
       </div>
-      <div class="action-group">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('已移动到「项目归档」', '撤销')">移动</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('已下载原始 .eml 文件')">下载 .eml</button>
-        <button type="button" class="icon-btn is-starred" aria-label="切换星标" title="星标" onclick="this.classList.toggle('is-starred'); showToast('已更新星标状态')">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-        </button>
-        <button type="button" class="btn btn-danger-soft btn-sm" onclick="showToast('已移至回收站', '撤销')">删除</button>
-      </div>
-    </div>
+    </aside>
 
-    <!-- 邮件正文卡片 -->
-    <article class="msg-card">
-      <div class="msg-head">
-        <div class="msg-title-row">
-          <h1 class="msg-subject">Q4 架构评审结论与 SMail v1.0 里程碑排期确认</h1>
+    <!-- 右侧内容区 -->
+    <div class="app-main">
+      <header class="app-topbar">
+        <div class="app-topbar-left">
+          <button type="button" class="icon-btn drawer-toggle-btn" data-drawer-open aria-label="打开侧边栏">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <a class="icon-btn" href="./inbox.html" aria-label="返回收件箱" title="返回收件箱">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </a>
+          <h1 class="app-topbar-title">阅读邮件</h1>
+        </div>
+        <div class="app-topbar-right">
           <span class="acc-tag"><span class="acc-dot" style="background:var(--acc-cobalt)"></span>工作 Gmail</span>
         </div>
+      </header>
 
-        <div class="msg-sender-row">
-          <div class="msg-sender-left">
-            <div class="avatar avatar-lg" style="background:var(--acc-cobalt)">周</div>
-            <div>
-              <div style="font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <span>周明远</span>
-                <span class="mono" style="font-size:12px;font-weight:400;color:var(--color-text-tertiary)">&lt;mingyuan.zhou@acme-tech.cn&gt;</span>
+      <main class="msg-layout">
+        <!-- 操作工具栏 -->
+        <div class="action-bar" role="toolbar" aria-label="邮件操作">
+          <div class="action-group">
+            <a class="btn btn-primary btn-sm" href="./compose.html">回复</a>
+            <a class="btn btn-secondary btn-sm" href="./compose.html">全部回复</a>
+            <a class="btn btn-secondary btn-sm" href="./compose.html">转发</a>
+          </div>
+          <div class="action-group">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('已移动到「项目归档」', '撤销')">移动</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('已下载原始 .eml 文件')">下载 .eml</button>
+            <button type="button" class="icon-btn is-starred" aria-label="切换星标" title="星标" onclick="this.classList.toggle('is-starred'); showToast('已更新星标状态')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            </button>
+            <button type="button" class="btn btn-danger-soft btn-sm" onclick="showToast('已移至回收站', '撤销')">删除</button>
+          </div>
+        </div>
+
+        <!-- 邮件正文卡片 -->
+        <article class="msg-card">
+          <div class="msg-head">
+            <div class="msg-title-row">
+              <h2 class="msg-subject">Q4 架构评审结论与 SMail v1.0 里程碑排期确认</h2>
+            </div>
+
+            <div class="msg-sender-row">
+              <div class="msg-sender-left">
+                <div class="avatar avatar-lg" style="background:var(--acc-cobalt)">周</div>
+                <div>
+                  <div style="font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <span>周明远</span>
+                    <span class="mono" style="font-size:12px;font-weight:400;color:var(--color-text-tertiary)">&lt;mingyuan.zhou@acme-tech.cn&gt;</span>
+                  </div>
+                  <div class="msg-meta-lines">
+                    <span>收件人：林晨 &lt;lin.chen@gmail.com&gt;</span>
+                    <span>抄送：苏晚晴 &lt;wanqing.su@acme-tech.cn&gt;、后端架构组 &lt;arch@acme-tech.cn&gt;</span>
+                  </div>
+                </div>
               </div>
-              <div class="msg-meta-lines">
-                <span>收件人：林晨 &lt;lin.chen@gmail.com&gt;</span>
-                <span>抄送：苏晚晴 &lt;wanqing.su@acme-tech.cn&gt;、后端架构组 &lt;arch@acme-tech.cn&gt;</span>
+              <div class="mono" style="font-size:var(--text-xs);color:var(--color-text-tertiary)">2026-11-25 22:40</div>
+            </div>
+          </div>
+
+          <div class="msg-body-wrap">
+            <div class="alert alert-warning" id="remote-img-banner" style="margin-bottom:18px">
+              <div class="alert-content">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-top:2px"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                <div>
+                  <strong>已拦截 3 张外部图片</strong> · 为防止追踪像素泄露 IP 与阅读时间，SMail 默认阻止加载远程图片。
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="showRemoteImages()">显示外部图片</button>
+            </div>
+
+            <div class="msg-prose">
+              <p>林晨你好，</p>
+              <p>今晚的 Q4 架构评审已经顺利结束，团队对 SMail 单镜像部署与多邮箱聚合方案一致通过。以下三项核心交互细节已写入最终纪要，请明早确认：</p>
+              <ul>
+                <li><strong>多源一眼可辨</strong>：统一收件箱列表中通过左侧 3px 账户色条 + 底部账户标签清晰区分 Gmail / QQ / 163 / 自建域名。</li>
+                <li><strong>安全渲染隔离</strong>：后端使用 bluemonday 清洗 HTML，前端置于 sandbox iframe 渲染，外链图片经 <code>/api/v1/proxy/image</code> 签名代理。</li>
+                <li><strong>全平台 PWA 体验</strong>：桌面三栏、平板两栏抽屉、手机单栏推入式导航，断网时保留已缓存邮件离线阅读。</li>
+              </ul>
+
+              <div class="remote-preview" id="remote-preview">
+                <svg width="100%" height="120" viewBox="0 0 600 120" aria-label="已通过代理加载的架构示意图占位">
+                  <rect x="1" y="1" width="598" height="118" rx="10" fill="var(--color-brand-soft)" stroke="var(--color-brand-border)" />
+                  <text x="300" y="54" text-anchor="middle" fill="var(--color-brand-text)" font-size="14" font-weight="600">已通过 /api/v1/proxy/image 安全加载外部示意图（离线原型占位）</text>
+                  <text x="300" y="78" text-anchor="middle" fill="var(--color-text-tertiary)" font-size="12">Go IMAP/SMTP Worker → SQLite FTS5 → SSE / Web Push → Vue 3 PWA</text>
+                </svg>
+              </div>
+
+              <blockquote class="msg-quote">
+                「设计稿完成后先由用户逐页确认亮暗模式与三端断点效果，确认无误后再进入 T-20 Vue 前端工程搭建。」
+              </blockquote>
+
+              <p>附件包含完整排期表、评审白板与会议纪要文档，如有补充请直接回复本邮件。</p>
+              <p>祝好，<br />周明远</p>
+            </div>
+          </div>
+
+          <div class="attach-section">
+            <h3 class="attach-title">附件（3 个 · 共 2.2 MB）</h3>
+            <div class="attach-grid">
+              <div class="attach-card">
+                <div class="attach-info">
+                  <span class="attach-ext">PDF</span>
+                  <div style="min-width:0">
+                    <div class="attach-name">SMail-v1.0-排期.pdf</div>
+                    <div class="attach-size mono">1.4 MB</div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="showToast('正在下载 SMail-v1.0-排期.pdf')">下载</button>
+              </div>
+
+              <div class="attach-card">
+                <div class="attach-info">
+                  <span class="attach-ext" style="background:var(--color-success-soft);color:var(--color-success-text)">PNG</span>
+                  <div style="min-width:0">
+                    <div class="attach-name">评审白板快照.png</div>
+                    <div class="attach-size mono">640 KB</div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="showToast('正在预览 评审白板快照.png')">预览</button>
+              </div>
+
+              <div class="attach-card">
+                <div class="attach-info">
+                  <span class="attach-ext" style="background:var(--color-info-soft);color:var(--color-info-text)">DOC</span>
+                  <div style="min-width:0">
+                    <div class="attach-name">Q4评审会议纪要.docx</div>
+                    <div class="attach-size mono">186 KB</div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="showToast('正在下载 Q4评审会议纪要.docx')">下载</button>
               </div>
             </div>
           </div>
-          <div class="mono" style="font-size:var(--text-xs);color:var(--color-text-tertiary)">2026-11-25 22:40</div>
-        </div>
-      </div>
+        </article>
 
-      <div class="msg-body-wrap">
-        <!-- 外部图片拦截提示条 -->
-        <div class="alert alert-warning" id="remote-img-banner" style="margin-bottom:18px">
-          <div class="alert-content">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-top:2px"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-            <div>
-              <strong>已拦截 3 张外部图片</strong> · 为防止追踪像素泄露 IP 与阅读时间，SMail 默认阻止加载远程图片。
-            </div>
-          </div>
-          <button type="button" class="btn btn-sm btn-secondary" onclick="showRemoteImages()">显示外部图片</button>
-        </div>
-
-        <div class="msg-prose">
-          <p>林晨你好，</p>
-          <p>今晚的 Q4 架构评审已经顺利结束，团队对 SMail 单镜像部署与多邮箱聚合方案一致通过。以下三项核心交互细节已写入最终纪要，请明早确认：</p>
-          <ul>
-            <li><strong>多源一眼可辨</strong>：统一收件箱列表中通过左侧 3px 账户色条 + 底部账户标签清晰区分 Gmail / QQ / 163 / 自建域名。</li>
-            <li><strong>安全渲染隔离</strong>：后端使用 bluemonday 清洗 HTML，前端置于 sandbox iframe 渲染，外链图片经 <code>/api/v1/proxy/image</code> 签名代理。</li>
-            <li><strong>全平台 PWA 体验</strong>：桌面三栏、平板两栏抽屉、手机单栏推入式导航，断网时保留已缓存邮件离线阅读。</li>
-          </ul>
-
-          <div class="remote-preview" id="remote-preview">
-            <svg width="100%" height="120" viewBox="0 0 600 120" aria-label="已通过代理加载的架构示意图占位">
-              <rect x="1" y="1" width="598" height="118" rx="10" fill="var(--color-brand-soft)" stroke="var(--color-brand-border)" />
-              <text x="300" y="54" text-anchor="middle" fill="var(--color-brand-text)" font-size="14" font-weight="600">已通过 /api/v1/proxy/image 安全加载外部示意图（离线原型占位）</text>
-              <text x="300" y="78" text-anchor="middle" fill="var(--color-text-tertiary)" font-size="12">Go IMAP/SMTP Worker → SQLite FTS5 → SSE / Web Push → Vue 3 PWA</text>
-            </svg>
+        <!-- 会话中的其他邮件 -->
+        <section class="thread-card" aria-label="同会话的其他邮件">
+          <div class="thread-header">
+            <span>同会话的其他邮件（2 封较早往来）</span>
+            <span class="badge badge-neutral">点击展开</span>
           </div>
 
-          <blockquote class="msg-quote">
-            「设计稿完成后先由用户逐页确认亮暗模式与三端断点效果，确认无误后再进入 T-20 Vue 前端工程搭建。」
-          </blockquote>
-
-          <p>附件包含完整排期表、评审白板与会议纪要文档，如有补充请直接回复本邮件。</p>
-          <p>祝好，<br />周明远</p>
-        </div>
-      </div>
-
-      <!-- 附件列表 -->
-      <div class="attach-section">
-        <h2 class="attach-title">附件（3 个 · 共 2.2 MB）</h2>
-        <div class="attach-grid">
-          <div class="attach-card">
-            <div class="attach-info">
-              <span class="attach-ext">PDF</span>
-              <div style="min-width:0">
-                <div class="attach-name">SMail-v1.0-排期.pdf</div>
-                <div class="attach-size mono">1.4 MB</div>
+          <div class="thread-item is-open">
+            <button type="button" class="thread-summary" onclick="this.parentElement.classList.toggle('is-open')">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                <span class="avatar avatar-sm" style="background:var(--acc-emerald)">林</span>
+                <div style="min-width:0">
+                  <div style="font-size:var(--text-sm);font-weight:600">林晨（我）</div>
+                  <div style="font-size:var(--text-xs);color:var(--color-text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">已整理好 10 色账户色板与移动端 390px 断点规范，今晚会上同步…</div>
+                </div>
               </div>
+              <span class="mono" style="font-size:11px;color:var(--color-text-tertiary);flex-shrink:0">11-25 17:15</span>
+            </button>
+            <div class="thread-detail">
+              明远，我已经把 10 色账户色板和桌面/平板/手机三套布局稿整理进 DESIGN.md，暗色模式也已按 WCAG AA 校验完毕，今晚 20:00 会议直接过一遍即可。
             </div>
-            <button type="button" class="btn btn-sm btn-ghost" onclick="showToast('正在下载 SMail-v1.0-排期.pdf')">下载</button>
           </div>
 
-          <div class="attach-card">
-            <div class="attach-info">
-              <span class="attach-ext" style="background:var(--color-success-soft);color:var(--color-success-text)">PNG</span>
-              <div style="min-width:0">
-                <div class="attach-name">评审白板快照.png</div>
-                <div class="attach-size mono">640 KB</div>
+          <div class="thread-item">
+            <button type="button" class="thread-summary" onclick="this.parentElement.classList.toggle('is-open')">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                <span class="avatar avatar-sm" style="background:var(--acc-violet)">苏</span>
+                <div style="min-width:0">
+                  <div style="font-size:var(--text-sm);font-weight:600">苏晚晴</div>
+                  <div style="font-size:var(--text-xs);color:var(--color-text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">建议把外链图片拦截条做成暖色柔和提示，不要用刺眼红色…</div>
+                </div>
               </div>
-            </div>
-            <button type="button" class="btn btn-sm btn-ghost" onclick="showToast('正在预览 评审白板快照.png')">预览</button>
-          </div>
-
-          <div class="attach-card">
-            <div class="attach-info">
-              <span class="attach-ext" style="background:var(--color-info-soft);color:var(--color-info-text)">DOC</span>
-              <div style="min-width:0">
-                <div class="attach-name">Q4评审会议纪要.docx</div>
-                <div class="attach-size mono">186 KB</div>
-              </div>
-            </div>
-            <button type="button" class="btn btn-sm btn-ghost" onclick="showToast('正在下载 Q4评审会议纪要.docx')">下载</button>
-          </div>
-        </div>
-      </div>
-    </article>
-
-    <!-- 会话中的其他邮件 -->
-    <section class="thread-card" aria-label="同会话的其他邮件">
-      <div class="thread-header">
-        <span>同会话的其他邮件（2 封较早往来）</span>
-        <span class="badge badge-neutral">点击展开</span>
-      </div>
-
-      <div class="thread-item is-open">
-        <button type="button" class="thread-summary" onclick="this.parentElement.classList.toggle('is-open')">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0">
-            <span class="avatar avatar-sm" style="background:var(--acc-emerald)">林</span>
-            <div style="min-width:0">
-              <div style="font-size:var(--text-sm);font-weight:600">林晨（我）</div>
-              <div style="font-size:var(--text-xs);color:var(--color-text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">已整理好 10 色账户色板与移动端 390px 断点规范，今晚会上同步…</div>
+              <span class="mono" style="font-size:11px;color:var(--color-text-tertiary);flex-shrink:0">11-24 21:08</span>
+            </button>
+            <div class="thread-detail">
+              建议把「已拦截外部图片」做成琥珀浅底的柔和提示条，明确告知已拦截张数，右侧放一个清晰的「显示外部图片」次级按钮，避免误导用户以为是系统报错。
             </div>
           </div>
-          <span class="mono" style="font-size:11px;color:var(--color-text-tertiary);flex-shrink:0">11-25 17:15</span>
-        </button>
-        <div class="thread-detail">
-          明远，我已经把 10 色账户色板和桌面/平板/手机三套布局稿整理进 DESIGN.md，暗色模式也已按 WCAG AA 校验完毕，今晚 20:00 会议直接过一遍即可。
-        </div>
-      </div>
+        </section>
 
-      <div class="thread-item">
-        <button type="button" class="thread-summary" onclick="this.parentElement.classList.toggle('is-open')">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0">
-            <span class="avatar avatar-sm" style="background:var(--acc-violet)">苏</span>
-            <div style="min-width:0">
-              <div style="font-size:var(--text-sm);font-weight:600">苏晚晴</div>
-              <div style="font-size:var(--text-xs);color:var(--color-text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">建议把外链图片拦截条做成暖色柔和提示，不要用刺眼红色…</div>
-            </div>
+        <!-- 快捷回复框 -->
+        <section class="reply-box" aria-label="快捷回复">
+          <div style="font-size:var(--text-xs);color:var(--color-text-tertiary)">
+            使用 <strong style="color:var(--color-text-primary)">lin.chen@gmail.com</strong> 回复周明远
           </div>
-          <span class="mono" style="font-size:11px;color:var(--color-text-tertiary);flex-shrink:0">11-24 21:08</span>
-        </button>
-        <div class="thread-detail">
-          建议把「已拦截外部图片」做成琥珀浅底的柔和提示条，明确告知已拦截张数，右侧放一个清晰的「显示外部图片」次级按钮，避免误导用户以为是系统报错。
-        </div>
-      </div>
-    </section>
+          <textarea class="textarea" rows="3" placeholder="输入快捷回复内容…"></textarea>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <a class="btn btn-ghost btn-sm" href="./compose.html">打开完整写信编辑器</a>
+            <button type="button" class="btn btn-primary btn-sm" onclick="showToast('回复已发送')">发送回复</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
 
-    <!-- 快捷回复框 -->
-    <section class="reply-box" aria-label="快捷回复">
-      <div style="font-size:var(--text-xs);color:var(--color-text-tertiary)">
-        使用 <strong style="color:var(--color-text-primary)">lin.chen@gmail.com</strong> 回复周明远
-      </div>
-      <textarea class="textarea" rows="3" placeholder="输入快捷回复内容…"></textarea>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <a class="btn btn-ghost btn-sm" href="./compose.html">打开完整写信编辑器</a>
-        <button type="button" class="btn btn-primary btn-sm" onclick="showToast('回复已发送')">发送回复</button>
-      </div>
-    </section>
-  </main>
-
-  <nav class="mobile-bottom-bar" aria-label="阅读快捷操作">
-    <a class="mobile-bottom-item" href="./compose.html">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 17 4 12 9 7"></polyline><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path></svg>
-      <span>回复</span>
+  <!-- 统一手机端底部 Tab 栏 -->
+  <nav class="mobile-bottom-bar" aria-label="底部主导航">
+    <a class="mobile-bottom-item is-active" href="./inbox.html">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+      <span>收件箱</span>
     </a>
     <a class="mobile-bottom-item" href="./compose.html">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 17 20 12 15 7"></polyline><path d="M4 18v-2a4 4 0 0 1 4-4h12"></path></svg>
-      <span>转发</span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+      <span>写信</span>
     </a>
-    <button type="button" class="mobile-bottom-item" onclick="showToast('已归档邮件', '撤销')">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect></svg>
-      <span>归档</span>
-    </button>
-    <button type="button" class="mobile-bottom-item" style="color:var(--color-danger-text)" onclick="showToast('已移至回收站', '撤销')">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path></svg>
-      <span>删除</span>
-    </button>
+    <a class="mobile-bottom-item" href="./accounts.html">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+      <span>账户</span>
+    </a>
+    <a class="mobile-bottom-item" href="./settings.html">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"></path></svg>
+      <span>设置</span>
+    </a>
   </nav>
 
   <script src="./shared.js"></script>

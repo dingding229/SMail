@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>应用设置 · SMail</title>
+  <title>系统设置 · SMail</title>
   <link rel="stylesheet" href="../tokens.css" />
   <link rel="stylesheet" href="./shared.css" />
   <style>
     .settings-wrap {
+      width: 100%;
       max-width: 880px;
       margin: 0 auto;
       padding: 24px 20px 84px;
@@ -16,13 +17,7 @@
       gap: 20px;
     }
 
-    .settings-head h1 {
-      margin: 0 0 4px;
-      font-size: var(--text-2xl);
-      letter-spacing: -0.02em;
-    }
-
-    .settings-head p {
+    .page-intro {
       margin: 0;
       font-size: var(--text-sm);
       color: var(--color-text-secondary);
@@ -141,200 +136,248 @@
   </style>
 </head>
 <body>
-  <header class="subpage-header">
-    <div class="subpage-header-left">
-      <a class="brand-mark" href="./inbox.html">
-        <span class="brand-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="3"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
-        </span>
-        <span>SMail</span>
-      </a>
-      <nav class="subpage-nav" aria-label="页面导航">
-        <a href="./inbox.html">收件箱</a>
-        <a href="./compose.html">写信</a>
-        <a href="./accounts.html">账户管理</a>
-        <a href="./settings.html" class="is-active">设置</a>
-        <a href="./index.html">原型导航</a>
+  <div class="drawer-backdrop" data-drawer-backdrop></div>
+
+  <div class="app-shell">
+    <!-- 统一左侧栏 -->
+    <aside class="sidebar" data-drawer aria-label="邮箱与文件夹导航">
+      <div class="sidebar-top">
+        <div class="sidebar-brand-row">
+          <a class="brand-mark" href="./inbox.html">
+            <span class="brand-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="3"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
+            </span>
+            <span>SMail</span>
+          </a>
+          <button type="button" class="icon-btn sidebar-close-btn" data-drawer-close aria-label="关闭侧栏">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <a class="btn btn-primary btn-block" href="./compose.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+          <span>写新邮件</span>
+        </a>
+      </div>
+
+      <nav class="sidebar-scroll">
+        <div class="sidebar-section-title">统一视图</div>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+          <span class="nav-item-label">统一收件箱</span>
+          <span class="nav-count">18</span>
+        </a>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+          <span class="nav-item-label">星标邮件</span>
+          <span class="nav-count">4</span>
+        </a>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+          <span class="nav-item-label">已发送</span>
+        </a>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          <span class="nav-item-label">草稿箱</span>
+          <span class="nav-count">2</span>
+        </a>
+
+        <div class="sidebar-section-title">
+          <span>邮箱账户 (4)</span>
+          <a href="./accounts.html" style="font-size:11px;font-weight:500">管理</a>
+        </div>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-cobalt)"></span><span class="nav-item-label">工作 Gmail</span><span class="nav-count">9</span></a>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-emerald)"></span><span class="nav-item-label">个人 QQ</span><span class="nav-count">5</span></a>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-coral)"></span><span class="nav-item-label">网易 163</span><span class="acc-status-dot" style="background:var(--color-danger)"></span><span class="nav-count">2</span></a>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-violet)"></span><span class="nav-item-label">自建域名</span><span class="nav-count">2</span></a>
       </nav>
+
+      <div class="sidebar-footer">
+        <a class="nav-item" href="./accounts.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="22" y1="11" x2="16" y2="11"></line></svg>
+          <span class="nav-item-label">账户管理</span>
+        </a>
+        <a class="nav-item is-active" href="./settings.html" aria-current="page">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"></path></svg>
+          <span class="nav-item-label">系统设置</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- 右侧内容区 -->
+    <div class="app-main">
+      <header class="app-topbar">
+        <div class="app-topbar-left">
+          <button type="button" class="icon-btn drawer-toggle-btn" data-drawer-open aria-label="打开侧边栏">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <h1 class="app-topbar-title">系统设置</h1>
+        </div>
+      </header>
+
+      <main class="settings-wrap">
+        <p class="page-intro">配置外观主题、隐私拦截、后台同步、推送通知与管理员登录安全。</p>
+
+        <section class="card" aria-label="外观与阅读设置">
+          <div class="card-header">
+            <h2 class="card-title">外观与阅读</h2>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">界面主题</div>
+              <div class="setting-desc">可跟随操作系统自动切换，或手动锁定亮色 / 暗色模式。</div>
+            </div>
+            <div class="theme-segment" role="group" aria-label="主题选择">
+              <button type="button" class="theme-seg-btn" onclick="selectThemeMode('system', this)">跟随系统</button>
+              <button type="button" class="theme-seg-btn is-active" onclick="selectThemeMode('light', this)">亮色</button>
+              <button type="button" class="theme-seg-btn" onclick="selectThemeMode('dark', this)">暗色</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">默认拦截外部图片</div>
+              <div class="setting-desc">阻止邮件中远程追踪像素自动加载，阅读时可按需点击经安全代理显示。</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" checked onchange="showToast(this.checked ? '已开启外链图片拦截' : '已关闭外链图片拦截')" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">打开邮件时自动标为已读</div>
+              <div class="setting-desc">在阅读区展开未读邮件后立即同步已读状态到对应邮箱服务器。</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" checked onchange="showToast('已保存阅读偏好')" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">每页加载邮件数量</div>
+              <div class="setting-desc">单次游标分页拉取的邮件条目数（建议 50）。</div>
+            </div>
+            <select class="select" style="width:120px" aria-label="每页加载邮件数量" onchange="showToast('已更新分页大小')">
+              <option value="25">25 封</option>
+              <option value="50" selected>50 封</option>
+              <option value="100">100 封</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="card" aria-label="同步与通知设置">
+          <div class="card-header">
+            <h2 class="card-title">同步与推送通知</h2>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">新邮件浏览器 / PWA 推送通知</div>
+              <div class="setting-desc">通过 Web Push (VAPID) 在新邮件到达时发送系统桌面或手机锁屏提醒。</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="showToast('已发送一条测试推送通知')">发送测试</button>
+              <label class="switch">
+                <input type="checkbox" checked onchange="showToast(this.checked ? '已订阅 Web Push 通知' : '已取消推送订阅')" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">非收件箱文件夹轮询间隔</div>
+              <div class="setting-desc">INBOX 默认使用 IMAP IDLE 实时推送；其他文件夹按此间隔定时增量同步。</div>
+            </div>
+            <select class="select" style="width:140px" aria-label="同步间隔" onchange="showToast('同步间隔已更新')">
+              <option value="1">每 1 分钟</option>
+              <option value="3">每 3 分钟</option>
+              <option value="5" selected>每 5 分钟</option>
+              <option value="10">每 10 分钟</option>
+              <option value="15">每 15 分钟</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="card" aria-label="安全与认证设置">
+          <div class="card-header">
+            <h2 class="card-title">安全与认证</h2>
+            <span class="badge badge-success">Argon2id + HttpOnly Session</span>
+          </div>
+
+          <div class="card-body" style="border-bottom:1px solid var(--color-border-subtle)">
+            <h3 style="margin:0 0 12px;font-size:var(--text-base);font-weight:600">修改管理员密码</h3>
+            <form onsubmit="event.preventDefault(); showToast('管理员密码已更新，请牢记新密码');">
+              <div class="pwd-grid">
+                <div class="form-group">
+                  <label class="form-label" for="old-pwd">当前密码</label>
+                  <input id="old-pwd" class="input" type="password" placeholder="输入当前密码" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="new-pwd">新密码（≥ 8 位）</label>
+                  <input id="new-pwd" class="input" type="password" placeholder="输入新密码" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="new-pwd2">确认新密码</label>
+                  <input id="new-pwd2" class="input" type="password" placeholder="再次输入新密码" />
+                </div>
+              </div>
+              <div style="margin-top:14px;display:flex;justify-content:flex-end">
+                <button type="submit" class="btn btn-primary btn-sm">更新密码</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card-body">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <h3 style="margin:0;font-size:var(--text-base);font-weight:600">TOTP 两步验证（2FA）</h3>
+                  <span class="badge badge-warning" id="totp-status-badge">待确认绑定</span>
+                </div>
+                <p class="setting-desc" style="margin:4px 0 0">使用 1Password、Authy 或 Google Authenticator 扫描二维码，为登录增加第二重保护。</p>
+              </div>
+              <button type="button" class="btn btn-danger-soft btn-sm" onclick="showToast('已退出当前登录会话'); setTimeout(function(){ window.location.href='./login.html'; }, 500);">退出登录</button>
+            </div>
+
+            <div class="totp-setup-box">
+              <div class="qr-placeholder" aria-label="TOTP 绑定二维码示意">
+                <svg width="110" height="110" viewBox="0 0 110 110" fill="#111827">
+                  <rect x="6" y="6" width="28" height="28" fill="none" stroke="#111827" stroke-width="5"/>
+                  <rect x="14" y="14" width="12" height="12"/>
+                  <rect x="76" y="6" width="28" height="28" fill="none" stroke="#111827" stroke-width="5"/>
+                  <rect x="84" y="14" width="12" height="12"/>
+                  <rect x="6" y="76" width="28" height="28" fill="none" stroke="#111827" stroke-width="5"/>
+                  <rect x="14" y="84" width="12" height="12"/>
+                  <rect x="44" y="10" width="8" height="8"/><rect x="56" y="10" width="8" height="8"/>
+                  <rect x="44" y="24" width="16" height="8"/><rect x="44" y="44" width="10" height="10"/>
+                  <rect x="60" y="44" width="10" height="10"/><rect x="78" y="46" width="12" height="8"/>
+                  <rect x="10" y="46" width="12" height="8"/><rect x="28" y="54" width="10" height="10"/>
+                  <rect x="48" y="62" width="14" height="10"/><rect x="70" y="66" width="10" height="10"/>
+                  <rect x="86" y="76" width="14" height="14"/><rect x="46" y="84" width="12" height="14"/>
+                  <rect x="66" y="88" width="12" height="10"/>
+                </svg>
+              </div>
+              <div class="totp-steps">
+                <div style="font-size:var(--text-sm);color:var(--color-text-secondary)">
+                  1. 扫描左侧二维码，或手动输入密钥：<br />
+                  <code class="mono" style="display:inline-block;margin-top:4px;padding:3px 8px;border-radius:6px;background:var(--color-bg-surface);border:1px solid var(--color-border-default);color:var(--color-text-primary)">JBSW Y3DP EHPK 3PXP</code>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <input class="input mono" type="text" maxlength="6" placeholder="输入 6 位验证码" style="width:180px;letter-spacing:0.2em;text-align:center" />
+                  <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('totp-status-badge').className='badge badge-success'; document.getElementById('totp-status-badge').textContent='已开启'; showToast('TOTP 两步验证已开启')">验证并开启</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
-
-    <div class="subpage-header-right">
-      <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle aria-label="切换明暗主题">
-        <svg data-icon-moon width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
-        <svg data-icon-sun style="display:none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
-        <span data-theme-label>暗色</span>
-      </button>
-    </div>
-  </header>
-
-  <main class="settings-wrap">
-    <div class="settings-head">
-      <h1>应用设置</h1>
-      <p>配置外观主题、隐私拦截、后台同步、推送通知与管理员登录安全。</p>
-    </div>
-
-    <!-- 外观与阅读 -->
-    <section class="card" aria-label="外观与阅读设置">
-      <div class="card-header">
-        <h2 class="card-title">外观与阅读</h2>
-      </div>
-
-      <div class="setting-row">
-        <div class="setting-info">
-          <div class="setting-name">界面主题</div>
-          <div class="setting-desc">可跟随操作系统自动切换，或手动锁定亮色 / 暗色模式。</div>
-        </div>
-        <div class="theme-segment" role="group" aria-label="主题选择">
-          <button type="button" class="theme-seg-btn" onclick="selectThemeMode('system', this)">跟随系统</button>
-          <button type="button" class="theme-seg-btn is-active" onclick="selectThemeMode('light', this)">亮色</button>
-          <button type="button" class="theme-seg-btn" onclick="selectThemeMode('dark', this)">暗色</button>
-        </div>
-      </div>
-
-      <div class="setting-row">
-        <div class="setting-info">
-          <div class="setting-name">默认拦截外部图片</div>
-          <div class="setting-desc">阻止邮件中远程追踪像素自动加载，阅读时可按需点击经安全代理显示。</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" checked onchange="showToast(this.checked ? '已开启外链图片拦截' : '已关闭外链图片拦截')" />
-          <span class="switch-track"></span>
-        </label>
-      </div>
-
-      <div class="setting-row">
-        <div class="setting-info">
-          <div class="setting-name">打开邮件时自动标为已读</div>
-          <div class="setting-desc">在阅读区展开未读邮件后立即同步已读状态到对应邮箱服务器。</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" checked onchange="showToast('已保存阅读偏好')" />
-          <span class="switch-track"></span>
-        </label>
-      </div>
-
-      <div class="setting-row">
-        <div class="setting-info">
-          <div class="setting-name">每页加载邮件数量</div>
-          <div class="setting-desc">单次游标分页拉取的邮件条目数（建议 50）。</div>
-        </div>
-        <select class="select" style="width:120px" aria-label="每页加载邮件数量" onchange="showToast('已更新分页大小')">
-          <option value="25">25 封</option>
-          <option value="50" selected>50 封</option>
-          <option value="100">100 封</option>
-        </select>
-      </div>
-    </section>
-
-    <!-- 同步与推送通知 -->
-    <section class="card" aria-label="同步与通知设置">
-      <div class="card-header">
-        <h2 class="card-title">同步与推送通知</h2>
-      </div>
-
-      <div class="setting-row">
-        <div class="setting-info">
-          <div class="setting-name">新邮件浏览器 / PWA 推送通知</div>
-          <div class="setting-desc">通过 Web Push (VAPID) 在新邮件到达时发送系统桌面或手机锁屏提醒。</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="showToast('已发送一条测试推送通知')">发送测试</button>
-          <label class="switch">
-            <input type="checkbox" checked onchange="showToast(this.checked ? '已订阅 Web Push 通知' : '已取消推送订阅')" />
-            <span class="switch-track"></span>
-          </label>
-        </div>
-      </div>
-
-      <div class="setting-row">
-        <div class="setting-info">
-          <div class="setting-name">非收件箱文件夹轮询间隔</div>
-          <div class="setting-desc">INBOX 默认使用 IMAP IDLE 实时推送；其他文件夹按此间隔定时增量同步。</div>
-        </div>
-        <select class="select" style="width:140px" aria-label="同步间隔" onchange="showToast('同步间隔已更新')">
-          <option value="1">每 1 分钟</option>
-          <option value="3">每 3 分钟</option>
-          <option value="5" selected>每 5 分钟</option>
-          <option value="10">每 10 分钟</option>
-          <option value="15">每 15 分钟</option>
-        </select>
-      </div>
-    </section>
-
-    <!-- 安全与认证 -->
-    <section class="card" aria-label="安全与认证设置">
-      <div class="card-header">
-        <h2 class="card-title">安全与认证</h2>
-        <span class="badge badge-success">Argon2id + HttpOnly Session</span>
-      </div>
-
-      <div class="card-body" style="border-bottom:1px solid var(--color-border-subtle)">
-        <h3 style="margin:0 0 12px;font-size:var(--text-base);font-weight:600">修改管理员密码</h3>
-        <form onsubmit="event.preventDefault(); showToast('管理员密码已更新，请牢记新密码');">
-          <div class="pwd-grid">
-            <div class="form-group">
-              <label class="form-label" for="old-pwd">当前密码</label>
-              <input id="old-pwd" class="input" type="password" placeholder="输入当前密码" />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="new-pwd">新密码（≥ 8 位）</label>
-              <input id="new-pwd" class="input" type="password" placeholder="输入新密码" />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="new-pwd2">确认新密码</label>
-              <input id="new-pwd2" class="input" type="password" placeholder="再次输入新密码" />
-            </div>
-          </div>
-          <div style="margin-top:14px;display:flex;justify-content:flex-end">
-            <button type="submit" class="btn btn-primary btn-sm">更新密码</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="card-body">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-          <div>
-            <div style="display:flex;align-items:center;gap:8px">
-              <h3 style="margin:0;font-size:var(--text-base);font-weight:600">TOTP 两步验证（2FA）</h3>
-              <span class="badge badge-warning" id="totp-status-badge">待确认绑定</span>
-            </div>
-            <p class="setting-desc" style="margin:4px 0 0">使用 1Password、Authy 或 Google Authenticator 扫描二维码，为登录增加第二重保护。</p>
-          </div>
-          <button type="button" class="btn btn-danger-soft btn-sm" onclick="showToast('已退出当前登录会话'); setTimeout(function(){ window.location.href='./login.html'; }, 500);">退出登录</button>
-        </div>
-
-        <div class="totp-setup-box">
-          <div class="qr-placeholder" aria-label="TOTP 绑定二维码示意">
-            <svg width="110" height="110" viewBox="0 0 110 110" fill="#111827">
-              <rect x="6" y="6" width="28" height="28" fill="none" stroke="#111827" stroke-width="5"/>
-              <rect x="14" y="14" width="12" height="12"/>
-              <rect x="76" y="6" width="28" height="28" fill="none" stroke="#111827" stroke-width="5"/>
-              <rect x="84" y="14" width="12" height="12"/>
-              <rect x="6" y="76" width="28" height="28" fill="none" stroke="#111827" stroke-width="5"/>
-              <rect x="14" y="84" width="12" height="12"/>
-              <rect x="44" y="10" width="8" height="8"/><rect x="56" y="10" width="8" height="8"/>
-              <rect x="44" y="24" width="16" height="8"/><rect x="44" y="44" width="10" height="10"/>
-              <rect x="60" y="44" width="10" height="10"/><rect x="78" y="46" width="12" height="8"/>
-              <rect x="10" y="46" width="12" height="8"/><rect x="28" y="54" width="10" height="10"/>
-              <rect x="48" y="62" width="14" height="10"/><rect x="70" y="66" width="10" height="10"/>
-              <rect x="86" y="76" width="14" height="14"/><rect x="46" y="84" width="12" height="14"/>
-              <rect x="66" y="88" width="12" height="10"/>
-            </svg>
-          </div>
-          <div class="totp-steps">
-            <div style="font-size:var(--text-sm);color:var(--color-text-secondary)">
-              1. 扫描左侧二维码，或手动输入密钥：<br />
-              <code class="mono" style="display:inline-block;margin-top:4px;padding:3px 8px;border-radius:6px;background:var(--color-bg-surface);border:1px solid var(--color-border-default);color:var(--color-text-primary)">JBSW Y3DP EHPK 3PXP</code>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <input class="input mono" type="text" maxlength="6" placeholder="输入 6 位验证码" style="width:180px;letter-spacing:0.2em;text-align:center" />
-              <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('totp-status-badge').className='badge badge-success'; document.getElementById('totp-status-badge').textContent='已开启'; showToast('TOTP 两步验证已开启')">验证并开启</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
+  </div>
 
   <nav class="mobile-bottom-bar" aria-label="底部主导航">
     <a class="mobile-bottom-item" href="./inbox.html">

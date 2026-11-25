@@ -8,29 +8,16 @@
   <link rel="stylesheet" href="./shared.css" />
   <style>
     .page-wrap {
-      max-width: 1040px;
+      width: 100%;
+      max-width: 1000px;
       margin: 0 auto;
       padding: 24px 20px 80px;
       display: flex;
       flex-direction: column;
-      gap: 22px;
+      gap: 20px;
     }
 
-    .page-head {
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-
-    .page-head h1 {
-      margin: 0 0 4px;
-      font-size: var(--text-2xl);
-      letter-spacing: -0.02em;
-    }
-
-    .page-head p {
+    .page-intro {
       margin: 0;
       font-size: var(--text-sm);
       color: var(--color-text-secondary);
@@ -128,7 +115,6 @@
       border-radius: var(--radius-full);
     }
 
-    /* 添加账户向导 */
     .wizard-tabs {
       display: flex;
       flex-wrap: wrap;
@@ -220,12 +206,6 @@
       font-size: var(--text-sm);
     }
 
-    .test-card.is-fail {
-      border-color: var(--color-danger-border);
-      background: var(--color-danger-soft);
-      color: var(--color-danger-text);
-    }
-
     .mode-section {
       display: none;
     }
@@ -254,326 +234,363 @@
   </style>
 </head>
 <body>
-  <header class="subpage-header">
-    <div class="subpage-header-left">
-      <a class="brand-mark" href="./inbox.html">
-        <span class="brand-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="3"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
-        </span>
-        <span>SMail</span>
-      </a>
-      <nav class="subpage-nav" aria-label="页面导航">
-        <a href="./inbox.html">收件箱</a>
-        <a href="./compose.html">写信</a>
-        <a href="./accounts.html" class="is-active">账户管理</a>
-        <a href="./settings.html">设置</a>
-        <a href="./index.html">原型导航</a>
+  <div class="drawer-backdrop" data-drawer-backdrop></div>
+
+  <div class="app-shell">
+    <!-- 统一左侧栏 -->
+    <aside class="sidebar" data-drawer aria-label="邮箱与文件夹导航">
+      <div class="sidebar-top">
+        <div class="sidebar-brand-row">
+          <a class="brand-mark" href="./inbox.html">
+            <span class="brand-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="3"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
+            </span>
+            <span>SMail</span>
+          </a>
+          <button type="button" class="icon-btn sidebar-close-btn" data-drawer-close aria-label="关闭侧栏">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <a class="btn btn-primary btn-block" href="./compose.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+          <span>写新邮件</span>
+        </a>
+      </div>
+
+      <nav class="sidebar-scroll">
+        <div class="sidebar-section-title">统一视图</div>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+          <span class="nav-item-label">统一收件箱</span>
+          <span class="nav-count">18</span>
+        </a>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+          <span class="nav-item-label">星标邮件</span>
+          <span class="nav-count">4</span>
+        </a>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+          <span class="nav-item-label">已发送</span>
+        </a>
+        <a class="nav-item" href="./inbox.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          <span class="nav-item-label">草稿箱</span>
+          <span class="nav-count">2</span>
+        </a>
+
+        <div class="sidebar-section-title">
+          <span>邮箱账户 (4)</span>
+        </div>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-cobalt)"></span><span class="nav-item-label">工作 Gmail</span><span class="nav-count">9</span></a>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-emerald)"></span><span class="nav-item-label">个人 QQ</span><span class="nav-count">5</span></a>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-coral)"></span><span class="nav-item-label">网易 163</span><span class="acc-status-dot" style="background:var(--color-danger)"></span><span class="nav-count">2</span></a>
+        <a class="acc-group-btn" href="./inbox.html"><span class="acc-dot" style="background:var(--acc-violet)"></span><span class="nav-item-label">自建域名</span><span class="nav-count">2</span></a>
       </nav>
-    </div>
 
-    <div class="subpage-header-right">
-      <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle aria-label="切换明暗主题">
-        <svg data-icon-moon width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
-        <svg data-icon-sun style="display:none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
-        <span data-theme-label>暗色</span>
-      </button>
-    </div>
-  </header>
-
-  <main class="page-wrap">
-    <div class="page-head">
-      <div>
-        <h1>邮箱账户管理</h1>
-        <p>统一管理 IMAP / SMTP 与 OAuth2 邮箱连接，凭据均以 AES-256-GCM 加密存储于本地。</p>
+      <div class="sidebar-footer">
+        <a class="nav-item is-active" href="./accounts.html" aria-current="page">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="22" y1="11" x2="16" y2="11"></line></svg>
+          <span class="nav-item-label">账户管理</span>
+        </a>
+        <a class="nav-item" href="./settings.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"></path></svg>
+          <span class="nav-item-label">系统设置</span>
+        </a>
       </div>
-      <a class="btn btn-primary" href="#add-account-card">+ 添加邮箱账户</a>
+    </aside>
+
+    <!-- 右侧内容区 -->
+    <div class="app-main">
+      <header class="app-topbar">
+        <div class="app-topbar-left">
+          <button type="button" class="icon-btn drawer-toggle-btn" data-drawer-open aria-label="打开侧边栏">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <h1 class="app-topbar-title">账户管理</h1>
+        </div>
+        <div class="app-topbar-right">
+          <a class="btn btn-primary btn-sm" href="#add-account-card">+ 添加账户</a>
+        </div>
+      </header>
+
+      <main class="page-wrap">
+        <p class="page-intro">统一管理 IMAP / SMTP 与 OAuth2 邮箱连接，凭据均以 AES-256-GCM 加密存储于本地。</p>
+
+        <section class="account-list" aria-label="已连接邮箱账户">
+          <article class="account-card" style="--acc-color:var(--acc-cobalt)">
+            <div class="account-main">
+              <div class="account-id">
+                <div class="avatar" style="background:var(--acc-cobalt)">G</div>
+                <div>
+                  <div class="account-title">
+                    <span>工作 Gmail</span>
+                    <span class="badge badge-success">正常</span>
+                    <span class="badge badge-neutral">应用专用密码</span>
+                  </div>
+                  <div class="account-sub">
+                    <span class="mono">lin.chen@gmail.com</span>
+                    <span>·</span>
+                    <span>上次同步：1 分钟前（IDLE 实时连接中）</span>
+                    <span>·</span>
+                    <span>9 封未读</span>
+                  </div>
+                </div>
+              </div>
+              <div class="account-actions">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="showToast('已触发工作 Gmail 立即同步')">立即同步</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('打开编辑工作 Gmail')">编辑</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="account-card" style="--acc-color:var(--acc-emerald)">
+            <div class="account-main">
+              <div class="account-id">
+                <div class="avatar" style="background:var(--acc-emerald)">Q</div>
+                <div>
+                  <div class="account-title">
+                    <span>个人 QQ</span>
+                    <span class="badge badge-info">同步中</span>
+                    <span class="badge badge-neutral">授权码</span>
+                  </div>
+                  <div class="account-sub">
+                    <span class="mono">28491032@qq.com</span>
+                    <span>·</span>
+                    <span>imap.qq.com:993 (TLS)</span>
+                  </div>
+                </div>
+              </div>
+              <div class="account-actions">
+                <button type="button" class="btn btn-secondary btn-sm" disabled>同步中…</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('打开编辑个人 QQ')">编辑</button>
+              </div>
+            </div>
+            <div class="sync-progress-wrap">
+              <span>正在增量同步「收件箱」</span>
+              <div class="sync-bar" role="progressbar" aria-valuenow="58" aria-valuemin="0" aria-valuemax="100"><div class="sync-bar-fill"></div></div>
+              <span class="mono">68 / 120</span>
+            </div>
+          </article>
+
+          <article class="account-card" style="--acc-color:var(--acc-coral)">
+            <div class="account-main">
+              <div class="account-id">
+                <div class="avatar" style="background:var(--acc-coral)">163</div>
+                <div>
+                  <div class="account-title">
+                    <span>网易 163</span>
+                    <span class="badge badge-danger">认证失败</span>
+                    <span class="badge badge-neutral">授权码</span>
+                  </div>
+                  <div class="account-sub">
+                    <span class="mono">chenlin_dev@163.com</span>
+                    <span>·</span>
+                    <span>imap.163.com:993 (已启用 RFC 2971 IMAP ID)</span>
+                  </div>
+                </div>
+              </div>
+              <div class="account-actions">
+                <button type="button" class="btn btn-danger-soft btn-sm" onclick="switchProviderMode('authcode'); document.getElementById('add-account-card').scrollIntoView({behavior:'smooth'});">更新授权码</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('已暂停同步')">停用</button>
+              </div>
+            </div>
+            <div class="alert alert-danger" style="padding:9px 12px">
+              <div class="alert-content">
+                <span>IMAP 登录被服务器拒绝（auth_failed）：客户端授权码可能已在网易邮箱后台重置，请重新填写授权码并测试连通性。</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="account-card" style="--acc-color:var(--acc-teal)">
+            <div class="account-main">
+              <div class="account-id">
+                <div class="avatar" style="background:var(--acc-teal)">O</div>
+                <div>
+                  <div class="account-title">
+                    <span>Outlook 办公</span>
+                    <span class="badge badge-warning">需重新授权</span>
+                    <span class="badge badge-neutral">OAuth 2.0</span>
+                  </div>
+                  <div class="account-sub">
+                    <span class="mono">lin.chen@outlook.com</span>
+                    <span>·</span>
+                    <span>outlook.office365.com:993</span>
+                  </div>
+                </div>
+              </div>
+              <div class="account-actions">
+                <button type="button" class="btn btn-primary btn-sm" onclick="showToast('正在跳转到微软 OAuth 授权页…')">重新 OAuth 授权</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('打开编辑 Outlook')">编辑</button>
+              </div>
+            </div>
+            <div class="alert alert-warning" style="padding:9px 12px">
+              <div class="alert-content">
+                <span>OAuth Refresh Token 已失效，点击「重新 OAuth 授权」完成 Microsoft 账号确认即可恢复同步。</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="account-card" style="--acc-color:var(--acc-violet)">
+            <div class="account-main">
+              <div class="account-id">
+                <div class="avatar" style="background:var(--acc-violet)">S</div>
+                <div>
+                  <div class="account-title">
+                    <span>自建域名</span>
+                    <span class="badge badge-success">正常</span>
+                    <span class="badge badge-neutral">自建 IMAP/SMTP</span>
+                  </div>
+                  <div class="account-sub">
+                    <span class="mono">me@smail.studio</span>
+                    <span>·</span>
+                    <span class="mono">mail.smail.studio:993 / 465 (TLS)</span>
+                    <span>·</span>
+                    <span>2 封未读</span>
+                  </div>
+                </div>
+              </div>
+              <div class="account-actions">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="showToast('已触发自建域名同步')">立即同步</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('打开编辑自建域名')">编辑</button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section class="card" id="add-account-card" aria-label="添加邮箱账户流程">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">添加新邮箱账户</h2>
+              <div style="font-size:var(--text-xs);color:var(--color-text-tertiary);margin-top:2px">输入邮箱后自动识别服务商，支持预设授权码、OAuth2 或自建邮局手动配置</div>
+            </div>
+            <span class="badge badge-brand">自动识别 + 连通性测试</span>
+          </div>
+
+          <div class="card-body">
+            <div class="form-grid" style="margin-bottom:16px">
+              <div class="form-group">
+                <label class="form-label" for="new-email">邮箱地址</label>
+                <input id="new-email" class="input mono" type="email" value="hello@qq.com" placeholder="name@example.com" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="new-label">账户备注名</label>
+                <input id="new-label" class="input" type="text" value="备用 QQ 邮箱" placeholder="如：工作邮箱、个人 QQ" />
+              </div>
+            </div>
+
+            <div class="wizard-tabs" role="tablist" aria-label="切换服务商配置场景">
+              <button type="button" class="wizard-tab is-active" data-pmode="authcode" onclick="switchProviderMode('authcode')">自动识别：QQ / 163（授权码）</button>
+              <button type="button" class="wizard-tab" data-pmode="oauth" onclick="switchProviderMode('oauth')">自动识别：Gmail / Outlook（OAuth）</button>
+              <button type="button" class="wizard-tab" data-pmode="custom" onclick="switchProviderMode('custom')">自建邮局（手动 IMAP / SMTP）</button>
+            </div>
+
+            <div class="mode-section is-active" id="pmode-authcode">
+              <div class="alert alert-info" style="margin-bottom:14px">
+                <div class="alert-content">
+                  <div>
+                    <strong>已识别为 QQ 邮箱</strong>（自动填入 <span class="mono">imap.qq.com:993</span> 与 <span class="mono">smtp.qq.com:465</span>，SSL/TLS）<br />
+                    <span>请在 QQ 邮箱「设置 → 账号」中开启 IMAP/SMTP 服务并生成 16 位授权码填入下方，不要直接填 QQ 登录密码。</span>
+                  </div>
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="auth-code">IMAP / SMTP 授权码</label>
+                  <input id="auth-code" class="input mono" type="password" value="abcd-efgh-ijkl-mnop" placeholder="请输入 16 位授权码" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="display-name">发件人显示名</label>
+                  <input id="display-name" class="input" type="text" value="林晨" placeholder="对方收件箱中看到的名称" />
+                </div>
+              </div>
+            </div>
+
+            <div class="mode-section" id="pmode-oauth">
+              <div class="alert alert-info" style="margin-bottom:14px">
+                <div class="alert-content">
+                  <div>
+                    <strong>已识别为 Outlook / Gmail（支持 OAuth 2.0）</strong><br />
+                    <span>微软已关闭基本密码认证，请通过 OAuth 2.0 授权；Gmail 同时支持 OAuth 2.0 或 16 位应用专用密码。</span>
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap">
+                <button type="button" class="btn btn-primary" onclick="showToast('正在跳转到 Microsoft OAuth 授权页…')">使用 Microsoft 账号授权</button>
+                <button type="button" class="btn btn-secondary" onclick="showToast('正在跳转到 Google OAuth 授权页…')">使用 Google 账号授权</button>
+              </div>
+            </div>
+
+            <div class="mode-section" id="pmode-custom">
+              <div class="form-grid" style="margin-bottom:12px">
+                <div class="server-box">
+                  <div class="server-box-title">收件服务器（IMAP）</div>
+                  <div class="form-grid-3">
+                    <input class="input mono" type="text" value="mail.example.org" aria-label="IMAP 主机" placeholder="主机" />
+                    <input class="input mono" type="number" value="993" aria-label="IMAP 端口" placeholder="端口" />
+                    <select class="select" aria-label="IMAP 加密方式">
+                      <option value="tls" selected>SSL / TLS</option>
+                      <option value="starttls">STARTTLS</option>
+                      <option value="none">无加密</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="server-box">
+                  <div class="server-box-title">发件服务器（SMTP）</div>
+                  <div class="form-grid-3">
+                    <input class="input mono" type="text" value="mail.example.org" aria-label="SMTP 主机" placeholder="主机" />
+                    <input class="input mono" type="number" value="465" aria-label="SMTP 端口" placeholder="端口" />
+                    <select class="select" aria-label="SMTP 加密方式">
+                      <option value="tls" selected>SSL / TLS</option>
+                      <option value="starttls">STARTTLS</option>
+                      <option value="none">无加密</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:var(--text-sm);color:var(--color-text-secondary);cursor:pointer">
+                <input type="checkbox" style="width:16px;height:16px;accent-color:var(--color-brand)" />
+                <span>忽略自签名 TLS 证书校验（仅建议自建内网邮局使用）</span>
+              </label>
+            </div>
+
+            <div class="form-group" style="margin-top:18px">
+              <label class="form-label">账户标识色（用于在统一收件箱快速区分来源）</label>
+              <div class="color-picker" id="color-picker">
+                <button type="button" class="color-swatch-btn is-active" style="background:var(--acc-cobalt)" aria-label="钴蓝" onclick="selectSwatch(this)"></button>
+                <button type="button" class="color-swatch-btn" style="background:var(--acc-emerald)" aria-label="翡翠" onclick="selectSwatch(this)"></button>
+                <button type="button" class="color-swatch-btn" style="background:var(--acc-coral)" aria-label="赤橙" onclick="selectSwatch(this)"></button>
+                <button type="button" class="color-swatch-btn" style="background:var(--acc-violet)" aria-label="紫罗兰" onclick="selectSwatch(this)"></button>
+                <button type="button" class="color-swatch-btn" style="background:var(--acc-rose)" aria-label="玫瑰" onclick="selectSwatch(this)"></button>
+                <button type="button" class="color-swatch-btn" style="background:var(--acc-teal)" aria-label="青碧" onclick="selectSwatch(this)"></button>
+                <button type="button" class="color-swatch-btn" style="background:var(--acc-amber)" aria-label="琥珀" onclick="selectSwatch(this)"></button>
+                <button type="button" class="color-swatch-btn" style="background:var(--acc-indigo)" aria-label="靛蓝" onclick="selectSwatch(this)"></button>
+                <button type="button" class="color-swatch-btn" style="background:var(--acc-berry)" aria-label="莓红" onclick="selectSwatch(this)"></button>
+                <button type="button" class="color-swatch-btn" style="background:var(--acc-olive)" aria-label="青柠" onclick="selectSwatch(this)"></button>
+              </div>
+            </div>
+
+            <div class="test-result-grid" id="test-result">
+              <div class="test-card">
+                <strong>✓ IMAP 连通性测试通过</strong>
+                <div style="font-size:var(--text-xs);margin-top:3px">已成功连接 <span class="mono">imap.qq.com:993</span> 并验证登录（耗时 142ms）</div>
+              </div>
+              <div class="test-card">
+                <strong>✓ SMTP 发信通道测试通过</strong>
+                <div style="font-size:var(--text-xs);margin-top:3px">已成功握手 <span class="mono">smtp.qq.com:465</span> 并通过 AUTH LOGIN（耗时 218ms）</div>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap">
+              <button type="button" class="btn btn-secondary" onclick="showToast('正在测试 IMAP 与 SMTP 连通性…')">测试连通性</button>
+              <button type="button" class="btn btn-primary" onclick="showToast('账户已保存并开始首次同步')">保存并开始同步</button>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
-
-    <!-- 已有账户列表（覆盖 4 种核心状态 + 自建域名） -->
-    <section class="account-list" aria-label="已连接邮箱账户">
-      <!-- 状态 1：正常 -->
-      <article class="account-card" style="--acc-color:var(--acc-cobalt)">
-        <div class="account-main">
-          <div class="account-id">
-            <div class="avatar" style="background:var(--acc-cobalt)">G</div>
-            <div>
-              <div class="account-title">
-                <span>工作 Gmail</span>
-                <span class="badge badge-success">正常</span>
-                <span class="badge badge-neutral">应用专用密码</span>
-              </div>
-              <div class="account-sub">
-                <span class="mono">lin.chen@gmail.com</span>
-                <span>·</span>
-                <span>上次同步：1 分钟前（IDLE 实时连接中）</span>
-                <span>·</span>
-                <span>9 封未读</span>
-              </div>
-            </div>
-          </div>
-          <div class="account-actions">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="showToast('已触发工作 Gmail 立即同步')">立即同步</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('打开编辑工作 Gmail')">编辑</button>
-          </div>
-        </div>
-      </article>
-
-      <!-- 状态 2：同步中 -->
-      <article class="account-card" style="--acc-color:var(--acc-emerald)">
-        <div class="account-main">
-          <div class="account-id">
-            <div class="avatar" style="background:var(--acc-emerald)">Q</div>
-            <div>
-              <div class="account-title">
-                <span>个人 QQ</span>
-                <span class="badge badge-info">同步中</span>
-                <span class="badge badge-neutral">授权码</span>
-              </div>
-              <div class="account-sub">
-                <span class="mono">28491032@qq.com</span>
-                <span>·</span>
-                <span>imap.qq.com:993 (TLS)</span>
-              </div>
-            </div>
-          </div>
-          <div class="account-actions">
-            <button type="button" class="btn btn-secondary btn-sm" disabled>同步中…</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('打开编辑个人 QQ')">编辑</button>
-          </div>
-        </div>
-        <div class="sync-progress-wrap">
-          <span>正在增量同步「收件箱」</span>
-          <div class="sync-bar" role="progressbar" aria-valuenow="58" aria-valuemin="0" aria-valuemax="100"><div class="sync-bar-fill"></div></div>
-          <span class="mono">68 / 120</span>
-        </div>
-      </article>
-
-      <!-- 状态 3：认证失败 -->
-      <article class="account-card" style="--acc-color:var(--acc-coral)">
-        <div class="account-main">
-          <div class="account-id">
-            <div class="avatar" style="background:var(--acc-coral)">163</div>
-            <div>
-              <div class="account-title">
-                <span>网易 163</span>
-                <span class="badge badge-danger">认证失败</span>
-                <span class="badge badge-neutral">授权码</span>
-              </div>
-              <div class="account-sub">
-                <span class="mono">chenlin_dev@163.com</span>
-                <span>·</span>
-                <span>imap.163.com:993 (已启用 RFC 2971 IMAP ID)</span>
-              </div>
-            </div>
-          </div>
-          <div class="account-actions">
-            <button type="button" class="btn btn-danger-soft btn-sm" onclick="switchProviderMode('authcode'); document.getElementById('add-account-card').scrollIntoView({behavior:'smooth'});">更新授权码</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('已暂停同步')">停用</button>
-          </div>
-        </div>
-        <div class="alert alert-danger" style="padding:9px 12px">
-          <div class="alert-content">
-            <span>IMAP 登录被服务器拒绝（auth_failed）：客户端授权码可能已在网易邮箱后台重置，请重新填写授权码并测试连通性。</span>
-          </div>
-        </div>
-      </article>
-
-      <!-- 状态 4：需重新授权 -->
-      <article class="account-card" style="--acc-color:var(--acc-teal)">
-        <div class="account-main">
-          <div class="account-id">
-            <div class="avatar" style="background:var(--acc-teal)">O</div>
-            <div>
-              <div class="account-title">
-                <span>Outlook 办公</span>
-                <span class="badge badge-warning">需重新授权</span>
-                <span class="badge badge-neutral">OAuth 2.0</span>
-              </div>
-              <div class="account-sub">
-                <span class="mono">lin.chen@outlook.com</span>
-                <span>·</span>
-                <span>outlook.office365.com:993</span>
-              </div>
-            </div>
-          </div>
-          <div class="account-actions">
-            <button type="button" class="btn btn-primary btn-sm" onclick="showToast('正在跳转到微软 OAuth 授权页…')">重新 OAuth 授权</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('打开编辑 Outlook')">编辑</button>
-          </div>
-        </div>
-        <div class="alert alert-warning" style="padding:9px 12px">
-          <div class="alert-content">
-            <span>OAuth Refresh Token 已失效，点击「重新 OAuth 授权」完成 Microsoft 账号确认即可恢复同步。</span>
-          </div>
-        </div>
-      </article>
-
-      <!-- 自建域名 -->
-      <article class="account-card" style="--acc-color:var(--acc-violet)">
-        <div class="account-main">
-          <div class="account-id">
-            <div class="avatar" style="background:var(--acc-violet)">S</div>
-            <div>
-              <div class="account-title">
-                <span>自建域名</span>
-                <span class="badge badge-success">正常</span>
-                <span class="badge badge-neutral">自建 IMAP/SMTP</span>
-              </div>
-              <div class="account-sub">
-                <span class="mono">me@smail.studio</span>
-                <span>·</span>
-                <span class="mono">mail.smail.studio:993 / 465 (TLS)</span>
-                <span>·</span>
-                <span>2 封未读</span>
-              </div>
-            </div>
-          </div>
-          <div class="account-actions">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="showToast('已触发自建域名同步')">立即同步</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('打开编辑自建域名')">编辑</button>
-          </div>
-        </div>
-      </article>
-    </section>
-
-    <!-- 添加账户流程向导 -->
-    <section class="card" id="add-account-card" aria-label="添加邮箱账户流程">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">添加新邮箱账户</h2>
-          <div style="font-size:var(--text-xs);color:var(--color-text-tertiary);margin-top:2px">输入邮箱后自动识别服务商，支持预设授权码、OAuth2 或自建邮局手动配置</div>
-        </div>
-        <span class="badge badge-brand">自动识别 + 连通性测试</span>
-      </div>
-
-      <div class="card-body">
-        <!-- Step 1: 邮箱与服务商识别 -->
-        <div class="form-grid" style="margin-bottom:16px">
-          <div class="form-group">
-            <label class="form-label" for="new-email">邮箱地址</label>
-            <input id="new-email" class="input mono" type="email" value="hello@qq.com" placeholder="name@example.com" />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="new-label">账户备注名</label>
-            <input id="new-label" class="input" type="text" value="备用 QQ 邮箱" placeholder="如：工作邮箱、个人 QQ" />
-          </div>
-        </div>
-
-        <div class="wizard-tabs" role="tablist" aria-label="切换服务商配置场景">
-          <button type="button" class="wizard-tab is-active" data-pmode="authcode" onclick="switchProviderMode('authcode')">自动识别：QQ / 163（授权码）</button>
-          <button type="button" class="wizard-tab" data-pmode="oauth" onclick="switchProviderMode('oauth')">自动识别：Gmail / Outlook（OAuth）</button>
-          <button type="button" class="wizard-tab" data-pmode="custom" onclick="switchProviderMode('custom')">自建邮局（手动 IMAP / SMTP）</button>
-        </div>
-
-        <!-- 场景 A：授权码 -->
-        <div class="mode-section is-active" id="pmode-authcode">
-          <div class="alert alert-info" style="margin-bottom:14px">
-            <div class="alert-content">
-              <div>
-                <strong>已识别为 QQ 邮箱</strong>（自动填入 <span class="mono">imap.qq.com:993</span> 与 <span class="mono">smtp.qq.com:465</span>，SSL/TLS）<br />
-                <span>请在 QQ 邮箱「设置 → 账号」中开启 IMAP/SMTP 服务并生成 16 位授权码填入下方，不要直接填 QQ 登录密码。</span>
-              </div>
-            </div>
-          </div>
-          <div class="form-grid">
-            <div class="form-group">
-              <label class="form-label" for="auth-code">IMAP / SMTP 授权码</label>
-              <input id="auth-code" class="input mono" type="password" value="abcd-efgh-ijkl-mnop" placeholder="请输入 16 位授权码" />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="display-name">发件人显示名</label>
-              <input id="display-name" class="input" type="text" value="林晨" placeholder="对方收件箱中看到的名称" />
-            </div>
-          </div>
-        </div>
-
-        <!-- 场景 B：OAuth -->
-        <div class="mode-section" id="pmode-oauth">
-          <div class="alert alert-info" style="margin-bottom:14px">
-            <div class="alert-content">
-              <div>
-                <strong>已识别为 Outlook / Gmail（支持 OAuth 2.0）</strong><br />
-                <span>微软已关闭基本密码认证，请通过 OAuth 2.0 授权；Gmail 同时支持 OAuth 2.0 或 16 位应用专用密码。</span>
-              </div>
-            </div>
-          </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary" onclick="showToast('正在跳转到 Microsoft OAuth 授权页…')">使用 Microsoft 账号授权</button>
-            <button type="button" class="btn btn-secondary" onclick="showToast('正在跳转到 Google OAuth 授权页…')">使用 Google 账号授权</button>
-          </div>
-        </div>
-
-        <!-- 场景 C：自建邮局手动配置 -->
-        <div class="mode-section" id="pmode-custom">
-          <div class="form-grid" style="margin-bottom:12px">
-            <div class="server-box">
-              <div class="server-box-title">收件服务器（IMAP）</div>
-              <div class="form-grid-3">
-                <input class="input mono" type="text" value="mail.example.org" aria-label="IMAP 主机" placeholder="主机" />
-                <input class="input mono" type="number" value="993" aria-label="IMAP 端口" placeholder="端口" />
-                <select class="select" aria-label="IMAP 加密方式">
-                  <option value="tls" selected>SSL / TLS</option>
-                  <option value="starttls">STARTTLS</option>
-                  <option value="none">无加密</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="server-box">
-              <div class="server-box-title">发件服务器（SMTP）</div>
-              <div class="form-grid-3">
-                <input class="input mono" type="text" value="mail.example.org" aria-label="SMTP 主机" placeholder="主机" />
-                <input class="input mono" type="number" value="465" aria-label="SMTP 端口" placeholder="端口" />
-                <select class="select" aria-label="SMTP 加密方式">
-                  <option value="tls" selected>SSL / TLS</option>
-                  <option value="starttls">STARTTLS</option>
-                  <option value="none">无加密</option>
-                </select>
-              </div>
-            </div>
-          </div>
-          <label style="display:inline-flex;align-items:center;gap:8px;font-size:var(--text-sm);color:var(--color-text-secondary);cursor:pointer">
-            <input type="checkbox" style="width:16px;height:16px;accent-color:var(--color-brand)" />
-            <span>忽略自签名 TLS 证书校验（仅建议自建内网邮局使用）</span>
-          </label>
-        </div>
-
-        <!-- 账户标识色选择 -->
-        <div class="form-group" style="margin-top:18px">
-          <label class="form-label">账户标识色（用于在统一收件箱快速区分来源）</label>
-          <div class="color-picker" id="color-picker">
-            <button type="button" class="color-swatch-btn is-active" style="background:var(--acc-cobalt)" aria-label="钴蓝" onclick="selectSwatch(this)"></button>
-            <button type="button" class="color-swatch-btn" style="background:var(--acc-emerald)" aria-label="翡翠" onclick="selectSwatch(this)"></button>
-            <button type="button" class="color-swatch-btn" style="background:var(--acc-coral)" aria-label="赤橙" onclick="selectSwatch(this)"></button>
-            <button type="button" class="color-swatch-btn" style="background:var(--acc-violet)" aria-label="紫罗兰" onclick="selectSwatch(this)"></button>
-            <button type="button" class="color-swatch-btn" style="background:var(--acc-rose)" aria-label="玫瑰" onclick="selectSwatch(this)"></button>
-            <button type="button" class="color-swatch-btn" style="background:var(--acc-teal)" aria-label="青碧" onclick="selectSwatch(this)"></button>
-            <button type="button" class="color-swatch-btn" style="background:var(--acc-amber)" aria-label="琥珀" onclick="selectSwatch(this)"></button>
-            <button type="button" class="color-swatch-btn" style="background:var(--acc-indigo)" aria-label="靛蓝" onclick="selectSwatch(this)"></button>
-            <button type="button" class="color-swatch-btn" style="background:var(--acc-berry)" aria-label="莓红" onclick="selectSwatch(this)"></button>
-            <button type="button" class="color-swatch-btn" style="background:var(--acc-olive)" aria-label="青柠" onclick="selectSwatch(this)"></button>
-          </div>
-        </div>
-
-        <!-- 连通性测试结果展示 -->
-        <div class="test-result-grid" id="test-result">
-          <div class="test-card">
-            <strong>✓ IMAP 连通性测试通过</strong>
-            <div style="font-size:var(--text-xs);margin-top:3px">已成功连接 <span class="mono">imap.qq.com:993</span> 并验证登录（耗时 142ms）</div>
-          </div>
-          <div class="test-card">
-            <strong>✓ SMTP 发信通道测试通过</strong>
-            <div style="font-size:var(--text-xs);margin-top:3px">已成功握手 <span class="mono">smtp.qq.com:465</span> 并通过 AUTH LOGIN（耗时 218ms）</div>
-          </div>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap">
-          <button type="button" class="btn btn-secondary" onclick="showToast('正在测试 IMAP 与 SMTP 连通性…')">测试连通性</button>
-          <button type="button" class="btn btn-primary" onclick="showToast('账户已保存并开始首次同步')">保存并开始同步</button>
-        </div>
-      </div>
-    </section>
-  </main>
+  </div>
 
   <nav class="mobile-bottom-bar" aria-label="底部主导航">
     <a class="mobile-bottom-item" href="./inbox.html">

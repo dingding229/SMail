@@ -131,5 +131,25 @@
         setDrawer(false);
       });
     }
+
+    // 弹出菜单（更多 ⋯）
+    document.querySelectorAll('[data-menu-toggle]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var id = btn.getAttribute('data-menu-toggle');
+        var menu = document.getElementById(id);
+        if (!menu) return;
+        var willOpen = !menu.classList.contains('is-open');
+        document.querySelectorAll('.dropdown-menu.is-open').forEach(function (m) {
+          m.classList.remove('is-open');
+        });
+        menu.classList.toggle('is-open', willOpen);
+      });
+    });
+    document.addEventListener('click', function () {
+      document.querySelectorAll('.dropdown-menu.is-open').forEach(function (m) {
+        m.classList.remove('is-open');
+      });
+    });
   });
 })();
