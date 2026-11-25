@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>登录 · SMail</title>
+  <link rel="stylesheet" href="../tokens.css" />
+  <link rel="stylesheet" href="./shared.css" />
+  <style>
+    .auth-page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(circle at 18% 12%, var(--color-brand-soft) 0%, transparent 42%),
+        var(--color-bg-app);
+    }
+
+    .auth-topbar {
+      height: var(--topbar-height);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .auth-main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px 40px;
+      gap: 16px;
+    }
+
+    .state-switcher {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      padding: 4px;
+      background: var(--color-bg-surface);
+      border: 1px solid var(--color-border-default);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-xs);
+    }
+
+    .state-tab {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--radius-md);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
+      color: var(--color-text-secondary);
+      transition: background var(--duration-fast), color var(--duration-fast);
+    }
+
+    .state-tab.is-active {
+      background: var(--color-brand);
+      color: var(--color-on-brand);
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--color-bg-surface);
+      border: 1px solid var(--color-border-default);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-md);
+      padding: 28px 28px 24px;
+    }
+
+    .auth-header {
+      text-align: center;
+      margin-bottom: 22px;
+    }
+
+    .auth-logo-lg {
+      width: 48px;
+      height: 48px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.32);
+      margin-bottom: 14px;
+    }
+
+    .auth-header h1 {
+      margin: 0 0 6px;
+      font-size: var(--text-xl);
+      font-weight: var(--weight-semibold);
+      letter-spacing: -0.01em;
+    }
+
+    .auth-header p {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--color-text-secondary);
+    }
+
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .totp-input {
+      height: 48px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: var(--weight-semibold);
+      letter-spacing: 0.38em;
+      padding-left: 0.38em;
+    }
+
+    .strength-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .strength-seg {
+      height: 4px;
+      border-radius: var(--radius-full);
+      background: var(--color-border-subtle);
+    }
+
+    .strength-seg.is-on {
+      background: var(--color-success);
+    }
+
+    .auth-footer {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--color-border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--text-xs);
+      color: var(--color-text-tertiary);
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .view-panel {
+      display: none;
+    }
+
+    .view-panel.is-active {
+      display: block;
+    }
+
+    @media (max-width: 767px) {
+      .auth-topbar {
+        padding: 0 12px;
+      }
+      .auth-card {
+        padding: 22px 18px 20px;
+      }
+      .state-tab {
+        min-height: var(--touch-target);
+      }
+    }
+  </style>
+</head>
+<body class="auth-page">
+  <header class="auth-topbar">
+    <a class="brand-mark" href="./index.html" aria-label="返回原型导航">
+      <span class="brand-icon" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="3"></rect>
+          <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+        </svg>
+      </span>
+      <span>SMail</span>
+    </a>
+
+    <div style="display:flex;align-items:center;gap:8px">
+      <a class="btn btn-ghost btn-sm" href="./index.html">原型导航</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle aria-label="切换明暗主题">
+        <svg data-icon-moon width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+        <svg data-icon-sun style="display:none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <span data-theme-label>暗色</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="auth-main">
+    <div class="state-switcher" role="tablist" aria-label="登录状态切换演示">
+      <button type="button" class="state-tab is-active" data-mode="login-totp" role="tab" aria-selected="true">登录 + TOTP</button>
+      <button type="button" class="state-tab" data-mode="setup" role="tab" aria-selected="false">首次设置密码</button>
+      <button type="button" class="state-tab" data-mode="error" role="tab" aria-selected="false">失败 / 限流态</button>
+    </div>
+
+    <section class="auth-card">
+      <!-- 状态 1：登录 + TOTP -->
+      <div class="view-panel is-active" id="panel-login-totp">
+        <div class="auth-header">
+          <div class="auth-logo-lg" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="16" rx="3"></rect>
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+            </svg>
+          </div>
+          <h1>欢迎回到 SMail</h1>
+          <p>输入管理员密码与两步验证码以解锁全部邮箱</p>
+        </div>
+
+        <form class="auth-form" onsubmit="event.preventDefault(); window.location.href='./inbox.html';">
+          <div class="form-group">
+            <label class="form-label" for="login-pwd">管理员密码</label>
+            <div class="input-wrap">
+              <input id="login-pwd" class="input has-right-btn" type="password" value="••••••••••••" placeholder="请输入管理员密码" required />
+              <button type="button" class="icon-btn input-right-btn" aria-label="显示或隐藏密码" onclick="togglePwd('login-pwd')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="login-totp">
+              <span>TOTP 两步验证码</span>
+              <span class="badge badge-brand">已开启</span>
+            </label>
+            <input id="login-totp" class="input mono totp-input" type="text" inputmode="numeric" maxlength="6" value="482910" placeholder="000000" autocomplete="one-time-code" />
+            <p class="form-hint">请打开验证器应用（如 1Password / Google Authenticator）查看 6 位动态码。</p>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-lg btn-block">登录收件箱</button>
+        </form>
+
+        <div class="auth-footer">
+          <span>单用户自托管实例 · 本地加密存储</span>
+          <span class="mono">v1.0.0</span>
+        </div>
+      </div>
+
+      <!-- 状态 2：首次设置管理员密码 -->
+      <div class="view-panel" id="panel-setup">
+        <div class="auth-header">
+          <div class="auth-logo-lg" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+          </div>
+          <h1>初始化 SMail 管理员密码</h1>
+          <p>首次启动请设置主登录密码，之后可在设置中开启 TOTP 二步验证</p>
+        </div>
+
+        <form class="auth-form" onsubmit="event.preventDefault(); showToast('初始化成功，正在进入收件箱'); setTimeout(function(){ window.location.href='./inbox.html'; }, 600);">
+          <div class="form-group">
+            <label class="form-label" for="setup-pwd">设置密码（至少 8 位）</label>
+            <input id="setup-pwd" class="input" type="password" value="SMail#2026Secure" placeholder="至少 8 位，建议包含字母与数字" required />
+            <div class="strength-bar" aria-label="密码强度：强">
+              <span class="strength-seg is-on"></span>
+              <span class="strength-seg is-on"></span>
+              <span class="strength-seg is-on"></span>
+              <span class="strength-seg is-on"></span>
+            </div>
+            <p class="form-hint">密码强度：强 · 使用 Argon2id 哈希存储，不会以明文落盘。</p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="setup-pwd2">确认管理员密码</label>
+            <input id="setup-pwd2" class="input" type="password" value="SMail#2026Secure" placeholder="再次输入密码" required />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-lg btn-block">完成设置并开始使用</button>
+        </form>
+
+        <div class="auth-footer">
+          <span>此页面仅在系统首次启动时出现一次</span>
+          <span class="mono">/api/v1/setup</span>
+        </div>
+      </div>
+
+      <!-- 状态 3：错误与限流态 -->
+      <div class="view-panel" id="panel-error">
+        <div class="auth-header">
+          <div class="auth-logo-lg" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="16" rx="3"></rect>
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+            </svg>
+          </div>
+          <h1>欢迎回到 SMail</h1>
+          <p>安全防护已触发，请稍后重试</p>
+        </div>
+
+        <div class="alert alert-danger" style="margin-bottom:16px" role="alert">
+          <div class="alert-content">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-top:1px"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            <div>
+              <strong>尝试次数过多（HTTP 429）</strong>
+              <div style="margin-top:2px">连续密码或验证码错误 5 次，请在 <span class="mono">04:32</span> 后重试。</div>
+            </div>
+          </div>
+        </div>
+
+        <form class="auth-form" onsubmit="event.preventDefault();">
+          <div class="form-group">
+            <label class="form-label" for="err-pwd">管理员密码</label>
+            <input id="err-pwd" class="input is-error" type="password" value="wrongpass" />
+            <p class="form-error">密码或两步验证码不正确，请检查大小写及验证器时钟。</p>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-lg btn-block" disabled>暂时锁定（04:32）</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script src="./shared.js"></script>
+  <script>
+    function togglePwd(id) {
+      var el = document.getElementById(id);
+      if (el) el.type = el.type === 'password' ? 'text' : 'password';
+    }
+    document.querySelectorAll('.state-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        var mode = tab.getAttribute('data-mode');
+        document.querySelectorAll('.state-tab').forEach(function (t) {
+          var active = t === tab;
+          t.classList.toggle('is-active', active);
+          t.setAttribute('aria-selected', String(active));
+        });
+        document.querySelectorAll('.view-panel').forEach(function (p) {
+          p.classList.toggle('is-active', p.id === 'panel-' + mode);
+        });
+      });
+    });
+  </script>
+</body>
+</html>

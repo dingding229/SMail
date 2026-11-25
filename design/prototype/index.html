@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMail UI 设计原型导航</title>
+  <link rel="stylesheet" href="../tokens.css" />
+  <link rel="stylesheet" href="./shared.css" />
+  <style>
+    .hub-wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    .hero {
+      background: var(--color-bg-surface);
+      border: 1px solid var(--color-border-default);
+      border-radius: var(--radius-xl);
+      padding: 28px 28px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow-xs);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: var(--text-2xl);
+      line-height: var(--leading-tight);
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--color-text-secondary);
+      max-width: 660px;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .section-title {
+      font-size: var(--text-lg);
+      font-weight: var(--weight-semibold);
+      margin: 28px 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .page-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .page-card {
+      background: var(--color-bg-surface);
+      border: 1px solid var(--color-border-default);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      color: var(--color-text-primary);
+      text-decoration: none;
+      transition: border-color var(--duration-fast) var(--ease-standard),
+        box-shadow var(--duration-fast) var(--ease-standard),
+        transform var(--duration-fast) var(--ease-standard);
+    }
+
+    .page-card:hover {
+      text-decoration: none;
+      border-color: var(--color-brand);
+      box-shadow: var(--shadow-md);
+      transform: translateY(-1px);
+    }
+
+    .page-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .page-card-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-md);
+      background: var(--color-brand-soft);
+      color: var(--color-brand-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .page-card h3 {
+      margin: 0;
+      font-size: var(--text-md);
+      font-weight: var(--weight-semibold);
+    }
+
+    .page-card p {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--color-text-secondary);
+      line-height: var(--leading-normal);
+      flex: 1;
+    }
+
+    .page-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--color-border-subtle);
+      font-size: var(--text-xs);
+      color: var(--color-text-tertiary);
+    }
+
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .swatch {
+      background: var(--color-bg-surface);
+      border: 1px solid var(--color-border-default);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .swatch-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-sm);
+      flex-shrink: 0;
+    }
+
+    .swatch-info {
+      min-width: 0;
+    }
+
+    .swatch-name {
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .swatch-token {
+      font-size: 11px;
+      color: var(--color-text-tertiary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kit-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .kit-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    @media (max-width: 1024px) {
+      .page-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .swatch-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 767px) {
+      .hub-wrap {
+        padding: 16px 14px 40px;
+      }
+      .hero {
+        padding: 20px 16px;
+      }
+      .page-grid,
+      .kit-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="subpage-header">
+    <div class="subpage-header-left">
+      <a class="brand-mark" href="./index.html">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="3"></rect>
+            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+          </svg>
+        </span>
+        <span>SMail</span>
+      </a>
+      <span class="badge badge-brand">UI 原型 v1.0</span>
+    </div>
+    <div class="subpage-header-right">
+      <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle aria-label="切换明暗主题">
+        <svg data-icon-moon width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+        <svg data-icon-sun style="display:none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <span data-theme-label>暗色</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="hub-wrap">
+    <section class="hero">
+      <div>
+        <h1>SMail 高保真静态原型与设计系统</h1>
+        <p>
+          自托管多邮箱聚合 Web / PWA 应用设计稿。全部页面采用纯 HTML + CSS + 少量原生 JS 构建，零外部网络请求，直接复用 <code>design/tokens.css</code>，支持亮暗双主题与桌面（≥1200px）/ 平板（768–1199px）/ 手机（&lt;768px）三种响应式布局。
+        </p>
+        <div class="hero-meta">
+          <span class="badge badge-neutral">6 个核心功能页</span>
+          <span class="badge badge-neutral">亮 / 暗双模式（WCAG AA）</span>
+          <span class="badge badge-neutral">桌面三栏 · 平板两栏 · 手机单栏</span>
+          <span class="badge badge-success">离线可用 · 零外链</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <a class="btn btn-primary" href="./inbox.html">进入统一收件箱</a>
+        <a class="btn btn-secondary" href="./accounts.html">查看账户管理</a>
+      </div>
+    </section>
+
+    <h2 class="section-title">原型页面清单</h2>
+    <section class="page-grid" aria-label="原型页面列表">
+      <a class="page-card" href="./inbox.html">
+        <div class="page-card-head">
+          <span class="page-card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+          </span>
+          <span class="badge badge-brand">核心三栏</span>
+        </div>
+        <h3>统一收件箱（inbox.html）</h3>
+        <p>聚合 Gmail、QQ、163、自建域名四账户邮件，支持账户标识色、未读数、搜索与筛选芯片、批量多选操作、三端自适应布局。</p>
+        <div class="page-card-foot">
+          <span class="mono">inbox.html</span>
+          <span>桌面三栏 / 平板抽屉 / 手机推入 →</span>
+        </div>
+      </a>
+
+      <a class="page-card" href="./message.html">
+        <div class="page-card-head">
+          <span class="page-card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+          </span>
+          <span class="badge badge-warning">隐私保护</span>
+        </div>
+        <h3>阅读邮件（message.html）</h3>
+        <p>外链图片默认拦截提示条（可交互放行）、附件预览/下载卡片、回复/转发/移动/星标/删除操作栏，以及同会话往来邮件线程。</p>
+        <div class="page-card-foot">
+          <span class="mono">message.html</span>
+          <span>支持会话展开与快捷回复 →</span>
+        </div>
+      </a>
+
+      <a class="page-card" href="./compose.html">
+        <div class="page-card-head">
+          <span class="page-card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+          </span>
+          <span class="badge badge-neutral">手机全屏</span>
+        </div>
+        <h3>写信编辑器（compose.html）</h3>
+        <p>发件账户切换、收件人 Chip 标签输入（可回车添加）、抄送/密送展开、富文本工具栏、附件上传列表与草稿自动保存提示。</p>
+        <div class="page-card-foot">
+          <span class="mono">compose.html</span>
+          <span>桌面卡片 / 手机全屏 →</span>
+        </div>
+      </a>
+
+      <a class="page-card" href="./accounts.html">
+        <div class="page-card-head">
+          <span class="page-card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          </span>
+          <span class="badge badge-info">服务商识别</span>
+        </div>
+        <h3>账户管理（accounts.html）</h3>
+        <p>展示正常、同步中、认证失败、需重新授权等账户状态，内置交互式添加账户流程（自动识别 / 授权码 / OAuth / 自建手动配置 + 连通性测试）。</p>
+        <div class="page-card-foot">
+          <span class="mono">accounts.html</span>
+          <span>含 IMAP/SMTP 连通性诊断 →</span>
+        </div>
+      </a>
+
+      <a class="page-card" href="./settings.html">
+        <div class="page-card-head">
+          <span class="page-card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"></path></svg>
+          </span>
+          <span class="badge badge-neutral">系统配置</span>
+        </div>
+        <h3>应用设置（settings.html）</h3>
+        <p>主题模式、外链图片拦截、通知推送、同步间隔、修改管理员密码及 TOTP 二步验证绑定/关闭管理。</p>
+        <div class="page-card-foot">
+          <span class="mono">settings.html</span>
+          <span>对照 openapi Settings →</span>
+        </div>
+      </a>
+
+      <a class="page-card" href="./login.html">
+        <div class="page-card-head">
+          <span class="page-card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+          </span>
+          <span class="badge badge-success">单用户认证</span>
+        </div>
+        <h3>登录与初始化（login.html）</h3>
+        <p>单用户管理员登录，内置状态切换器，可预览「首次设置密码」「常规登录」「TOTP 二步验证」及限流错误提示。</p>
+        <div class="page-card-foot">
+          <span class="mono">login.html</span>
+          <span>3 种认证态一键切换 →</span>
+        </div>
+      </a>
+    </section>
+
+    <h2 class="section-title">账户标识色板（10 色）</h2>
+    <section class="swatch-grid" aria-label="账户标识色板">
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-cobalt)"></span><div class="swatch-info"><div class="swatch-name">钴蓝 Cobalt</div><div class="swatch-token mono">--acc-cobalt</div></div></div>
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-emerald)"></span><div class="swatch-info"><div class="swatch-name">翡翠 Emerald</div><div class="swatch-token mono">--acc-emerald</div></div></div>
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-coral)"></span><div class="swatch-info"><div class="swatch-name">赤橙 Coral</div><div class="swatch-token mono">--acc-coral</div></div></div>
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-violet)"></span><div class="swatch-info"><div class="swatch-name">紫罗兰 Violet</div><div class="swatch-token mono">--acc-violet</div></div></div>
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-rose)"></span><div class="swatch-info"><div class="swatch-name">玫瑰 Rose</div><div class="swatch-token mono">--acc-rose</div></div></div>
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-teal)"></span><div class="swatch-info"><div class="swatch-name">青碧 Teal</div><div class="swatch-token mono">--acc-teal</div></div></div>
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-amber)"></span><div class="swatch-info"><div class="swatch-name">琥珀 Amber</div><div class="swatch-token mono">--acc-amber</div></div></div>
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-indigo)"></span><div class="swatch-info"><div class="swatch-name">靛蓝 Indigo</div><div class="swatch-token mono">--acc-indigo</div></div></div>
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-berry)"></span><div class="swatch-info"><div class="swatch-name">莓红 Berry</div><div class="swatch-token mono">--acc-berry</div></div></div>
+      <div class="swatch"><span class="swatch-dot" style="background:var(--acc-olive)"></span><div class="swatch-info"><div class="swatch-name">青柠 Olive</div><div class="swatch-token mono">--acc-olive</div></div></div>
+    </section>
+
+    <h2 class="section-title">基础组件与反馈态速览</h2>
+    <section class="kit-grid">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">按钮、徽标与交互反馈</h3></div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:14px">
+          <div class="kit-row">
+            <button type="button" class="btn btn-primary" onclick="showToast('已发送邮件至 2 位收件人')">主按钮</button>
+            <button type="button" class="btn btn-secondary" onclick="showToast('已移至归档', '撤销')">次按钮</button>
+            <button type="button" class="btn btn-ghost">幽灵按钮</button>
+            <button type="button" class="btn btn-danger-soft">删除</button>
+          </div>
+          <div class="kit-row">
+            <span class="badge badge-success">正常</span>
+            <span class="badge badge-info">同步中</span>
+            <span class="badge badge-warning">需重新授权</span>
+            <span class="badge badge-danger">认证失败</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">加载骨架屏（Skeleton）</h3></div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="skeleton" style="width:32px;height:32px;border-radius:999px"></div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+              <div class="skeleton" style="height:12px;width:45%"></div>
+              <div class="skeleton" style="height:11px;width:78%"></div>
+            </div>
+          </div>
+          <div class="skeleton" style="height:10px;width:92%"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./shared.js"></script>
+</body>
+</html>
