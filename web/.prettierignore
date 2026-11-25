@@ -1,0 +1,5 @@
+dist/
+node_modules/
+screenshots/
+src/api/schema.d.ts
+**/._*
