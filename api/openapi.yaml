@@ -233,10 +233,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Account' }
         '422':
-          description: 连接失败
+          description: 连接失败（TestResult）或输入不合法，例如 OAuth 尚未开放（Error）
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/TestResult' }
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TestResult'
+                  - $ref: '#/components/schemas/Error'
 
   /accounts/test:
     post:
@@ -253,6 +256,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TestResult' }
+        '422':
+          description: 输入不合法（例如 OAuth 尚未开放）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /accounts/{accountId}:
     parameters:
@@ -281,6 +289,15 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Account' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422':
+          description: 修改服务器或凭据后连通性测试失败（TestResult，未保存），或输入不合法（Error）
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TestResult'
+                  - $ref: '#/components/schemas/Error'
     delete:
       tags: [accounts]
       summary: 删除账户及其本地缓存（不影响服务器上的邮件）
