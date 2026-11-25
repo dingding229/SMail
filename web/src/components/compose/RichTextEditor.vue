@@ -443,8 +443,11 @@ onBeforeUnmount(() => {
   font-size: var(--text-md);
   line-height: var(--leading-relaxed);
   color: var(--color-text-primary);
-  outline: none;
   word-break: break-word;
+}
+
+.editor-body:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .editor-body:empty::before {

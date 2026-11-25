@@ -389,7 +389,7 @@ onBeforeUnmount(() => {
         <div
           ref="listScrollRef"
           class="list-scroll"
-          role="listbox"
+          role="list"
           aria-label="邮件条目"
           @scroll.passive="onListScroll"
           @touchstart.passive="onListTouchStart"

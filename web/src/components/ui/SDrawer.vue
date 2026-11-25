@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
+import { ref, toRef } from 'vue';
+import { useFocusTrap } from '@/composables/useFocusTrap';
 
 const props = defineProps<{
   open: boolean;
@@ -9,20 +10,23 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-function onKeydown(event: KeyboardEvent): void {
-  if (props.open && event.key === 'Escape') {
-    emit('close');
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+const panelRef = ref<HTMLElement | null>(null);
+useFocusTrap(panelRef, toRef(props, 'open'), () => emit('close'));
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="open" class="s-drawer-backdrop" role="presentation" @click="emit('close')" />
-    <div :class="['s-drawer-panel', { 'is-open': open }]" :aria-hidden="!open">
+    <div
+      ref="panelRef"
+      :class="['s-drawer-panel', { 'is-open': open }]"
+      :aria-hidden="!open"
+      :inert="!open ? true : undefined"
+      role="dialog"
+      aria-modal="true"
+      aria-label="导航菜单"
+      tabindex="-1"
+    >
       <slot />
     </div>
   </Teleport>

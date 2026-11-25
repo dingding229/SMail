@@ -315,7 +315,7 @@ function removeAt(index: number): void {
   color: var(--color-text-primary);
 }
 
-.chip-input:focus {
+.chip-input:focus:not(:focus-visible) {
   outline: none;
 }
 

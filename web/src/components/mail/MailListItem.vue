@@ -87,6 +87,7 @@ function onRowClick(): void {
 <template>
   <div
     :class="['mail-wrap', { 'is-swiped-left': forceSwipedLeft || swipedLeft }]"
+    role="listitem"
     @touchstart.passive="onTouchStart"
     @touchmove.passive="onTouchMove"
     @touchend.passive="onTouchEnd"
@@ -116,9 +117,6 @@ function onRowClick(): void {
         { 'is-unread': !item.flags.seen, 'is-active': active, 'is-checked': checked },
       ]"
       :style="{ '--item-acc': account?.color || 'var(--acc-cobalt)' }"
-      role="option"
-      :aria-selected="active"
-      @click="onRowClick"
     >
       <input
         v-if="batchMode"
@@ -132,59 +130,74 @@ function onRowClick(): void {
         <span class="unread-dot" aria-hidden="true" />
       </div>
 
-      <div class="mail-body">
-        <div class="mail-row-1">
-          <span class="mail-sender">{{ item.from.name || item.from.address }}</span>
-          <span class="mail-time tnum">{{ formatMailDate(item.date) }}</span>
-        </div>
+      <div
+        class="mail-option-wrap"
+        role="listbox"
+        :aria-label="item.subject || messages.reader.noSubject"
+      >
+        <div
+          class="mail-body"
+          role="option"
+          :aria-selected="active"
+          tabindex="0"
+          @click="onRowClick"
+          @keydown.enter.prevent="onRowClick"
+          @keydown.space.prevent="onRowClick"
+        >
+          <div class="mail-row-1">
+            <span class="mail-sender">{{ item.from.name || item.from.address }}</span>
+            <span class="mail-time tnum">{{ formatMailDate(item.date) }}</span>
+          </div>
 
-        <div class="mail-row-2">
-          <span class="mail-subject">{{ item.subject || messages.reader.noSubject }}</span>
-          <span class="mail-icons">
-            <svg
-              v-if="item.hasAttachments"
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-label="含附件"
-            >
-              <path
-                d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
-              />
-            </svg>
-            <button
-              type="button"
-              :class="['star-btn', { 'is-starred': item.flags.flagged }]"
-              aria-label="切换星标"
-              @click.stop="emit('toggleStar', item.id)"
-            >
+          <div class="mail-row-2">
+            <span class="mail-subject">{{ item.subject || messages.reader.noSubject }}</span>
+            <span v-if="item.hasAttachments" class="mail-icons">
               <svg
-                width="14"
-                height="14"
+                width="13"
+                height="13"
                 viewBox="0 0 24 24"
-                :fill="item.flags.flagged ? 'currentColor' : 'none'"
+                fill="none"
                 stroke="currentColor"
                 stroke-width="2"
+                aria-label="含附件"
               >
-                <polygon
-                  points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+                <path
+                  d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
                 />
               </svg>
-            </button>
-          </span>
-        </div>
+            </span>
+          </div>
 
-        <div v-if="item.snippet" class="mail-snippet">{{ item.snippet }}</div>
+          <div v-if="item.snippet" class="mail-snippet">{{ item.snippet }}</div>
 
-        <div class="mail-row-3">
-          <SBadge variant="account" :dot-color="account?.color || 'var(--acc-cobalt)'">
-            {{ account?.label || account?.email || item.accountId }}
-          </SBadge>
+          <div class="mail-row-3">
+            <SBadge variant="account" :dot-color="account?.color || 'var(--acc-cobalt)'">
+              {{ account?.label || account?.email || item.accountId }}
+            </SBadge>
+          </div>
         </div>
       </div>
+
+      <button
+        type="button"
+        :class="['star-btn', { 'is-starred': item.flags.flagged }]"
+        aria-label="切换星标"
+        @click.stop="emit('toggleStar', item.id)"
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          :fill="item.flags.flagged ? 'currentColor' : 'none'"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <polygon
+            points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+          />
+        </svg>
+      </button>
     </article>
   </div>
 </template>
@@ -296,12 +309,16 @@ function onRowClick(): void {
   opacity: 1;
 }
 
-.mail-body {
+.mail-option-wrap {
   flex: 1;
   min-width: 0;
+}
+
+.mail-body {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  border-radius: var(--radius-xs);
 }
 
 .mail-row-1,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
+import { ref, toRef } from 'vue';
+import { useFocusTrap } from '@/composables/useFocusTrap';
 import { messages } from '@/i18n/zh-CN';
 import SIcon from './SIcon.vue';
 import SIconButton from './SIconButton.vue';
@@ -13,20 +14,21 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-function onKeydown(event: KeyboardEvent): void {
-  if (props.open && event.key === 'Escape') {
-    emit('close');
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+const dialogRef = ref<HTMLElement | null>(null);
+useFocusTrap(dialogRef, toRef(props, 'open'), () => emit('close'));
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="open" class="s-dialog-backdrop" role="presentation" @click.self="emit('close')">
-      <div class="s-dialog" role="dialog" aria-modal="true" :aria-label="title">
+      <div
+        ref="dialogRef"
+        class="s-dialog"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title"
+        tabindex="-1"
+      >
         <div class="s-dialog__head">
           <h2 class="s-dialog__title">{{ title }}</h2>
           <SIconButton :label="messages.common.close" @click="emit('close')">

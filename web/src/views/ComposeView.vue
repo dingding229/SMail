@@ -669,6 +669,7 @@ onBeforeUnmount(() => {
             type="file"
             multiple
             class="sr-only"
+            aria-label="添加附件"
             @change="onFileInputChange"
           />
           <div v-for="att in attachments" :key="att.localId" class="att-pill">
@@ -819,7 +820,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-primary);
 }
 
-.from-select:focus {
+.from-select:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -847,7 +848,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-primary);
 }
 
-.subject-input:focus {
+.subject-input:focus:not(:focus-visible) {
   outline: none;
 }
 

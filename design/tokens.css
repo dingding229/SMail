@@ -42,7 +42,7 @@
   /* -------------------- 文字层级 (均满足 WCAG AA >= 4.5:1) -------------------- */
   --color-text-primary: #111827;
   --color-text-secondary: #4b5563;
-  --color-text-tertiary: #64748b;
+  --color-text-tertiary: #526072;
   --color-text-disabled: #9ca3af;
   --color-text-inverse: #ffffff;
 
@@ -165,9 +165,9 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --color-brand: #3b82f6;
-  --color-brand-hover: #60a5fa;
-  --color-brand-active: #2563eb;
+  --color-brand: #2563eb;
+  --color-brand-hover: #1d4ed8;
+  --color-brand-active: #1e40af;
   --color-brand-soft: rgba(59, 130, 246, 0.16);
   --color-brand-soft-hover: rgba(59, 130, 246, 0.24);
   --color-brand-border: rgba(96, 165, 250, 0.35);
@@ -211,8 +211,8 @@
   --color-warning-border: rgba(251, 191, 36, 0.35);
   --color-warning-text: #fcd34d;
 
-  --color-danger: #ef4444;
-  --color-danger-hover: #f87171;
+  --color-danger: #dc2626;
+  --color-danger-hover: #b91c1c;
   --color-danger-soft: rgba(239, 68, 68, 0.16);
   --color-danger-border: rgba(248, 113, 113, 0.38);
   --color-danger-text: #fca5a5;
@@ -251,9 +251,9 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
 
-    --color-brand: #3b82f6;
-    --color-brand-hover: #60a5fa;
-    --color-brand-active: #2563eb;
+    --color-brand: #2563eb;
+    --color-brand-hover: #1d4ed8;
+    --color-brand-active: #1e40af;
     --color-brand-soft: rgba(59, 130, 246, 0.16);
     --color-brand-soft-hover: rgba(59, 130, 246, 0.24);
     --color-brand-border: rgba(96, 165, 250, 0.35);
@@ -296,8 +296,8 @@
     --color-warning-border: rgba(251, 191, 36, 0.35);
     --color-warning-text: #fcd34d;
 
-    --color-danger: #ef4444;
-    --color-danger-hover: #f87171;
+    --color-danger: #dc2626;
+    --color-danger-hover: #b91c1c;
     --color-danger-soft: rgba(239, 68, 68, 0.16);
     --color-danger-border: rgba(248, 113, 113, 0.38);
     --color-danger-text: #fca5a5;

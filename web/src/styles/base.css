@@ -48,6 +48,12 @@ button {
   padding: 0;
 }
 
+:where(a, button, input, select, textarea, [tabindex], [contenteditable='true']):focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+  box-shadow: var(--shadow-focus);
+}
+
 svg {
   display: block;
   flex-shrink: 0;
