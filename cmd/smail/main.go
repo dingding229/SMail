@@ -1,0 +1,88 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"smail/internal/account"
+	"smail/internal/api"
+	"smail/internal/auth"
+	"smail/internal/config"
+	"smail/internal/crypto"
+	"smail/internal/store/factory"
+)
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("SMail 启动或运行失败", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err = os.MkdirAll(cfg.DataDir, 0700); err != nil {
+		return fmt.Errorf("创建数据目录失败: %w", err)
+	}
+	repo, _, err := factory.Open(ctx, cfg.DBDriver, cfg.DBDSN)
+	if err != nil {
+		return fmt.Errorf("打开数据库失败: %w", err)
+	}
+	defer repo.Close()
+	cipher, err := crypto.New(cfg.SecretKey)
+	if err != nil {
+		return fmt.Errorf("初始化加密失败: %w", err)
+	}
+	providers, err := account.LoadProviders()
+	if err != nil {
+		return fmt.Errorf("加载服务商预设失败: %w", err)
+	}
+	srv := &http.Server{
+		Handler:           api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, cfg.SecureCookie(), cfg.WebDir),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    32 << 10,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
+	if err != nil {
+		return fmt.Errorf("监听 HTTP 端口失败: %w", err)
+	}
+	logger.Info("SMail 开始监听", "address", ln.Addr().String(), "driver", cfg.DBDriver)
+	result := make(chan error, 1)
+	go func() { result <- srv.Serve(ln) }()
+	select {
+	case err = <-result:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return fmt.Errorf("HTTP 服务异常退出: %w", err)
+	case <-ctx.Done():
+		stop()
+		logger.Info("SMail 正在关闭")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err = srv.Shutdown(shutdownCtx); err != nil {
+			_ = srv.Close()
+			return fmt.Errorf("HTTP 服务未能在期限内关闭: %w", err)
+		}
+		return nil
+	}
+}

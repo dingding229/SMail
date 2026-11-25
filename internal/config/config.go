@@ -1,0 +1,113 @@
+// Package config 加载并校验 SMail 的运行配置。
+package config
+
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type OAuth struct{ ClientID, ClientSecret string }
+type Config struct {
+	Listen, DataDir, WebDir, DBDriver, DBDSN string
+	SecretKey                                [32]byte
+	BaseURL                                  *url.URL
+	SessionTTL                               time.Duration
+	LogLevel                                 slog.Level
+	Gmail, Outlook                           OAuth
+}
+
+func Load() (Config, error) { return load(os.Getenv) }
+
+func load(env func(string) string) (Config, error) {
+	get := func(key, fallback string) string {
+		if s := env(key); s != "" {
+			return s
+		}
+		return fallback
+	}
+	c := Config{
+		Listen: get("SMAIL_LISTEN", ":8080"), DataDir: get("SMAIL_DATA_DIR", "/data"), WebDir: get("SMAIL_WEB_DIR", "/app/web"),
+		DBDriver: get("SMAIL_DB_DRIVER", "sqlite"), DBDSN: env("SMAIL_DB_DSN"),
+		Gmail:   OAuth{env("SMAIL_GMAIL_CLIENT_ID"), env("SMAIL_GMAIL_CLIENT_SECRET")},
+		Outlook: OAuth{env("SMAIL_OUTLOOK_CLIENT_ID"), env("SMAIL_OUTLOOK_CLIENT_SECRET")},
+	}
+	_, port, err := net.SplitHostPort(c.Listen)
+	if n, e := strconv.Atoi(port); err != nil || e != nil || n < 0 || n > 65535 {
+		return c, errors.New("SMAIL_LISTEN 必须是有效的主机:端口")
+	}
+	key, err := DecodeKey(env("SMAIL_SECRET_KEY"))
+	if err != nil {
+		return c, err
+	}
+	c.SecretKey = key
+	switch c.DBDriver {
+	case "sqlite":
+		if c.DBDSN == "" {
+			c.DBDSN = filepath.Join(c.DataDir, "smail.db")
+		}
+	case "postgres":
+		if strings.TrimSpace(c.DBDSN) == "" {
+			return c, errors.New("使用 PostgreSQL 时必须设置 SMAIL_DB_DSN")
+		}
+	default:
+		return c, errors.New("SMAIL_DB_DRIVER 必须是 sqlite 或 postgres")
+	}
+	c.BaseURL, err = url.Parse(get("SMAIL_BASE_URL", "http://localhost:8080"))
+	if err != nil || c.BaseURL.Hostname() == "" || c.BaseURL.User != nil || (c.BaseURL.Scheme != "http" && c.BaseURL.Scheme != "https") || (c.BaseURL.Path != "" && c.BaseURL.Path != "/") || c.BaseURL.RawQuery != "" || c.BaseURL.ForceQuery || c.BaseURL.Fragment != "" {
+		return c, errors.New("SMAIL_BASE_URL 必须是没有子路径、查询参数或凭据的 HTTP(S) 源地址")
+	}
+	c.SessionTTL, err = time.ParseDuration(get("SMAIL_SESSION_TTL", "720h"))
+	if err != nil || c.SessionTTL < time.Second {
+		return c, errors.New("SMAIL_SESSION_TTL 必须是至少 1s 的 Go 时长，例如 720h")
+	}
+	switch strings.ToLower(get("SMAIL_LOG_LEVEL", "info")) {
+	case "debug":
+		c.LogLevel = slog.LevelDebug
+	case "info":
+		c.LogLevel = slog.LevelInfo
+	case "warn":
+		c.LogLevel = slog.LevelWarn
+	case "error":
+		c.LogLevel = slog.LevelError
+	default:
+		return c, errors.New("SMAIL_LOG_LEVEL 必须是 debug、info、warn 或 error")
+	}
+	for _, o := range []struct {
+		name  string
+		value OAuth
+	}{{"GMAIL", c.Gmail}, {"OUTLOOK", c.Outlook}} {
+		if (o.value.ClientID == "") != (o.value.ClientSecret == "") {
+			return c, fmt.Errorf("SMAIL_%s_CLIENT_ID 和 CLIENT_SECRET 必须同时设置", o.name)
+		}
+	}
+	return c, nil
+}
+
+func DecodeKey(raw string) ([32]byte, error) {
+	var key [32]byte
+	if len(raw) == 64 {
+		if b, err := hex.DecodeString(raw); err == nil && len(b) == len(key) {
+			copy(key[:], b)
+			return key, nil
+		}
+	}
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if b, err := enc.Strict().DecodeString(raw); err == nil && len(b) == len(key) {
+			copy(key[:], b)
+			return key, nil
+		}
+	}
+	return key, errors.New("SMAIL_SECRET_KEY 必须是 32 字节的 Base64 或十六进制密钥；可用 openssl rand -hex 32 生成")
+}
+
+func (c Config) SecureCookie() bool { return c.BaseURL != nil && c.BaseURL.Scheme == "https" }

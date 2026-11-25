@@ -6,7 +6,8 @@ info:
     SMail 邮箱聚合后端接口契约。前后端均以此为准，修改须经规划者（Claude）审核。
     约定：
     - 所有接口前缀 /api/v1；JSON 使用 camelCase；时间为 RFC3339 UTC 字符串。
-    - 认证：登录后下发 HttpOnly Cookie `smail_session`；非 GET 请求须带请求头 `X-CSRF-Token`（值取自登录/会话响应中的 csrfToken）。
+    - 认证：登录后下发 HttpOnly Cookie `smail_session`（Path=/api/v1）；已登录的非 GET 请求须带请求头 `X-CSRF-Token`（值取自登录/会话响应中的 csrfToken）。
+      未登录的 POST /setup 与 POST /auth/login 不要求 CSRF 令牌，但必须是 application/json，且拒绝 Sec-Fetch-Site: cross-site。
     - 错误统一返回 Error 结构，HTTP 状态码语义化（400/401/403/404/409/422/429/500/502）。
     - 分页使用游标：响应带 nextCursor，为空表示没有更多。
 servers:
@@ -141,8 +142,9 @@ paths:
                   otpauthUri: { type: string }
     delete:
       tags: [auth]
-      summary: 关闭 TOTP
+      summary: 关闭 TOTP（须提交当前密码）
       requestBody:
+        required: true
         content:
           application/json:
             schema:

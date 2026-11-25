@@ -1,0 +1,128 @@
+package sqlite
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"smail/internal/store"
+)
+
+func (d *DB) Message(ctx context.Context, id string) (store.Message, error) {
+	return readJSON[store.Message](d.db.QueryRowContext(ctx, `SELECT data FROM messages WHERE id=?`, id))
+}
+
+func (d *DB) SaveMessage(ctx context.Context, m store.Message) error {
+	if m.ID == "" || len(m.ID) > 512 || m.AccountID == "" || m.FolderID == "" || m.UID == 0 || m.UIDValidity == 0 || m.Date.IsZero() || m.Size < 0 {
+		return store.ErrInvalid
+	}
+	m.Date = m.Date.UTC().Truncate(time.Microsecond)
+	var correspondents strings.Builder
+	correspondents.WriteString(m.From.Name + " " + m.From.Address)
+	for _, group := range [][]store.Address{m.To, m.CC, m.BCC} {
+		for _, a := range group {
+			correspondents.WriteString(" " + a.Name + " " + a.Address)
+		}
+	}
+	return d.saveJSON(ctx, `INSERT INTO messages(id,account_id,folder_id,uidvalidity,uid,date,seen,starred,has_attachments,subject,sender,body,data)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,folder_id=excluded.folder_id,
+		uidvalidity=excluded.uidvalidity,uid=excluded.uid,date=excluded.date,seen=excluded.seen,starred=excluded.starred,
+		has_attachments=excluded.has_attachments,subject=excluded.subject,sender=excluded.sender,body=excluded.body,data=excluded.data`,
+		m, m.ID, m.AccountID, m.FolderID, m.UIDValidity, m.UID, m.Date.UnixMicro(), m.Flags.Seen, m.Flags.Flagged, m.HasAttachments, m.Subject, correspondents.String(), m.Text)
+}
+
+func (d *DB) DeleteMessage(ctx context.Context, id string) error {
+	return d.deleteOne(ctx, `DELETE FROM messages WHERE id=?`, id)
+}
+
+func (d *DB) Messages(ctx context.Context, f store.MessageFilter) (store.MessagePage, error) {
+	return d.messagePage(ctx, f, "")
+}
+
+func (d *DB) Search(ctx context.Context, query string, f store.MessageFilter) (store.MessagePage, error) {
+	terms := strings.Fields(query)
+	if len(terms) == 0 || len(terms) > 64 || len(query) > 4096 || strings.ContainsRune(query, 0) {
+		return store.MessagePage{}, store.ErrInvalid
+	}
+	// 每个输入词作为字面短语处理，不将用户输入解释为 FTS 运算符。
+	for i, term := range terms {
+		terms[i] = `"` + strings.ReplaceAll(term, `"`, `""`) + `"`
+	}
+	return d.messagePage(ctx, f, strings.Join(terms, " AND "))
+}
+
+type pageCursor struct {
+	Date int64  `json:"d"`
+	ID   string `json:"i"`
+}
+
+func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match string) (store.MessagePage, error) {
+	var page store.MessagePage
+	if f.Limit < 0 || f.Limit > 200 {
+		return page, store.ErrInvalid
+	}
+	if f.Limit == 0 {
+		f.Limit = 50
+	}
+	query := `SELECT m.data FROM messages m`
+	var where []string
+	var args []any
+	add := func(cond string, values ...any) {
+		where = append(where, cond)
+		args = append(args, values...)
+	}
+	if match != "" {
+		query += ` JOIN message_fts ON message_fts.rowid=m.rowid`
+		add(`message_fts MATCH ?`, match)
+	}
+	if f.AccountID != "" {
+		add(`m.account_id=?`, f.AccountID)
+	}
+	if f.FolderID != "" {
+		add(`m.folder_id=?`, f.FolderID)
+	}
+	if f.Role != "" {
+		query += ` JOIN folders f ON f.id=m.folder_id`
+		add(`f.role=?`, f.Role)
+	}
+	if f.Unread != nil {
+		add(`m.seen=?`, !*f.Unread)
+	}
+	if f.Starred != nil {
+		add(`m.starred=?`, *f.Starred)
+	}
+	if f.HasAttachments != nil {
+		add(`m.has_attachments=?`, *f.HasAttachments)
+	}
+	if f.Cursor != "" {
+		if len(f.Cursor) > 8192 {
+			return page, store.ErrInvalid
+		}
+		raw, err := base64.RawURLEncoding.DecodeString(f.Cursor)
+		var c pageCursor
+		if err != nil || json.Unmarshal(raw, &c) != nil || c.ID == "" || len(c.ID) > 512 {
+			return page, store.ErrInvalid
+		}
+		add(`(m.date,m.id)<(?,?)`, c.Date, c.ID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
+	}
+	rows, err := d.db.QueryContext(ctx, query+` ORDER BY m.date DESC,m.id DESC LIMIT ?`, append(args, f.Limit+1)...)
+	page.Items, err = collect(rows, err, readJSON[store.Message])
+	if err != nil {
+		return store.MessagePage{}, err
+	}
+	if len(page.Items) > f.Limit {
+		page.Items = page.Items[:f.Limit]
+		last := page.Items[len(page.Items)-1]
+		raw, err := json.Marshal(pageCursor{last.Date.UnixMicro(), last.ID})
+		if err != nil {
+			return store.MessagePage{}, err
+		}
+		page.NextCursor = base64.RawURLEncoding.EncodeToString(raw)
+	}
+	return page, nil
+}

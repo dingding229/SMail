@@ -1,0 +1,181 @@
+// Package store 定义与数据库方言无关的领域数据和存储接口。
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+var (
+	ErrNotFound = errors.New("记录不存在")
+	ErrConflict = errors.New("记录冲突或已变更")
+	ErrInvalid  = errors.New("存储参数无效")
+)
+
+type AuthState struct {
+	Revision          int64
+	PasswordHash      string
+	TOTP, PendingTOTP []byte
+	PendingOwner      [32]byte
+	PendingUntil      time.Time
+	LastTOTPStep      int64
+}
+type Session struct {
+	TokenHash            [32]byte
+	CreatedAt, ExpiresAt time.Time
+}
+
+type AuthRepository interface {
+	AuthState(context.Context) (AuthState, error)
+	Initialize(context.Context, string, Session) error
+	// SaveAuth 校验版本和当前会话，并在同一事务内按需清除会话。
+	SaveAuth(context.Context, AuthState, Session, time.Time, SessionPolicy) error
+}
+type SessionPolicy int
+
+const (
+	KeepSessions SessionPolicy = iota
+	KeepCurrentSession
+	RevokeAllSessions
+)
+
+type SessionRepository interface {
+	// CreateSession 绑定本次验证使用的认证版本；若使用 TOTP，事务内消费该时间步。
+	CreateSession(context.Context, Session, int64, *int64) error
+	Session(context.Context, [32]byte, time.Time) (Session, bool, error)
+	DeleteSession(context.Context, [32]byte) error
+}
+type SettingsRepository interface {
+	Setting(context.Context, string) (json.RawMessage, error)
+	SetSetting(context.Context, string, json.RawMessage) error
+}
+
+type ServerConfig struct {
+	Host          string `json:"host" yaml:"host"`
+	Port          int    `json:"port" yaml:"port"`
+	Security      string `json:"security" yaml:"security"`
+	SkipTLSVerify bool   `json:"skipTlsVerify,omitempty" yaml:"skipTlsVerify,omitempty"`
+}
+type Account struct {
+	ID, Email, Username, DisplayName, Label, Color, ProviderID, AuthType, Signature, Status, LastError string
+	IMAP, SMTP                                                                                         ServerConfig
+	Enabled                                                                                            bool
+	CreatedAt                                                                                          time.Time
+	LastSyncAt                                                                                         *time.Time
+	SealedCredentials                                                                                  []byte `json:"-"`
+}
+type AccountRepository interface {
+	Account(context.Context, string) (Account, error)
+	Accounts(context.Context) ([]Account, error)
+	SaveAccount(context.Context, Account) error
+	DeleteAccount(context.Context, string) error
+}
+
+type FolderRole string
+
+const (
+	RoleInbox   FolderRole = "inbox"
+	RoleSent    FolderRole = "sent"
+	RoleDrafts  FolderRole = "drafts"
+	RoleTrash   FolderRole = "trash"
+	RoleSpam    FolderRole = "spam"
+	RoleArchive FolderRole = "archive"
+	RoleStarred FolderRole = "starred"
+	RoleAll     FolderRole = "all"
+	RoleOther   FolderRole = "other"
+)
+
+type Folder struct {
+	ID, AccountID, Name, Path, Delimiter, ParentID string
+	Role                                           FolderRole
+	UIDValidity                                    uint32
+	UnreadCount, TotalCount                        int
+	Selectable                                     bool
+}
+type FolderRepository interface {
+	Folder(context.Context, string) (Folder, error)
+	Folders(context.Context, string) ([]Folder, error)
+	SaveFolder(context.Context, Folder) error
+	DeleteFolder(context.Context, string) error
+}
+
+type Address struct{ Name, Address string }
+type Flags struct{ Seen, Flagged, Answered, Draft bool }
+type Message struct {
+	ID, AccountID, FolderID, ThreadID, Subject, Snippet, Text, HTML, MessageIDHeader, InReplyTo, ListUnsubscribe string
+	UIDValidity, UID                                                                                             uint32
+	From                                                                                                         Address
+	To, CC, BCC, ReplyTo                                                                                         []Address
+	References                                                                                                   []string
+	Date                                                                                                         time.Time
+	Flags                                                                                                        Flags
+	HasAttachments, HasRemoteImages                                                                              bool
+	Size                                                                                                         int64
+}
+type MessageFilter struct {
+	AccountID, FolderID, Cursor     string
+	Role                            FolderRole
+	Unread, Starred, HasAttachments *bool
+	Limit                           int
+}
+type MessagePage struct {
+	Items      []Message
+	NextCursor string
+}
+type MessageRepository interface {
+	Message(context.Context, string) (Message, error)
+	Messages(context.Context, MessageFilter) (MessagePage, error)
+	SaveMessage(context.Context, Message) error
+	DeleteMessage(context.Context, string) error
+}
+
+// SearchIndex 独立于 Repository；SQLite 和未来的 PostgreSQL 可提供不同实现。
+type SearchIndex interface {
+	Search(context.Context, string, MessageFilter) (MessagePage, error)
+}
+
+type Attachment struct {
+	ID, MessageID, Filename, ContentType, ContentID, StorageKey string
+	Size                                                        int64
+	Inline                                                      bool
+}
+type AttachmentRepository interface {
+	Attachment(context.Context, string, string) (Attachment, error)
+	Attachments(context.Context, string) ([]Attachment, error)
+	SaveAttachment(context.Context, Attachment) error
+	DeleteAttachment(context.Context, string, string) error
+}
+type PushSubscription struct {
+	Endpoint, P256DH, Auth string
+	CreatedAt              time.Time
+}
+type PushSubscriptionRepository interface {
+	PushSubscriptions(context.Context) ([]PushSubscription, error)
+	SavePushSubscription(context.Context, PushSubscription) error
+	DeletePushSubscription(context.Context, string) error
+}
+type Upload struct {
+	ID, Filename, ContentType, StorageKey string
+	Size                                  int64
+	ExpiresAt                             time.Time
+}
+type UploadRepository interface {
+	Upload(context.Context, string, time.Time) (Upload, error)
+	SaveUpload(context.Context, Upload) error
+	DeleteUpload(context.Context, string) error
+}
+
+type Repository interface {
+	AuthRepository
+	SessionRepository
+	SettingsRepository
+	AccountRepository
+	FolderRepository
+	MessageRepository
+	AttachmentRepository
+	PushSubscriptionRepository
+	UploadRepository
+	Close() error
+}
