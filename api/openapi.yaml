@@ -242,7 +242,7 @@ paths:
               schema: { $ref: '#/components/schemas/Account' }
         '400': { $ref: '#/components/responses/Error' }
         '422':
-          description: 连接失败（TestResult）或输入不合法，例如 OAuth 尚未开放（Error）
+          description: 连接失败（TestResult）或输入不合法，例如 authType=oauth2 须通过 /oauth/{provider}/start 添加（Error）
           content:
             application/json:
               schema:
@@ -267,7 +267,7 @@ paths:
               schema: { $ref: '#/components/schemas/TestResult' }
         '400': { $ref: '#/components/responses/Error' }
         '422':
-          description: 输入不合法（例如 OAuth 尚未开放）
+          description: 输入不合法（例如 authType=oauth2 须通过授权入口添加）
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -339,11 +339,16 @@ paths:
       responses:
         '302': { description: Redirect }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { description: 跨站发起授权被拒绝, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /oauth/{provider}/callback:
     get:
       tags: [accounts]
-      summary: OAuth 回调，完成后 302 跳到前端 /accounts?oauth=success|error&accountId=...
+      summary: |
+        OAuth 回调，完成后 302 跳到前端 /accounts?oauth=success&accountId=...；失败时 /accounts?oauth=error&reason=<代码>。
+        reason 为固定枚举，不含服务商原文：access_denied、invalid_state、exchange_failed、identity_failed、email_mismatch、connection_failed、unavailable。
+        本接口豁免跨站检查（服务商跳转回来），但严格校验会话绑定的一次性 state。
       parameters:
         - name: provider
           in: path
@@ -368,6 +373,30 @@ paths:
                 properties:
                   gmail: { type: boolean }
                   outlook: { type: boolean }
+
+  /contacts:
+    get:
+      tags: [compose]
+      summary: 地址自动补全。从已同步邮件的发件人/收件人中聚合，按最近往来与频次排序
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, default: 10, maximum: 50 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [address]
+                  properties:
+                    name: { type: string }
+                    address: { type: string }
+                    lastSeenAt: { type: string, format: date-time }
+                    count: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
 
   /folders:
     get:
@@ -995,6 +1024,15 @@ components:
         html: { type: string }
         text: { type: string, description: 不提供则由 html 自动生成 }
         uploadIds: { type: array, items: { type: string } }
+        inlineImages:
+          type: array
+          description: 正文内联图片。html 中以 src="cid:<contentId>" 引用，对应上传文件作为 multipart/related 部件发送
+          items:
+            type: object
+            required: [uploadId, contentId]
+            properties:
+              uploadId: { type: string }
+              contentId: { type: string, pattern: '^[A-Za-z0-9._@-]{1,128}$' }
         forwardAttachments:
           type: array
           description: 转发时引用原邮件附件
