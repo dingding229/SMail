@@ -8,7 +8,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
-  outputDir: '/results',
+  outputDir: process.env.SMAIL_PROJECT_NAME ? `/results/${process.env.SMAIL_PROJECT_NAME}` : '/results',
   use: { browserName: 'chromium', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },

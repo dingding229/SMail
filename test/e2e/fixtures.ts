@@ -1,7 +1,7 @@
 import { test as base, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
@@ -34,6 +34,17 @@ async function stop(child: ChildProcess): Promise<void> {
 
 export const test = base.extend<Fixtures>({
   server: async ({}, use) => {
+    const prefix = process.env.SMAIL_IMAGE_PREFIX;
+    if (prefix) {
+      const index = Number(await readFile('/work/slot', 'utf8'));
+      if (!Number.isInteger(index) || index < 0 || index >= 12) throw new Error('正式镜像测试后端槽位不足');
+      await writeFile('/work/slot', String(index + 1));
+      const secret = Buffer.from((await readFile(`/work/keys/${index}`, 'utf8')).trim(), 'hex');
+      const url = `http://${prefix}-${index}:8080`;
+      await expect.poll(async () => { try { return (await fetch(`${url}/api/v1/health`)).status; } catch { return 0; } }, { timeout: 30_000 }).toBe(200);
+      await use({ url, secret });
+      return;
+    }
     const binary = process.env.SMAIL_BINARY;
     const web = process.env.SMAIL_WEB_DIR;
     if (!binary || !web) throw new Error('缺少隔离后端或前端构建产物');
@@ -67,18 +78,23 @@ export const test = base.extend<Fixtures>({
   },
   baseURL: async ({ server }, use) => { await use(server.url); },
   authenticated: async ({ page, server }, use) => {
+    // 测试不能因桌面自动预览而改动播种样例的已读状态。
+    await page.addInitScript(() => { try { if (window === window.top && localStorage.getItem('smail-mark-read-on-open') === null) localStorage.setItem('smail-mark-read-on-open', '0'); } catch { /* 忽略 sandbox iframe */ } });
     const response = await page.request.post(`${server.url}/api/v1/setup`, { data: { password: INITIAL_PASSWORD } });
     expect(response.status()).toBe(200);
     const session = await response.json();
     expect(session.csrfToken).toBeTruthy();
+    // 服务器设置可能覆盖 localStorage，先持久化关闭自动已读以保护播种邮件。
+    const preferences = await page.request.put(`${server.url}/api/v1/settings`, { headers: { 'X-CSRF-Token': session.csrfToken }, data: { markReadOnOpen: false } });
+    expect(preferences.status()).toBe(200);
     await use({ csrf: session.csrfToken });
   },
   mailbox: async ({ page, server, authenticated }, use) => {
     const response = await page.request.post(`${server.url}/api/v1/accounts`, {
       headers: { 'X-CSRF-Token': authenticated.csrf },
       data: { email: 'alice@test.local', label: 'Alice', authType: 'password', username: 'alice@test.local',
-        password: 'testpass', imap: { host: 'mail.smail.test', port: 993, security: 'tls', skipTlsVerify: true },
-        smtp: { host: 'mail.smail.test', port: 465, security: 'tls', skipTlsVerify: true } },
+        password: 'testpass', imap: { host: process.env.SMAIL_MAIL_HOST || 'mail.smail.test', port: 993, security: 'tls', skipTlsVerify: true },
+        smtp: { host: process.env.SMAIL_MAIL_HOST || 'mail.smail.test', port: 465, security: 'tls', skipTlsVerify: true } },
     });
     expect(response.status()).toBe(201);
     const account = await response.json();
