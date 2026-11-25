@@ -471,6 +471,8 @@ paths:
         - $ref: '#/components/parameters/MessageId'
         - { name: attachmentId, in: path, required: true, schema: { type: string } }
         - { name: inline, in: query, schema: { type: boolean } }
+        - { name: exp, in: query, description: 签名过期时间（Unix 秒）；与 sig 一起使用, schema: { type: integer } }
+        - { name: sig, in: query, description: 服务端 HMAC 签名。带有效 sig+exp 时无需会话 Cookie（供 sandbox iframe 内的 cid 图片使用）, schema: { type: string } }
       responses:
         '200':
           description: 附件二进制
@@ -533,7 +535,8 @@ paths:
       summary: 外链图片代理（防追踪、防混合内容；只允许 http/https 图片，限制大小，禁止内网地址）
       parameters:
         - { name: url, in: query, required: true, schema: { type: string } }
-        - { name: sig, in: query, required: true, description: 服务端 HMAC 签名，防止被当作开放代理, schema: { type: string } }
+        - { name: exp, in: query, required: true, description: 签名过期时间（Unix 秒）, schema: { type: integer } }
+        - { name: sig, in: query, required: true, description: 服务端 HMAC 签名（覆盖 url+exp），防止被当作开放代理；带有效签名时无需会话 Cookie, schema: { type: string } }
       responses:
         '200': { description: image/* }
 
