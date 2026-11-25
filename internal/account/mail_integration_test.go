@@ -33,7 +33,7 @@ func TestMailIntegration(t *testing.T) {
 	}{{"tls", 993, 465}, {"starttls", 143, 587}} {
 		t.Run(mode.security, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-			defer cancel()
+			t.Cleanup(cancel)
 			input := Input{Email: "alice@test.local", AuthType: "password", Password: "testpass",
 				IMAP: store.ServerConfig{Host: host, Port: mode.imap, Security: mode.security, SkipTLSVerify: true},
 				SMTP: store.ServerConfig{Host: host, Port: mode.smtp, Security: mode.security, SkipTLSVerify: true}}

@@ -109,3 +109,7 @@ go test -tags=integration -run '^TestSSEMailIntegration$' -count=1 -v ./internal
 ## 容器部署
 
 镜像默认以 UID/GID `65532:65532` 运行；使用绑定目录时需预先授予写权限。启动会实际写入并清理一个临时文件验证数据目录权限。完整步骤、反向代理、备份和升级见 [部署文档](DEPLOY.md)。
+
+地址补全从同步邮件的 From/To/Cc 和成功发出的邮件增量构建索引。首次升级会回填已缓存的邮件头；结果排除所有已配置的本机账户地址，优先最近往来，同时间按往来频次（Sent 收件人有额外权重）排序。删除账户会清理该账户提供的索引记录。
+
+`/send`、`/drafts` 的 `inlineImages` 支持可嗅探的非 SVG 图片上传。正文用 `cid:<contentId>` 引用；未引用的有效上传保存为普通附件。草稿详情通过 `attachments[].id` / `contentId` 对应已签名的图片 URL；回传同一草稿的 HTML 时会还原 CID，不把临时 URL 发给收件人。阅读器仅保留白名单内且带作用域的 `<style>`；每封邮件最多处理 64 KiB 样式，样式表里的外链直接丢弃，内联 `style` 背景图片仍遵循现有签名代理规则。

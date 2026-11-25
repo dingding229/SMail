@@ -2,6 +2,7 @@ package compose
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"strings"
@@ -68,6 +69,12 @@ func TestAcceptedSMTPWithWarningAndRateLimit(t *testing.T) {
 	if !strings.HasSuffix(out.MessageID, "@example.test>") || !strings.Contains(out.Warning, "已发送文件夹") || !strings.Contains(out.Warning, "原草稿") || strings.Contains(out.Warning, "super-secret") || imap.requests != 1 {
 		t.Fatal("成功发送后的警告、同步触发或日志脱敏错误")
 	}
+	contacts, err := db.Contacts(ctx, "bob", 10)
+	require(t, err)
+	if len(contacts) != 1 || contacts[0].Address != "bob@example.test" {
+		t.Fatal("Sent APPEND 失败时仍应记录成功发信的联系人")
+	}
+
 	var rate *RateError
 	if _, err := s.Send(ctx, input); !errors.As(err, &rate) || rate.RetryAfter != time.Minute || attempts != 1 {
 		t.Fatalf("未限制同账户每分钟发件数：%v", err)
@@ -117,5 +124,44 @@ func TestLimitsBeforeSMTPAndDraftOwnership(t *testing.T) {
 	input.UploadIDs = []string{x.ID}
 	if _, err := m.Send(ctx, input); !errors.Is(err, ErrSize) {
 		t.Fatalf("未按编码后总大小拒绝发送：%v", err)
+	}
+}
+
+func TestExplicitInlineImages(t *testing.T) {
+	ctx := context.Background()
+	db := testRepo(t)
+	require(t, db.SaveAccount(ctx, store.Account{ID: "sender", Email: "alice@fixture.test", Enabled: true}))
+	root := t.TempDir()
+	uploads, err := NewUploads(db, root, 1<<20)
+	require(t, err)
+	svc, err := NewService(db, fakeAccounts{}, &fakeIMAP{}, uploads, nil, Options{SpoolDir: root}, nil)
+	require(t, err)
+	pixel, err := base64.StdEncoding.DecodeString("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+	require(t, err)
+	pic, err := uploads.Save(ctx, "pixel.gif", "application/octet-stream", strings.NewReader(string(pixel)))
+	require(t, err)
+	plain, err := uploads.Save(ctx, "fake.gif", "image/gif", strings.NewReader("not an image"))
+	require(t, err)
+	disguised, err := uploads.Save(ctx, "fake.bin", "image/gif", strings.NewReader("\x00\x00\xff"))
+	require(t, err)
+	in := Input{AccountID: "sender", To: []Address{{Address: "bob@fixture.test"}}, Subject: "内联测试", HTML: `<img src="cid:Picture@Fixture">`, InlineImages: []InlineImage{{pic.ID, "Picture@Fixture"}}, UploadIDs: []string{pic.ID}}
+	p, err := svc.prepare(ctx, in)
+	require(t, err)
+	defer p.close()
+	if len(p.mail.Parts) != 1 || !p.mail.Parts[0].Inline || p.mail.Parts[0].ContentID != "Picture@Fixture" || !strings.Contains(p.mail.HTML, "cid:Picture@Fixture") {
+		t.Fatal("未按声明的 CID 保存内联图片或重复保存附件")
+	}
+	in.HTML = `<p>无内联引用</p>`
+	p, err = svc.prepare(ctx, in)
+	require(t, err)
+	defer p.close()
+	if len(p.mail.Parts) != 1 || p.mail.Parts[0].Inline {
+		t.Fatal("未引用的内联图片应作为普通附件")
+	}
+	for _, bad := range [][]InlineImage{{{plain.ID, "p"}}, {{disguised.ID, "p"}}, {{pic.ID, "x><x"}}, {{pic.ID, "x"}, {pic.ID, "x"}}} {
+		in.InlineImages = bad
+		if _, err := svc.prepare(ctx, in); !errors.Is(err, ErrInlineImage) {
+			t.Fatalf("无效内联图片未被拒绝：%v", err)
+		}
 	}
 }

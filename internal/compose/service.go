@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"regexp"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	smtp "github.com/emersion/go-smtp"
 
+	"golang.org/x/net/html"
 	"smail/internal/mail/transport"
 	"smail/internal/mailview"
 	"smail/internal/store"
@@ -39,6 +41,7 @@ type RateError struct{ RetryAfter time.Duration }
 func (e *RateError) Error() string { return "发件速率已达上限，请稍后重试" }
 
 type Repository interface {
+	store.ContactRepository
 	store.AccountRepository
 	store.FolderRepository
 	store.MessageRepository
@@ -247,7 +250,7 @@ func (s *Service) prepare(ctx context.Context, in Input) (*prepared, error) {
 	if err != nil {
 		return nil, err
 	}
-	html := cleanOutgoing(in.HTML, id, parts)
+	html := cleanOutgoing(in.HTML, id, in.DraftID, parts)
 	text := ""
 	if in.Text != nil {
 		text = *in.Text
@@ -281,11 +284,45 @@ func (s *Service) prepare(ctx context.Context, in Input) (*prepared, error) {
 }
 
 func (s *Service) parts(ctx context.Context, in Input, draft *store.Message) ([]Part, error) {
-	if len(in.UploadIDs)+len(in.ForwardAttachments) > 100 {
+	if len(in.UploadIDs)+len(in.ForwardAttachments)+len(in.InlineImages) > 100 {
 		return nil, ErrInput
 	}
 	var parts []Part
 	seen := make(map[string]bool)
+	cids := make(map[string]bool)
+	for _, ref := range in.InlineImages {
+		k := strings.ToLower(ref.ContentID)
+		if ref.UploadID == "" || !contentIDRE.MatchString(ref.ContentID) || cids[k] || seen[ref.UploadID] {
+			return nil, ErrInlineImage
+		}
+		cids[k], seen[ref.UploadID] = true, true
+		upload, err := s.uploads.Lookup(ctx, ref.UploadID)
+		if err != nil {
+			return nil, err
+		}
+		if !isInlineImage(upload.ContentType) {
+			return nil, ErrInlineImage
+		}
+		src, err := s.uploads.Open(ctx, ref.UploadID)
+		if err != nil {
+			return nil, err
+		}
+		var prefix [512]byte
+		n, readErr := io.ReadFull(src, prefix[:])
+		closeErr := src.Close()
+		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+			return nil, readErr
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+		kind := http.DetectContentType(prefix[:n])
+		if !isInlineImage(kind) {
+			return nil, ErrInlineImage
+		}
+		parts = append(parts, Part{Ref: ref.UploadID, Filename: upload.Filename, ContentType: kind, ContentID: ref.ContentID,
+			Open: func() (io.ReadCloser, error) { return s.uploads.Open(ctx, ref.UploadID) }})
+	}
 	for _, id := range in.UploadIDs {
 		if seen[id] {
 			continue
@@ -298,21 +335,37 @@ func (s *Service) parts(ctx context.Context, in Input, draft *store.Message) ([]
 		parts = append(parts, Part{Ref: id, Filename: upload.Filename, ContentType: upload.ContentType,
 			Open: func() (io.ReadCloser, error) { return s.uploads.Open(ctx, id) }})
 	}
-	forward := in.ForwardAttachments
-	if draft != nil && in.UploadIDs == nil && forward == nil {
-		if !draft.BodyFetched && draft.HasAttachments {
-			if _, err := s.imap.FetchBody(ctx, draft.ID); err != nil {
+	forward := append([]ForwardPart(nil), in.ForwardAttachments...)
+	if draft != nil {
+		preserveAll := in.UploadIDs == nil && in.ForwardAttachments == nil && in.InlineImages == nil
+		ids, cids := map[string]bool{}, map[string]bool{}
+		walkImages(in.HTML, func(n *html.Node) {
+			src := strings.TrimSpace(nodeAttr(n, "src"))
+			if id := draftPartRef(src, draft.ID); id != "" {
+				ids[id] = true
+			}
+			if id := cidReference(src); id != "" {
+				cids[id] = true
+			}
+		})
+		if preserveAll || len(ids) > 0 || len(cids) > 0 {
+			if !draft.BodyFetched && draft.HasAttachments {
+				if _, err := s.imap.FetchBody(ctx, draft.ID); err != nil {
+					return nil, err
+				}
+			}
+			items, err := s.repo.Attachments(ctx, draft.ID)
+			if err != nil {
 				return nil, err
 			}
-		}
-		items, err := s.repo.Attachments(ctx, draft.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range items {
-			forward = append(forward, ForwardPart{draft.ID, p.ID})
+			for _, p := range items {
+				if preserveAll || (p.Inline && (ids[p.ID] || cids[strings.ToLower(p.ContentID)])) {
+					forward = append(forward, ForwardPart{draft.ID, p.ID})
+				}
+			}
 		}
 	}
+
 	if len(parts)+len(forward) > 100 {
 		return nil, ErrInput
 	}
@@ -373,6 +426,11 @@ func (s *Service) Send(ctx context.Context, in Input) (SendResult, error) {
 		}
 		out.Warning += text
 		s.logger.Warn(text, "account_id", p.a.ID)
+	}
+	// 先记录成功投递，与之后的 Sent 同步按 Message-ID 去重。
+	if err := s.repo.RecordSentContacts(post, store.Message{AccountID: p.a.ID, MessageIDHeader: p.mail.ID, Date: p.mail.Date,
+		From: store.Address(p.mail.From), To: contactAddresses(p.mail.To), CC: contactAddresses(p.mail.CC)}); err != nil {
+		s.logger.Warn("邮件已发送，但无法更新联系人", "account_id", p.a.ID)
 	}
 	if !s.accounts.HasQuirk(p.a, "server_saves_sent") {
 		if _, err := s.append(post, p, store.RoleSent); err != nil {
@@ -479,4 +537,12 @@ func (s *Service) deliverSMTP(ctx context.Context, a store.Account, m Mail, src 
 		return &SMTPError{ErrSMTPData.Error()}
 	}
 	return nil
+}
+
+func contactAddresses(in []Address) []store.Address {
+	out := make([]store.Address, len(in))
+	for i, a := range in {
+		out[i] = store.Address(a)
+	}
+	return out
 }

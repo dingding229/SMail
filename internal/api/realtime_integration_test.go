@@ -33,54 +33,30 @@ func TestSSEMailIntegration(t *testing.T) {
 		t.Skip("需要 smail-test-net 上的测试邮局")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	var random [12]byte
 	_, err := rand.Read(random[:])
 	mustMail(t, err)
 	tag := "smail-t40-" + hex.EncodeToString(random[:])
 	mid := "<" + tag + "@test.local>"
 	server := store.ServerConfig{Host: host, Port: 993, Security: "tls", SkipTLSVerify: true}
-	remote, err := mailimap.Open(ctx, transport.Dialer{}, server, transport.Credentials{Username: "alice@test.local", Password: "testpass"}, mailimap.Options{})
-	mustMail(t, err)
-	defer remote.Close()
-	if !remote.Caps().Has(imap.CapUIDPlus) {
-		t.Fatal("共享邮局必须支持 UIDPLUS")
-	}
-	_, err = remote.Select("INBOX", nil).Wait()
-	mustMail(t, err)
-	defer func() {
-		uids, err := findComposeRemote(remote, mid)
-		if err != nil {
-			t.Error("查找本次测试邮件失败")
-			return
-		}
-		if len(uids) > 0 {
-			uidSet := imap.UIDSetNum(uids...)
-			if err := remote.Store(uidSet, &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
-				t.Error("未能标记本次邮件用于清理")
-				return
-			}
-			if err := remote.UIDExpunge(uidSet).Close(); err != nil {
-				t.Error("未能清理本次测试邮件")
-				return
-			}
-		}
-		assertComposeSamples(t, remote)
-		t.Log("清理本次唯一 Message-ID；12 封共享样例仍在")
-	}()
+	attempted := false
+	t.Cleanup(func() {
+		cleanupSSEFixture(t, server, mid, tag, attempted)
+	})
 	db := testMailDB(t)
 	dep := composeDependencies(t, db)
 	bus := events.New()
-	defer bus.Close()
+	t.Cleanup(bus.Close)
 	m := mailsync.New(ctx, db, dep.accounts.OpenIMAP, mailsync.Config{InboxInterval: 5 * time.Minute, Notifier: events.NewNotifier(bus, db)}, dep.logger)
 	mustMail(t, m.Start())
-	defer func() {
+	t.Cleanup(func() {
 		done, end := context.WithTimeout(context.Background(), 5*time.Second)
 		defer end()
 		if err := m.Stop(done); err != nil {
 			t.Error(err)
 		}
-	}()
+	})
 	dep.accounts.SetSyncControl(m)
 	cache, err := mailview.NewCache(t.TempDir(), 1<<20)
 	mustMail(t, err)
@@ -103,11 +79,12 @@ func TestSSEMailIntegration(t *testing.T) {
 		t.Fatal("初始同步未找到共享样例")
 	}
 	h := httptest.NewServer(f)
-	defer h.Close()
+	t.Cleanup(h.Close)
 	eventCtx, stopEvents := context.WithTimeout(ctx, 12*time.Second)
-	defer stopEvents()
+	t.Cleanup(stopEvents)
 	response, stream := openSSE(t, eventCtx, h.Client(), h.URL, f.cookie, "")
-	defer response.Body.Close()
+	t.Cleanup(func() { _ = response.Body.Close() })
+	attempted = true // SMTP 返回前也可能已经接受 DATA。
 	mustMail(t, deliverSSEFixture(ctx, host, mid, tag))
 	accepted := time.Now()
 	var incoming messageSummary
@@ -162,4 +139,54 @@ func deliverSSEFixture(ctx context.Context, host, mid, subject string) error {
 		return err
 	}
 	return out.Close()
+}
+
+func cleanupSSEFixture(t *testing.T, server store.ServerConfig, mid, tag string, attempted bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
+	defer cancel()
+	c, err := mailimap.Open(ctx, transport.Dialer{}, server, transport.Credentials{Username: "alice@test.local", Password: "testpass"}, mailimap.Options{Timeout: 4 * time.Second})
+	mustMail(t, err)
+	defer c.Close()
+	if !c.Caps().Has(imap.CapUIDPlus) {
+		t.Fatal("共享邮局必须支持 UIDPLUS")
+	}
+	_, err = c.Select("INBOX", nil).Wait() // 明确用可写的新连接，不依赖测试中已有的选中状态。
+	mustMail(t, err)
+	if attempted {
+		deadline := time.Now().Add(8 * time.Second)
+		for {
+			// 部分服务器将 Message-ID 的尖括号规范化；同时以唯一主题和信封精确核对应删的邮件。
+			found, err := c.UIDSearch(&imap.SearchCriteria{Header: []imap.SearchCriteriaHeaderField{{Key: "Subject", Value: tag}}}, nil).Wait()
+			mustMail(t, err)
+			var uids []imap.UID
+			if all := found.AllUIDs(); len(all) > 0 {
+				items, err := c.Fetch(imap.UIDSetNum(all...), &imap.FetchOptions{UID: true, Envelope: true}).Collect()
+				mustMail(t, err)
+				for _, item := range items {
+					if item.Envelope != nil && item.Envelope.Subject == tag && strings.Trim(item.Envelope.MessageID, "<>") == strings.Trim(mid, "<>") {
+						uids = append(uids, item.UID)
+					}
+				}
+			}
+			if len(uids) > 0 {
+				set := imap.UIDSetNum(uids...)
+				mustMail(t, c.Store(set, &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close())
+				mustMail(t, c.UIDExpunge(set).Close())
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Error("SMTP 投递已尝试，但清理窗口内未找到本次邮件")
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	assertComposeSamples(t, c)
+	all, err := c.UIDSearch(&imap.SearchCriteria{}, nil).Wait()
+	mustMail(t, err)
+	if n := len(all.AllUIDs()); n != 12 {
+		t.Fatalf("SSE 清理后 Alice INBOX 有 %d 封，预期 12 封", n)
+	}
+	t.Log("SSE 清理后 Alice INBOX=12（12 封共享样例均在）")
 }

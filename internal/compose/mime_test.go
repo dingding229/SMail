@@ -29,7 +29,7 @@ func TestMIMEWithRelatedAndEncodedHeaders(t *testing.T) {
 		{Ref: "file", Filename: "资料清单.txt", ContentType: "text/plain", Open: readOpen("原始附件\n")},
 		{Ref: "pixel", Filename: "内联图.png", ContentType: "image/png", Open: readOpen("fixture image bytes")},
 	}
-	markup := cleanOutgoing(`<p style="color: red" onclick="bad()">选择 <a href="https://example.test/link">链接</a></p><ol><li>第一项</li><li>第二项</li></ol><blockquote>旧话<blockquote>旧中旧</blockquote></blockquote><img src="cid:pixel"><img src="cid:missing"><script>alert(1)</script>`, id, parts)
+	markup := cleanOutgoing(`<p style="color: red" onclick="bad()">选择 <a href="https://example.test/link">链接</a></p><ol><li>第一项</li><li>第二项</li></ol><blockquote>旧话<blockquote>旧中旧</blockquote></blockquote><img src="cid:pixel"><img src="cid:missing"><script>alert(1)</script>`, id, "", parts)
 	if strings.Contains(markup, "onclick") || strings.Contains(markup, "script") || strings.Contains(markup, "cid:missing") || !strings.Contains(markup, "color: red") || !strings.Contains(markup, "cid:part-2.fixture@example.test") {
 		t.Fatalf("发信 HTML 清洗或 CID 改写不正确：%s", markup)
 	}
@@ -92,7 +92,7 @@ func TestMIMEWithRelatedAndEncodedHeaders(t *testing.T) {
 		}
 		return err
 	}))
-	if strings.Join(tree, ",") != "multipart/mixed,multipart/alternative,text/plain,multipart/related,text/html,image/png,text/plain" {
+	if strings.Join(tree, ",") != "multipart/mixed,multipart/related,multipart/alternative,text/plain,text/html,image/png,text/plain" {
 		t.Fatalf("MIME 结构不匹配：%v", tree)
 	}
 	if len(bodies) != 4 || strings.ReplaceAll(bodies[0], "\r\n", "\n") != text || bodies[1] != markup || bodies[2] != "fixture image bytes" || bodies[3] != "原始附件\n" || fileNames[2] != "内联图.png" || fileNames[3] != "资料清单.txt" {

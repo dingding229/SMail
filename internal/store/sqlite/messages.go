@@ -21,7 +21,24 @@ type executor interface {
 }
 
 func (d *DB) SaveMessage(ctx context.Context, m store.Message) error {
-	return saveMessage(ctx, d.db, m)
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := saveMessage(ctx, tx, m); err != nil {
+		return err
+	}
+	if !m.Flags.Draft {
+		var role store.FolderRole
+		if err := tx.QueryRowContext(ctx, `SELECT role FROM folders WHERE id=?`, m.FolderID).Scan(&role); err != nil {
+			return mapped(err)
+		}
+		if err := recordContacts(ctx, tx, m, role); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func saveMessage(ctx context.Context, exec executor, m store.Message) error {

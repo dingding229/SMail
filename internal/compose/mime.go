@@ -25,6 +25,11 @@ type ForwardPart struct {
 	MessageID    string `json:"messageId"`
 	AttachmentID string `json:"attachmentId"`
 }
+type InlineImage struct {
+	UploadID  string `json:"uploadId"`
+	ContentID string `json:"contentId"`
+}
+
 type Input struct {
 	AccountID          string        `json:"accountId"`
 	DraftID            string        `json:"draftId"`
@@ -35,6 +40,7 @@ type Input struct {
 	HTML               string        `json:"html"`
 	Text               *string       `json:"text"`
 	UploadIDs          []string      `json:"uploadIds"`
+	InlineImages       []InlineImage `json:"inlineImages"`
 	ForwardAttachments []ForwardPart `json:"forwardAttachments"`
 	InReplyToMessageID string        `json:"inReplyToMessageId"`
 	Mode               string        `json:"mode"`
@@ -56,10 +62,12 @@ type Mail struct {
 }
 
 var ErrInput = errors.New("发信或草稿参数无效")
+var ErrInlineImage = errors.New("内联图片必须是有效的图片上传，并使用唯一且合法的 contentId")
 var ErrRecipients = errors.New("请提供有效的收件人，且不能超过配置的数量上限")
 var ErrDraft = errors.New("草稿不存在、已改变，或不属于此发件账户")
 var ErrAccount = errors.New("发件账户不存在或未启用")
 var prefixRE = regexp.MustCompile(`(?i)^(re|fw|fwd|回复|回覆|转发|轉發|轉寄)\s*[:：]\s*`)
+var contentIDRE = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,128}$`)
 var messageIDRE = regexp.MustCompile(`^[^\s<>@]+@[^\s<>@]+$`)
 
 func safeHeader(text string, limit int) bool {
@@ -243,28 +251,34 @@ func WriteMIME(out io.Writer, m Mail) error {
 	}
 	root.SetContentType("multipart/mixed", nil)
 	return multipart(out, root.Header, func(mixed *message.Writer) error {
-		var alternative message.Header
-		alternative.SetContentType("multipart/alternative", nil)
-		if err := createPart(mixed, alternative, func(alt *message.Writer) error {
-			if err := textPart(alt, "text/plain", m.Text); err != nil {
+		writeAlternative := func(parent *message.Writer) error {
+			var alternative message.Header
+			alternative.SetContentType("multipart/alternative", nil)
+			return createPart(parent, alternative, func(alt *message.Writer) error {
+				if err := textPart(alt, "text/plain", m.Text); err != nil {
+					return err
+				}
+				if m.HTML != "" {
+					return textPart(alt, "text/html", m.HTML)
+				}
+				return nil
+			})
+		}
+		var inline []Part
+		for _, part := range m.Parts {
+			if part.Inline {
+				inline = append(inline, part)
+			}
+		}
+		if len(inline) == 0 {
+			if err := writeAlternative(mixed); err != nil {
 				return err
 			}
-			if m.HTML == "" {
-				return nil
-			}
-			var inline []Part
-			for _, part := range m.Parts {
-				if part.Inline {
-					inline = append(inline, part)
-				}
-			}
-			if len(inline) == 0 {
-				return textPart(alt, "text/html", m.HTML)
-			}
+		} else {
 			var related message.Header
-			related.SetContentType("multipart/related", map[string]string{"type": "text/html"})
-			return createPart(alt, related, func(rel *message.Writer) error {
-				if err := textPart(rel, "text/html", m.HTML); err != nil {
+			related.SetContentType("multipart/related", map[string]string{"type": "multipart/alternative"})
+			if err := createPart(mixed, related, func(rel *message.Writer) error {
+				if err := writeAlternative(rel); err != nil {
 					return err
 				}
 				for _, part := range inline {
@@ -273,10 +287,11 @@ func WriteMIME(out io.Writer, m Mail) error {
 					}
 				}
 				return nil
-			})
-		}); err != nil {
-			return err
+			}); err != nil {
+				return err
+			}
 		}
+
 		for _, part := range m.Parts {
 			if !part.Inline {
 				if err := filePart(mixed, part); err != nil {

@@ -91,6 +91,11 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		if _, err = tx.ExecContext(ctx, string(raw)); err != nil {
 			return fmt.Errorf("SQLite 迁移 %d 失败: %w", step, err)
 		}
+		if step == 6 {
+			if err := backfillContacts(ctx, tx); err != nil {
+				return fmt.Errorf("SQLite 联系人回填失败: %w", err)
+			}
+		}
 		if _, err = tx.ExecContext(ctx, "PRAGMA user_version="+strconv.Itoa(step)); err != nil {
 			return err
 		}

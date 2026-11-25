@@ -38,6 +38,7 @@ func NewRenderer(signer *Signer) *Renderer {
 	p.AllowAttrs("width", "height").Matching(dimension).OnElements("img", "table", "td", "th")
 	p.AllowAttrs("colspan", "rowspan").Matching(dimension).OnElements("td", "th")
 	p.AllowAttrs("dir", "lang", "title").Globally()
+	p.AllowAttrs("class", "id").Matching(styleClass).Globally()
 	p.AllowAttrs("data-smail-bg").Matching(signedBackground).Globally()
 	p.AllowStyles(safeStyles...).Globally()
 	p.RequireParseableURLs(true)
@@ -63,9 +64,29 @@ func (r *Renderer) Render(id, raw string, attachments []store.Attachment, allow 
 		}
 	}
 	nodes := parseHTML(raw)
-	var prepared bytes.Buffer
+	var prepared, styles bytes.Buffer
+	cssBudget := maxMailCSS
 	for _, node := range nodes {
-		walkHTML(node, w.element)
+		walkHTML(node, func(n *html.Node) {
+			if safeStyleNode(n) {
+				var raw strings.Builder
+				for child := n.FirstChild; child != nil; child = child.NextSibling {
+					cssBudget -= len(child.Data)
+					if cssBudget < 0 {
+						break
+					}
+					raw.WriteString(child.Data)
+				}
+				if cssBudget >= 0 {
+					clean, remote := cleanStylesheet(raw.String())
+					w.remote = w.remote || remote
+					if len(clean) <= maxMailCSS-styles.Len() {
+						styles.WriteString(clean)
+					}
+				}
+			}
+			w.element(n)
+		})
 		_ = html.Render(&prepared, node)
 	}
 	clean := r.policy.SanitizeBytes(prepared.Bytes())
@@ -83,6 +104,10 @@ func (r *Renderer) Render(id, raw string, attachments []store.Attachment, allow 
 			}
 		})
 		_ = html.Render(&result, node)
+	}
+	if styles.Len() > 0 {
+		// CSS 与作用域根都由服务端生成，邮件不能自行注入作用域属性。
+		return `<style>` + styles.String() + `</style><div data-smail-mail="">` + result.String() + `</div>`, w.remote
 	}
 	return result.String(), w.remote
 }
@@ -172,14 +197,7 @@ func (w *rewrite) source(raw string) string {
 func (w *rewrite) element(n *html.Node) {
 	removeAttr(n, "data-smail-bg")
 	style := removeAttr(n, "style")
-	if n.Data == "style" {
-		for child := n.FirstChild; child != nil; child = child.NextSibling {
-			lower := strings.ToLower(child.Data)
-			if strings.Contains(lower, "url(") || strings.Contains(lower, "@import") {
-				w.remote = true
-			}
-		}
-	}
+
 	var safe []string
 	for _, decl := range strings.Split(style, ";") {
 		key, value, ok := strings.Cut(decl, ":")

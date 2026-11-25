@@ -139,6 +139,7 @@ func run() error {
 	defer func() { cancelCleanup(); <-cleanupDone }()
 	srv := &http.Server{
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
+			Contacts:     repo,
 			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts, OAuth: oauthService, Version: version,
 			Realtime: &api.RealtimeOptions{Bus: bus, Push: pushService, Settings: preferences},
 			Compose:  composer,

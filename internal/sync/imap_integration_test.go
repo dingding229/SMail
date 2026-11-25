@@ -28,7 +28,7 @@ func TestIMAPSyncIntegration(t *testing.T) {
 		t.Skip("请在 smail-test-net 内设置 SMAIL_MAIL_INTEGRATION_HOST")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	var nonce [8]byte
 	_, err := rand.Read(nonce[:])
 	must(t, err)
@@ -43,7 +43,7 @@ func TestIMAPSyncIntegration(t *testing.T) {
 	}
 	remote, err := connect(ctx, a, nil)
 	must(t, err)
-	defer remote.Close()
+	t.Cleanup(func() { _ = remote.Close() })
 	if !remote.Caps().Has(imap.CapIdle) || !remote.Caps().Has(imap.CapUIDPlus) {
 		t.Fatal("测试邮局必须支持 IDLE 与 UIDPLUS")
 	}
@@ -53,7 +53,7 @@ func TestIMAPSyncIntegration(t *testing.T) {
 	m := New(ctx, db, connect, Config{InitialLimit: 500, InboxInterval: 5 * time.Minute, Notifier: record}, testLogger())
 	trashPath := ""
 	ownTrash := false
-	defer func() {
+	t.Cleanup(func() {
 		end, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
 		if err := m.Stop(end); err != nil {
@@ -89,7 +89,7 @@ func TestIMAPSyncIntegration(t *testing.T) {
 			_ = cleanup.Delete(trashPath).Wait()
 		}
 		_ = cleanup.Delete(ownedFolder).Wait()
-	}()
+	})
 	start := time.Now()
 	must(t, m.Start())
 	waitUntil(t, 12*time.Second, func() bool {

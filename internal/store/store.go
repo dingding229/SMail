@@ -114,6 +114,18 @@ type FolderRepository interface {
 }
 
 type Address struct{ Name, Address string }
+type Contact struct {
+	Name       string    `json:"name"`
+	Address    string    `json:"address"`
+	LastSeenAt time.Time `json:"lastSeenAt"`
+	Count      int64     `json:"count"`
+}
+
+type ContactRepository interface {
+	Contacts(context.Context, string, int) ([]Contact, error)
+	RecordSentContacts(context.Context, Message) error
+}
+
 type Flags struct{ Seen, Flagged, Answered, Draft bool }
 type Message struct {
 	ID, AccountID, FolderID, ThreadID, Subject, Snippet, Text, HTML, MessageIDHeader, InReplyTo, ListUnsubscribe string
@@ -203,6 +215,7 @@ type MessageUID struct {
 }
 
 type Repository interface {
+	ContactRepository
 	SyncRepository
 	AuthRepository
 	SessionRepository

@@ -34,61 +34,133 @@ func nodeAttr(n *html.Node, key string) string {
 	return ""
 }
 
-func cleanOutgoing(raw, mailID string, parts []Part) string {
-	if raw == "" {
+// draftPartRef 只将本草稿的本地附件 URL 作为部件引用，绝不请求 URL。
+func draftPartRef(raw, draftID string) string {
+	if draftID == "" {
 		return ""
 	}
-	clean := outgoingPolicy.Sanitize(raw)
-	byCID := make(map[string]int)
-	for i, part := range parts {
-		kind := mediaType(part.ContentType)
-		if !strings.HasPrefix(kind, "image/") || kind == "image/svg+xml" || kind == "image/svg" {
-			continue
-		}
-		for _, key := range []string{part.Ref, strings.Trim(part.ContentID, "<>")} {
-			if key != "" {
-				key = strings.ToLower(key)
-				if _, exists := byCID[key]; !exists {
-					byCID[key] = i
-				}
-			}
-		}
+	u, err := url.Parse(raw)
+	if err != nil || u.IsAbs() || u.Host != "" || u.Fragment != "" || u.Query().Get("inline") != "true" {
+		return ""
 	}
-	var out bytes.Buffer
-	for _, node := range fragments(clean) {
-		for n := node; n != nil; {
-			if n.Type == html.ElementNode && n.Data == "img" {
-				attributes := n.Attr[:0]
-				for _, a := range n.Attr {
-					if a.Key == "src" && strings.HasPrefix(strings.ToLower(a.Val), "cid:") {
-						key, err := url.PathUnescape(a.Val[4:])
-						i, exists := byCID[strings.ToLower(strings.Trim(key, " <>"))]
-						if err != nil || !exists {
-							continue
-						}
-						if !parts[i].Inline {
-							parts[i].Inline = true
-							parts[i].ContentID = fmt.Sprintf("part-%d.%s", i+1, mailID)
-						}
-						a.Val = "cid:" + parts[i].ContentID
-					}
-					attributes = append(attributes, a)
-				}
-				n.Attr = attributes
+	key, ok := strings.CutPrefix(u.Path, "/api/v1/messages/"+draftID+"/attachments/")
+	if !ok || key == "" || strings.Contains(key, "/") {
+		return ""
+	}
+	return key
+}
+
+func cidReference(src string) string {
+	if !strings.HasPrefix(strings.ToLower(src), "cid:") {
+		return ""
+	}
+	key, err := url.PathUnescape(src[4:])
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(strings.Trim(key, " <>"))
+}
+
+func walkImages(raw string, visit func(*html.Node)) []*html.Node {
+	nodes := fragments(raw)
+	for _, root := range nodes {
+		for n := root; n != nil; {
+			if n.Type == html.ElementNode && n.Namespace == "" && n.Data == "img" {
+				visit(n)
 			}
 			if n.FirstChild != nil {
 				n = n.FirstChild
 				continue
 			}
-			for n != node && n.NextSibling == nil {
+			for n != root && n.NextSibling == nil {
 				n = n.Parent
 			}
-			if n == node {
+			if n == root {
 				break
 			}
 			n = n.NextSibling
 		}
-		_ = html.Render(&out, node)
+	}
+	return nodes
+}
+
+func isInlineImage(kind string) bool {
+	kind = mediaType(kind)
+	return strings.HasPrefix(kind, "image/") && kind != "image/svg+xml" && kind != "image/svg"
+}
+
+func cleanOutgoing(raw, mailID, draftID string, parts []Part) string {
+	byCID := make(map[string]int)
+	byPart := make(map[string]int)
+	reserved := make(map[string]int)
+	for i := range parts {
+		p := &parts[i]
+		p.Inline = false
+		if !isInlineImage(p.ContentType) {
+			continue
+		}
+		if p.Ref != "" {
+			byPart[p.Ref] = i
+			if _, ok := byCID[strings.ToLower(p.Ref)]; !ok {
+				byCID[strings.ToLower(p.Ref)] = i
+			}
+		}
+	}
+	// 声明的 CID 优先于兼容旧客户端的上传 ID 引用。
+	for i, p := range parts {
+		key := strings.ToLower(strings.Trim(p.ContentID, "<>"))
+		if !isInlineImage(p.ContentType) || key == "" {
+			continue
+		}
+		if _, ok := reserved[key]; !ok {
+			reserved[key], byCID[key] = i, i
+		}
+	}
+	clean := outgoingPolicy.Sanitize(raw)
+	nodes := walkImages(clean, func(n *html.Node) {
+		attributes := n.Attr[:0]
+		for _, a := range n.Attr {
+			if a.Key == "src" {
+				src := strings.TrimSpace(a.Val)
+				i, ok := 0, false
+				if strings.HasPrefix(strings.ToLower(src), "cid:") {
+					i, ok = byCID[cidReference(src)]
+					if !ok {
+						continue
+					}
+				} else if key := draftPartRef(src, draftID); key != "" {
+					i, ok = byPart[key]
+					if !ok {
+						continue
+					}
+				}
+				if ok {
+					p := &parts[i]
+					if !p.Inline {
+						id := strings.Trim(p.ContentID, "<>")
+						owner, claimed := reserved[strings.ToLower(id)]
+						if !contentIDRE.MatchString(id) || (claimed && owner != i) {
+							id = fmt.Sprintf("part-%d.%s", i+1, mailID)
+							for n := 1; ; n++ {
+								if _, used := reserved[strings.ToLower(id)]; !used {
+									break
+								}
+								id = fmt.Sprintf("part-%d-%d.%s", i+1, n, mailID)
+							}
+						}
+						p.Inline, p.ContentID = true, id
+						reserved[strings.ToLower(id)] = i
+					}
+					a.Val = "cid:" + p.ContentID
+				}
+			}
+			attributes = append(attributes, a)
+		}
+		n.Attr = attributes
+	})
+	var out bytes.Buffer
+	for _, n := range nodes {
+		_ = html.Render(&out, n)
 	}
 	return out.String()
 }

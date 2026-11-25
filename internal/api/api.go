@@ -28,6 +28,7 @@ const (
 )
 
 type Options struct {
+	Contacts       store.ContactRepository
 	Version        string
 	SecureCookie   bool
 	WebDir         string
@@ -40,6 +41,7 @@ type Options struct {
 }
 
 type server struct {
+	contacts       store.ContactRepository
 	auth           *auth.Service
 	providers      *account.Catalog
 	accounts       *account.Service
@@ -54,7 +56,7 @@ type server struct {
 }
 
 func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger, opts Options) http.Handler {
-	s := &server{auth: service, providers: providers, accounts: opts.Accounts, oauth: opts.OAuth, compose: opts.Compose, realtime: opts.Realtime, logger: logger, secure: opts.SecureCookie,
+	s := &server{contacts: opts.Contacts, auth: service, providers: providers, accounts: opts.Accounts, oauth: opts.OAuth, compose: opts.Compose, realtime: opts.Realtime, logger: logger, secure: opts.SecureCookie,
 		trustedProxies: append([]netip.Prefix(nil), opts.TrustedProxies...),
 		limiter:        loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
 	r := chi.NewRouter()
@@ -68,6 +70,9 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 		r.NotFound(notFound)
 		r.MethodNotAllowed(methodNotAllowed)
 		r.Route("/v1", func(r chi.Router) {
+			if s.contacts != nil {
+				r.Get("/contacts", s.protected(s.listContacts))
+			}
 			r.Get("/oauth/config", s.protected(s.oauthConfig))
 			r.Get("/oauth/{provider}/start", s.protected(s.oauthStart))
 			r.Get("/oauth/{provider}/callback", s.oauthCallback)

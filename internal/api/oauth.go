@@ -58,7 +58,7 @@ func (s *server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	provider := chi.URLParam(r, "provider")
 	if !s.oauth.Configured(provider) || s.accounts == nil {
-		redirect("", "not_configured")
+		redirect("", "unavailable")
 		return
 	}
 	cookie, err := r.Cookie(sessionName)
@@ -82,7 +82,7 @@ func (s *server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q.Has("error") {
-		redirect("", "authorization_denied")
+		redirect("", "access_denied")
 		return
 	}
 	if len(q["code"]) != 1 {
@@ -92,7 +92,7 @@ func (s *server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	token, identity, err := s.oauth.Exchange(ctx, flow, q.Get("code"))
 	switch {
 	case errors.Is(err, oauth.ErrIdentity):
-		redirect("", "invalid_identity")
+		redirect("", "identity_failed")
 		return
 	case err != nil:
 		redirect("", "exchange_failed")
@@ -103,18 +103,20 @@ func (s *server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := s.accounts.AuthorizeOAuth(ctx, provider, flow.AccountID, identity, token)
+	redirect(id, oauthAccountFailure(err))
+}
+
+func oauthAccountFailure(err error) string {
 	switch {
 	case errors.Is(err, account.ErrOAuthMismatch), errors.Is(err, store.ErrNotFound):
-		redirect("", "account_mismatch")
-	case errors.Is(err, account.ErrOAuthExists):
-		redirect("", "account_exists")
+		return "email_mismatch"
 	case errors.Is(err, account.ErrOAuthConnection):
-		redirect("", "connection_failed")
+		return "connection_failed"
 	case errors.Is(err, oauth.ErrIdentity):
-		redirect("", "invalid_identity")
+		return "identity_failed"
 	case err != nil:
-		redirect("", "internal")
+		return "unavailable"
 	default:
-		redirect(id, "")
+		return ""
 	}
 }

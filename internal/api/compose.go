@@ -138,7 +138,7 @@ func (s *server) composeError(w http.ResponseWriter, err error, draft bool) {
 		writeError(w, http.StatusBadGateway, "upstream_error", smtp.Error())
 	case draft && (errors.Is(err, compose.ErrDraft) || errors.Is(err, store.ErrNotFound) || errors.Is(err, mailsync.ErrNotDraft)):
 		writeError(w, http.StatusNotFound, "not_found", compose.ErrDraft.Error())
-	case errors.Is(err, compose.ErrInput), errors.Is(err, compose.ErrAccount), errors.Is(err, compose.ErrDraft), errors.Is(err, compose.ErrUpload),
+	case errors.Is(err, compose.ErrInput), errors.Is(err, compose.ErrInlineImage), errors.Is(err, compose.ErrAccount), errors.Is(err, compose.ErrDraft), errors.Is(err, compose.ErrUpload),
 		errors.Is(err, compose.ErrRecipients), errors.Is(err, compose.ErrSize), errors.Is(err, store.ErrInvalid):
 		writeError(w, http.StatusUnprocessableEntity, "invalid_input", err.Error())
 	default:

@@ -1,10 +1,12 @@
 package api
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"smail/internal/account"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,6 +18,11 @@ func TestOAuthHTTPFlow(t *testing.T) {
 	var requests atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
+		_ = r.ParseForm()
+		if r.Form.Get("code") == "bad-identity" {
+			_, _ = io.WriteString(w, `{"access_token":"fixture-access","refresh_token":"fixture-refresh","token_type":"Bearer","expires_in":3600,"id_token":"bad"}`)
+			return
+		}
 		w.WriteHeader(400)
 		_, _ = io.WriteString(w, `{"error":"invalid_grant","error_description":"fixture-private-token"}`)
 	}))
@@ -73,8 +80,9 @@ func TestOAuthHTTPFlow(t *testing.T) {
 	assertCallback("state="+state+"&code=fake", nil, "invalid_state")
 	assertCallback("state="+state+"&code=fake", cookie, "exchange_failed")
 	assertCallback("state="+state+"&code=fake", cookie, "invalid_state")
-	assertCallback("state="+newState()+"&error=fixture-private-token", cookie, "authorization_denied")
-	if requests.Load() != 1 {
+	assertCallback("state="+newState()+"&error=fixture-private-token", cookie, "access_denied")
+	assertCallback("state="+newState()+"&code=bad-identity", cookie, "identity_failed")
+	if requests.Load() != 2 {
 		t.Fatal("无效 state 或重放触发了令牌请求")
 	}
 
@@ -82,5 +90,24 @@ func TestOAuthHTTPFlow(t *testing.T) {
 	cookie = call(unconfigured, "POST", "/setup", password, "same-origin", nil, 200).Result().Cookies()[0]
 	if got := strings.TrimSpace(call(unconfigured, "GET", "/oauth/config", "", "same-origin", cookie, 200).Body.String()); got != `{"gmail":false,"outlook":false}` {
 		t.Fatal("未配置服务商时应返回两个 false")
+	}
+	w := call(unconfigured, "GET", "/oauth/gmail/callback?error=fixture-private-token", "", "cross-site", cookie, 302)
+	if w.Header().Get("Location") != "/accounts?oauth=error&reason=unavailable" {
+		t.Fatal("未配置服务商返回错误原因不符")
+	}
+
+}
+
+func TestOAuthAccountFailureReasons(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		reason string
+	}{
+		{account.ErrOAuthMismatch, "email_mismatch"}, {account.ErrOAuthConnection, "connection_failed"},
+		{oauth.ErrIdentity, "identity_failed"}, {account.ErrOAuthExists, "unavailable"}, {errors.New("upstream fixture"), "unavailable"}, {nil, ""},
+	} {
+		if got := oauthAccountFailure(tc.err); got != tc.reason {
+			t.Errorf("回调账户错误应映射为 %q，实际 %q", tc.reason, got)
+		}
 	}
 }

@@ -37,14 +37,14 @@ func TestMailAPIIntegration(t *testing.T) {
 		t.Fatal("测试标记无效，拒绝写入共享邮局")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	a := store.Account{ID: "alice-t13", Enabled: true, Email: "alice@test.local", IMAP: store.ServerConfig{Host: host, Port: 993, Security: "tls", SkipTLSVerify: true}}
 	connect := func(ctx context.Context, a store.Account, notify func()) (*imapclient.Client, error) {
 		return mailimap.Open(ctx, transport.Dialer{}, a.IMAP, transport.Credentials{Username: a.Email, Password: "testpass"}, mailimap.Options{OnUpdate: notify})
 	}
 	remote, err := connect(ctx, a, nil)
 	mustMail(t, err)
-	defer remote.Close()
+	t.Cleanup(func() { _ = remote.Close() })
 	if !remote.Caps().Has(imap.CapUIDPlus) {
 		t.Fatal("共享邮局必须支持 UIDPLUS")
 	}
@@ -57,7 +57,7 @@ func TestMailAPIIntegration(t *testing.T) {
 	mustMail(t, err)
 	mustMail(t, db.SaveAccount(ctx, a))
 	manager := mailsync.New(ctx, db, connect, mailsync.Config{Notifier: cache}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	defer func() {
+	t.Cleanup(func() {
 		end, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
 		if err := manager.Stop(end); err != nil {
@@ -99,7 +99,7 @@ func TestMailAPIIntegration(t *testing.T) {
 			_ = cleanup.Delete(trashPath).Wait()
 		}
 		_ = cleanup.Delete(destPath).Wait()
-	}()
+	})
 	mustMail(t, remote.Create(destPath, nil).Wait())
 	mustMail(t, manager.Start())
 	f := newMailFixture(t, db, manager, cache)

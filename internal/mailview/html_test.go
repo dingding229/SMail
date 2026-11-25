@@ -99,3 +99,38 @@ func TestSignerExpiryAndTampering(t *testing.T) {
 		}
 	}
 }
+
+func TestScopedStylesheetAndCSSInjection(t *testing.T) {
+	view := NewRenderer(NewSigner([32]byte{1}))
+	mail := `<style>
+ @import "https://blocked.invalid/i.css";
+ @font-face {font-family:f;src:url(https://blocked.invalid/f);}
+ :root, body {width:99999px; position:fixed; color:green;}
+ body .hero, #notice {color:rgb(1,2,3); padding:6px; behavior:url(https://blocked.invalid/b); -moz-binding:url(https://blocked.invalid/x);}
+ .a {width:expression(1); background-image:u\72l(https://blocked.invalid/a);}
+ @media screen and (max-width: 600px) { .hero {width:100% !important;display:block;} }
+ @media (orientation: landscape) { .bad {color:purple;} }
+ @supports (display: grid) { .bad {color:blue;} }
+ .hack { color:"<img onerror=bad>"; }
+ </style><p class="hero" id="notice" data-smail-mail="attacker">正文</p>`
+	for _, allow := range []bool{false, true} {
+		got, remote := view.Render("m", mail, nil, allow, time.Now())
+		if !remote {
+			t.Error("被丢弃的样式外部资源没有留下提示")
+		}
+		for _, good := range []string{`<style>`, `<div data-smail-mail="">`, `[data-smail-mail] .hero`, `[data-smail-mail] #notice`, `[data-smail-mail]{color:green}`, `color:rgb(1,2,3)`, `@media screen and (max-width:600px)`, `width:100% !important`, `class="hero"`} {
+			if !strings.Contains(got, good) {
+				t.Errorf("安全样式丢失 %q：%s", good, got)
+			}
+		}
+		for _, bad := range []string{"@import", "@font-face", "blocked.invalid", "position:", "99999px", "expression", "behavior", "-moz-binding", "orientation", "@supports", "onerror", "attacker", "u\\72l"} {
+			if strings.Contains(got, bad) {
+				t.Errorf("保留了未授权 CSS 内容 %q：%s", bad, got)
+			}
+		}
+	}
+	got, _ := view.Render("m", `<style>`+strings.Repeat(`.a{color:green;}`, maxMailCSS/10)+`</style><p>正常正文</p>`, nil, false, time.Now())
+	if strings.Contains(got, "<style>") || !strings.Contains(got, "正常正文") {
+		t.Fatal("没有限制 CSS 总大小，或丢失正常正文")
+	}
+}

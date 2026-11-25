@@ -43,7 +43,7 @@ func newTestAPIWithOAuth(t *testing.T, root string, oauthService *oauth.Service)
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return New(auth.New(db, cipher, key, time.Hour), catalog, logger, Options{SecureCookie: true, WebDir: root, OAuth: oauthService,
+	return New(auth.New(db, cipher, key, time.Hour), catalog, logger, Options{SecureCookie: true, WebDir: root, OAuth: oauthService, Contacts: db,
 		Accounts: account.NewService(db, cipher, catalog, transport.Dialer{}, Version, logger)})
 }
 
