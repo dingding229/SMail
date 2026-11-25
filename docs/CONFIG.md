@@ -22,6 +22,7 @@
 | `SMAIL_SEND_MAX_MIB` | `25` | MIME 编码完成后的邮件大小上限，范围 1–256 MiB；包含头部、附件及 Base64 等编码开销。服务商预设 `maxMessageBytes` 可设置更低的上限。 |
 | `SMAIL_SEND_MAX_RECIPIENTS` | `100` | To、Cc、Bcc 去重后的合计上限，范围 1–1000。 |
 | `SMAIL_SEND_PER_MINUTE` | `30` | 每个账户滚动一分钟内的 SMTP 提交尝试上限，范围 1–1000。校验不通过不计入；超过限制返回 429 和 `Retry-After`。 |
+| `SMAIL_PUSH_SUBJECT` | `mailto:admin@localhost` | Web Push VAPID 联系方式，接受邮箱、`mailto:` 或 HTTPS 联系地址。对外部署请填写真实可联系的地址。 |
 | `SMAIL_GMAIL_CLIENT_ID`、`SMAIL_GMAIL_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
 | `SMAIL_OUTLOOK_CLIENT_ID`、`SMAIL_OUTLOOK_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
 
@@ -51,6 +52,13 @@
 - 上传文件位于 `$SMAIL_DATA_DIR/uploads/`，上传后 24 小时失效，服务启动时及每 15 分钟清理。此目录也短暂存放待提交的 MIME 文件，不应由静态文件服务提供。
 - 上传图片可在 HTML 中用 `cid:<uploadId>` 引用；转发内联附件可继续用其原始 CID，或用 `cid:<attachmentId>` 引用。仅实际被引用的内联图片放入 `multipart/related`。显式提供的 `text` 优先；仅提供 HTML 时生成含链接、列表和分层引用的纯文本。
 - SMTP 确认接收后接口返回 `202` 及 Message-ID；已发送归档、旧草稿删除或回复标记失败时，可额外返回 `warning`。此时邮件已经发出，不应只因警告而重发。密送地址只进入 SMTP envelope；草稿的密送地址保存在本机数据库，不写入远端 MIME。
+
+## 实时事件、通知与设置
+
+- SSE 使用同源会话 Cookie，`/api/v1/events` 不适用普通请求写入期限。服务发送 25 秒心跳，每个会话最多五条连接；第六条会替换最早的连接。反向代理应关闭该路径的缓冲，读超时应大于 25 秒。
+- 服务在内存中保留最近 1000 条事件。重连时发送 `Last-Event-ID` 可补收遗漏；历史不可用时收到 `reset`，客户端应重新拉取当前列表和计数。服务重启不保留事件历史。
+- VAPID 密钥首次启动后以 `SMAIL_SECRET_KEY` 加密存入数据库。新邮件推送只覆盖 INBOX 增量，不推首次同步、UIDVALIDITY 回填或本地移入的邮件；同一账户按 30 秒合并。推送端点只允许公网 HTTPS，不跟随重定向，404/410 自动移除订阅，429/5xx 最多再试三次。
+- `/settings` 接受局部更新。`pageSize` 范围 1–200，`syncIntervalMinutes` 范围 1–1440，修改同步间隔会立即唤醒 worker 并重算轮询。`markReadOnOpen` 提供给客户端：GET 详情依旧无副作用，标为已读须由客户端发 PATCH。
 
 ## 开发验证
 
@@ -90,3 +98,9 @@ go test -tags=integration -run '^TestComposeIntegration$' -count=1 -v ./internal
 ```
 
 测试创建独立标记的邮件与临时文件夹，并在退出时清理；不会改动 Alice/Bob 各自的 12 封共享样例。
+
+实时事件集成测试同样在 `smail-test-net`、`SMAIL_MAIL_INTEGRATION_HOST=mail.smail.test` 下运行，不用预投递邮件：
+
+```sh
+go test -tags=integration -run '^TestSSEMailIntegration$' -count=1 -v ./internal/api
+```

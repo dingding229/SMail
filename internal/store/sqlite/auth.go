@@ -131,3 +131,11 @@ func (d *DB) SetSetting(ctx context.Context, key string, value json.RawMessage) 
 	_, err := d.db.ExecContext(ctx, `INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, string(value))
 	return mapped(err)
 }
+
+func (d *DB) SetSettingIfAbsent(ctx context.Context, key string, value json.RawMessage) error {
+	if key == "" || !json.Valid(value) {
+		return store.ErrInvalid
+	}
+	_, err := d.db.ExecContext(ctx, `INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING`, key, string(value))
+	return mapped(err)
+}

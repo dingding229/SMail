@@ -32,6 +32,7 @@ type Config struct {
 	AttachmentCacheBytes                     int64
 	UploadMaxBytes, SendMaxBytes             int64
 	SendMaxRecipients, SendPerMinute         int
+	PushSubject                              string
 }
 
 func Load() (Config, error) { return load(os.Getenv) }
@@ -148,6 +149,7 @@ func load(env func(string) string) (Config, error) {
 		}
 		*setting.dst = n
 	}
+	c.PushSubject = get("SMAIL_PUSH_SUBJECT", "mailto:admin@localhost")
 	for _, o := range []struct {
 		name  string
 		value OAuth

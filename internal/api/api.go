@@ -33,6 +33,7 @@ type Options struct {
 	Accounts       *account.Service
 	Mail           *MailOptions
 	Compose        *compose.Service
+	Realtime       *RealtimeOptions
 }
 
 type server struct {
@@ -41,6 +42,7 @@ type server struct {
 	accounts       *account.Service
 	mail           *mailEndpoints
 	compose        *compose.Service
+	realtime       *RealtimeOptions
 	logger         *slog.Logger
 	secure         bool
 	trustedProxies []netip.Prefix
@@ -48,7 +50,7 @@ type server struct {
 }
 
 func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger, opts Options) http.Handler {
-	s := &server{auth: service, providers: providers, accounts: opts.Accounts, compose: opts.Compose, logger: logger, secure: opts.SecureCookie,
+	s := &server{auth: service, providers: providers, accounts: opts.Accounts, compose: opts.Compose, realtime: opts.Realtime, logger: logger, secure: opts.SecureCookie,
 		trustedProxies: append([]netip.Prefix(nil), opts.TrustedProxies...),
 		limiter:        loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
 	r := chi.NewRouter()
@@ -62,6 +64,9 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 		r.NotFound(notFound)
 		r.MethodNotAllowed(methodNotAllowed)
 		r.Route("/v1", func(r chi.Router) {
+			if opts.Realtime != nil {
+				s.mountRealtime(r)
+			}
 			if opts.Compose != nil {
 				s.mountCompose(r)
 			}

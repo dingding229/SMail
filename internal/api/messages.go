@@ -238,6 +238,14 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, _ auth.Ses
 		s.mailError(w, r, err)
 		return
 	}
+	if f.Limit == 0 && s.realtime != nil && s.realtime.Settings != nil {
+		value, err := s.realtime.Settings.Get(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		f.Limit = value.PageSize
+	}
 	var page store.MessagePage
 	if term := strings.TrimSpace(q.Get("q")); term != "" {
 		page, err = s.mail.Search.Search(r.Context(), term, f)
@@ -283,7 +291,16 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request, _ auth.Sessi
 		s.fail(w, r, err)
 		return
 	}
-	clean, remote := s.mail.renderer.Render(id, m.HTML, parts, allow != nil && *allow, s.mail.now())
+	showImages := allow != nil && *allow
+	if allow == nil && s.realtime != nil && s.realtime.Settings != nil {
+		value, err := s.realtime.Settings.Get(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		showImages = !value.BlockRemoteImages
+	}
+	clean, remote := s.mail.renderer.Render(id, m.HTML, parts, showImages, s.mail.now())
 	out := make([]attachmentResponse, 0, len(parts))
 	for _, a := range parts {
 		out = append(out, attachmentResponse{a.ID, a.Filename, a.ContentType, a.Size, a.Inline, nullable(a.ContentID)})

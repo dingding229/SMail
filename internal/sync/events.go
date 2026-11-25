@@ -17,13 +17,15 @@ const (
 	MessageRemoved       EventKind = "message_removed"
 	MessageRestored      EventKind = "message_restored"
 	AccountRemoved       EventKind = "account_removed"
+	SyncProgress         EventKind = "sync_progress"
 )
 
 type Event struct {
 	Kind                                              EventKind
 	AccountID, FolderID, MessageID, Status, LastError string
 	Flags                                             store.Flags
-	Unread, Total                                     int
+	Unread, Total, Done                               int
+	LiveInbox                                         bool
 }
 
 // Notifier 的实现不能长时间阻塞同步 worker。

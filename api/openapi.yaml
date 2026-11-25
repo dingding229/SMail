@@ -620,6 +620,8 @@ paths:
                   filename: { type: string }
                   size: { type: integer }
                   contentType: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
 
   /send:
     post:
@@ -665,6 +667,7 @@ paths:
         - folder.updated   data: Folder（未读数变化）
         - account.status   data: { id, status, lastError }
         - sync.progress    data: { accountId, folderId, done, total }
+        - reset            data: {}  Last-Event-ID 太旧、已不在服务端缓存时发送；客户端应重新拉取列表、文件夹和计数
         每 25s 发送注释行心跳。断线重连支持 Last-Event-ID。
       responses:
         '200':

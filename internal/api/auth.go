@@ -104,10 +104,13 @@ func (s *server) session(w http.ResponseWriter, _ *http.Request, sess auth.Sessi
 	s.sessionResponse(w, sess, token)
 }
 
-func (s *server) logout(w http.ResponseWriter, r *http.Request, sess auth.Session, _ string) {
+func (s *server) logout(w http.ResponseWriter, r *http.Request, sess auth.Session, token string) {
 	if err := s.auth.Logout(r.Context(), sess); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if s.realtime != nil && s.realtime.Bus != nil {
+		s.realtime.Bus.CloseSession(token)
 	}
 	s.setSessionCookie(w, "", time.Unix(0, 0).UTC(), -1)
 	w.WriteHeader(http.StatusNoContent)

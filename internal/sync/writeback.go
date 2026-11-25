@@ -216,7 +216,7 @@ func (m *Manager) relocate(ctx context.Context, id, destinationID string, remove
 			}
 		}
 		// 远端操作已承诺，不因后续刷新失败而复活源邮件。
-		if _, err := m.syncFolder(ctx, c, &destination); err != nil {
+		if _, err := m.syncFolderWithLive(ctx, c, &destination, false); err != nil {
 			m.log.WarnContext(ctx, "移动后刷新目标文件夹失败", "account_id", item.AccountID)
 		}
 		return nil

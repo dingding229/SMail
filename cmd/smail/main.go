@@ -19,8 +19,11 @@ import (
 	"smail/internal/compose"
 	"smail/internal/config"
 	"smail/internal/crypto"
+	"smail/internal/events"
 	"smail/internal/mail/transport"
 	"smail/internal/mailview"
+	"smail/internal/push"
+	"smail/internal/settings"
 	"smail/internal/store/factory"
 	mailsync "smail/internal/sync"
 )
@@ -62,12 +65,33 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("初始化附件缓存失败: %w", err)
 	}
+	if !push.ValidateSubject(cfg.PushSubject) {
+		return errors.New("SMAIL_PUSH_SUBJECT 必须是邮件地址或 HTTPS 联系地址")
+	}
+	pushService, err := push.New(ctx, repo, cipher, cfg.PushSubject, logger)
+	if err != nil {
+		return fmt.Errorf("初始化 Web Push 失败: %w", err)
+	}
+	pushCtx, cancelPush := context.WithCancel(ctx)
+	pushDone := make(chan struct{})
+	go func() { defer close(pushDone); pushService.Run(pushCtx) }()
+	defer func() { cancelPush(); <-pushDone }()
+	bus := events.New()
+	defer bus.Close()
 	manager := mailsync.New(ctx, repo, accounts.OpenIMAP, mailsync.Config{
-		InitialLimit: cfg.SyncInitialLimit, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, Notifier: cache,
+		InitialLimit: cfg.SyncInitialLimit, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, Notifier: events.Fanout{cache, events.NewNotifier(bus, repo), pushService},
 	}, logger)
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("启动邮箱同步失败: %w", err)
 	}
+	preferences := settings.New(repo, func(before, after settings.Values) {
+		if before.SyncIntervalMinutes != after.SyncIntervalMinutes {
+			manager.Reschedule()
+		}
+		if before.Notifications != after.Notifications {
+			pushService.DiscardPending()
+		}
+	})
 	accounts.SetSyncControl(manager)
 	stopped := false
 	defer func() {
@@ -95,8 +119,9 @@ func run() error {
 	srv := &http.Server{
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
 			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts,
-			Compose: composer,
-			Mail:    &api.MailOptions{Repo: repo, Search: search, Sync: manager, Signer: mailview.NewSigner(cfg.SecretKey), Cache: cache},
+			Realtime: &api.RealtimeOptions{Bus: bus, Push: pushService, Settings: preferences},
+			Compose:  composer,
+			Mail:     &api.MailOptions{Repo: repo, Search: search, Sync: manager, Signer: mailview.NewSigner(cfg.SecretKey), Cache: cache},
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -120,6 +145,7 @@ func run() error {
 		return fmt.Errorf("HTTP 服务异常退出: %w", err)
 	case <-ctx.Done():
 		stop()
+		bus.Close()
 		logger.Info("SMail 正在关闭")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()

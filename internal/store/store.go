@@ -50,6 +50,7 @@ type SessionRepository interface {
 type SettingsRepository interface {
 	Setting(context.Context, string) (json.RawMessage, error)
 	SetSetting(context.Context, string, json.RawMessage) error
+	SetSettingIfAbsent(context.Context, string, json.RawMessage) error
 }
 
 type ServerConfig struct {
@@ -158,13 +159,14 @@ type AttachmentRepository interface {
 	DeleteAttachment(context.Context, string, string) error
 }
 type PushSubscription struct {
-	Endpoint, P256DH, Auth string
-	CreatedAt              time.Time
+	Endpoint, P256DH, Auth, DeviceName string
+	CreatedAt                          time.Time
 }
 type PushSubscriptionRepository interface {
 	PushSubscriptions(context.Context) ([]PushSubscription, error)
 	SavePushSubscription(context.Context, PushSubscription) error
 	DeletePushSubscription(context.Context, string) error
+	DeletePushSubscriptionIfCurrent(context.Context, PushSubscription) error
 }
 type Upload struct {
 	ID, Filename, ContentType, StorageKey string

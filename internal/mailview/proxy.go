@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"smail/internal/netguard"
 )
 
 const MaxImageBytes = 10 << 20
@@ -19,40 +21,6 @@ const MaxImageBytes = 10 << 20
 var ErrBlockedAddress = errors.New("不允许代理该图片地址")
 var ErrImage = errors.New("上游响应不是支持的图片，或超过 10 MiB")
 var ErrProxyUpstream = errors.New("无法从外部服务器获取图片")
-
-var privateIPv4 = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"),
-	netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("169.254.0.0/16"), netip.MustParsePrefix("172.16.0.0/12"),
-	netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("192.88.99.0/24"),
-	netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"),
-	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("224.0.0.0/3"),
-}
-var ipv6Global = netip.MustParsePrefix("2000::/3")
-var specialIPv6 = []netip.Prefix{netip.MustParsePrefix("2001::/23"), netip.MustParsePrefix("2001:db8::/32"), netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("3fff::/20")}
-
-func publicIP(addr netip.Addr) bool {
-	if !addr.IsValid() || addr.Zone() != "" {
-		return false
-	}
-	addr = addr.Unmap()
-	if addr.Is4() {
-		for _, block := range privateIPv4 {
-			if block.Contains(addr) {
-				return false
-			}
-		}
-		return true
-	}
-	if !ipv6Global.Contains(addr) {
-		return false
-	}
-	for _, block := range specialIPv6 {
-		if block.Contains(addr) {
-			return false
-		}
-	}
-	return true
-}
 
 func imageURL(raw string) (*url.URL, error) {
 	if len(raw) > 8192 || strings.ContainsAny(raw, "\\\r\n\t") {
@@ -68,15 +36,14 @@ func imageURL(raw string) (*url.URL, error) {
 			return nil, ErrBlockedAddress
 		}
 	}
-	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && !publicIP(ip) {
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && !netguard.PublicIP(ip) {
 		return nil, ErrBlockedAddress
 	}
 	return u, nil
 }
 
-type addressResolver interface {
-	LookupNetIP(context.Context, string, string) ([]netip.Addr, error)
-}
+type addressResolver = netguard.Resolver
+
 type ImageProxy struct {
 	resolver addressResolver
 	dial     func(context.Context, string, string) (net.Conn, error)
@@ -87,38 +54,14 @@ func NewImageProxy() *ImageProxy {
 }
 
 func (p *ImageProxy) dialPublic(ctx context.Context, network, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
+	conn, err := (netguard.Dialer{Resolver: p.resolver, Dial: p.dial}).DialContext(ctx, network, address)
+	if errors.Is(err, netguard.ErrBlocked) {
 		return nil, ErrBlockedAddress
 	}
-	var ips []netip.Addr
-	if ip, err := netip.ParseAddr(host); err == nil {
-		ips = []netip.Addr{ip}
-	} else {
-		ips, err = p.resolver.LookupNetIP(ctx, "ip", host)
-		if err != nil {
-			return nil, ErrProxyUpstream
-		}
-	}
-	if len(ips) == 0 {
+	if err != nil {
 		return nil, ErrProxyUpstream
 	}
-	// 拒绝包含任一私网结果的域名，并且只拨号已校验的字面 IP。
-	for _, ip := range ips {
-		if !publicIP(ip) {
-			return nil, ErrBlockedAddress
-		}
-	}
-	for _, ip := range ips {
-		conn, err := p.dial(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
-		if err == nil {
-			return conn, nil
-		}
-		if ctx.Err() != nil {
-			break
-		}
-	}
-	return nil, ErrProxyUpstream
+	return conn, nil
 }
 
 func (p *ImageProxy) Fetch(ctx context.Context, target string) ([]byte, string, error) {

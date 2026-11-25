@@ -25,6 +25,10 @@ func snapshot(selected *imap.SelectData) mailboxSnapshot {
 }
 
 func (m *Manager) syncFolder(ctx context.Context, c *imapclient.Client, f *store.Folder) (mailboxSnapshot, error) {
+	return m.syncFolderWithLive(ctx, c, f, true)
+}
+
+func (m *Manager) syncFolderWithLive(ctx context.Context, c *imapclient.Client, f *store.Folder, notifyLive bool) (mailboxSnapshot, error) {
 	condStore := c.Caps().Has(imap.CapCondStore)
 	selected, err := c.Select(f.Path, &imap.SelectOptions{ReadOnly: true, CondStore: condStore}).Wait()
 	if err != nil {
@@ -103,7 +107,7 @@ func (m *Manager) syncFolder(ctx context.Context, c *imapclient.Client, f *store
 			pending = append(pending, uid)
 		}
 	}
-	if err := m.fetchSummaries(ctx, c, *f, pending); err != nil {
+	if err := m.fetchSummaries(ctx, c, *f, pending, notifyLive && f.SyncInitialized && f.Role == store.RoleInbox, true); err != nil {
 		return seen, err
 	}
 	if condStore && f.ModSeq > 0 && seen.modseq >= f.ModSeq {
@@ -124,10 +128,13 @@ func (m *Manager) syncFolder(ctx context.Context, c *imapclient.Client, f *store
 	return seen, m.counts(ctx, f)
 }
 
-func (m *Manager) fetchSummaries(ctx context.Context, c *imapclient.Client, f store.Folder, pending []imap.UID) error {
+func (m *Manager) fetchSummaries(ctx context.Context, c *imapclient.Client, f store.Folder, pending []imap.UID, liveInbox, progress bool) error {
 	const headerLimit = 128 << 10
 	section := &imap.FetchItemBodySection{Peek: true, Specifier: imap.PartSpecifierHeader,
 		HeaderFields: []string{"References", "In-Reply-To", "List-Unsubscribe"}, Partial: &imap.SectionPartial{Size: headerLimit}}
+	if progress && len(pending) > 0 {
+		m.publish(ctx, Event{Kind: SyncProgress, AccountID: f.AccountID, FolderID: f.ID, Total: len(pending)})
+	}
 	for i := 0; i < len(pending); i += batchSize {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -156,7 +163,10 @@ func (m *Manager) fetchSummaries(ctx context.Context, c *imapclient.Client, f st
 			if err := m.repo.SaveMessage(ctx, mail); err != nil {
 				return err
 			}
-			m.publish(ctx, Event{Kind: NewMail, AccountID: f.AccountID, FolderID: f.ID, MessageID: mail.ID})
+			m.publish(ctx, Event{Kind: NewMail, AccountID: f.AccountID, FolderID: f.ID, MessageID: mail.ID, LiveInbox: liveInbox})
+		}
+		if progress {
+			m.publish(ctx, Event{Kind: SyncProgress, AccountID: f.AccountID, FolderID: f.ID, Done: min(i+batchSize, len(pending)), Total: len(pending)})
 		}
 	}
 	return nil

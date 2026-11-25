@@ -291,7 +291,7 @@ func (m *Manager) batchGroup(ctx context.Context, c *imapclient.Client, g *batch
 		result[snapshot.message.ID] = nil
 	}
 	if g.dst.ID != "" {
-		if _, err := m.syncFolder(ctx, c, &g.dst); err != nil {
+		if _, err := m.syncFolderWithLive(ctx, c, &g.dst, false); err != nil {
 			m.log.WarnContext(ctx, "批量移动后刷新目标文件夹失败", "account_id", g.source.AccountID)
 		}
 	}

@@ -97,7 +97,7 @@ func (m *Manager) Append(ctx context.Context, accountID string, req AppendReques
 		}
 		m.publishRemoved(ctx, folder, previous)
 	}
-	if err := m.fetchSummaries(ctx, c, folder, []imap.UID{uid}); err != nil {
+	if err := m.fetchSummaries(ctx, c, folder, []imap.UID{uid}, false, false); err != nil {
 		return store.Message{}, err
 	}
 	id := stableID(folder.ID, strconv.FormatUint(uint64(folder.UIDValidity), 10), strconv.FormatUint(uint64(uid), 10))

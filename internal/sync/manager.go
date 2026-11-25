@@ -3,7 +3,6 @@ package sync
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"sync"
@@ -12,6 +11,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	"smail/internal/mail/transport"
+	"smail/internal/settings"
 	"smail/internal/store"
 )
 
@@ -156,6 +156,17 @@ func (m *Manager) Request(id string) {
 	}
 }
 
+// Reschedule 唤醒正在等待的 worker，重新读取轮询间隔并计算下次执行时间。
+func (m *Manager) Reschedule() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, w := range m.workers {
+		if w.account.Enabled && !w.account.SyncAuthBlocked {
+			signal(w.trigger)
+		}
+	}
+}
+
 func (m *Manager) Stop(ctx context.Context) error {
 	m.mu.Lock()
 	if !m.stopped {
@@ -186,16 +197,11 @@ func grab(ctx context.Context, gate chan struct{}) (func(), error) {
 }
 
 func (m *Manager) otherInterval(ctx context.Context) time.Duration {
-	const fallback = 5 * time.Minute
-	raw, err := m.repo.Setting(ctx, "syncIntervalMinutes")
-	if err != nil {
-		return fallback
+	values, err := settings.Read(ctx, m.repo)
+	if err != nil || values.SyncIntervalMinutes < 1 || values.SyncIntervalMinutes > 1440 {
+		return 5 * time.Minute
 	}
-	var n int
-	if json.Unmarshal(raw, &n) != nil || n < 1 || n > 1440 {
-		return fallback
-	}
-	return time.Duration(n) * time.Minute
+	return time.Duration(values.SyncIntervalMinutes) * time.Minute
 }
 
 func (m *Manager) publish(ctx context.Context, event Event) { m.cfg.Notifier.Notify(ctx, event) }

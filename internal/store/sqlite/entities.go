@@ -176,6 +176,14 @@ func (d *DB) DeletePushSubscription(ctx context.Context, endpoint string) error 
 	return d.deleteOne(ctx, `DELETE FROM push_subscriptions WHERE endpoint=?`, endpoint)
 }
 
+// 仅删除发送时读取的版本，避免旧的 410 响应删除刚刚续订的设备。
+func (d *DB) DeletePushSubscriptionIfCurrent(ctx context.Context, s store.PushSubscription) error {
+	_, err := d.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE endpoint=? AND
+		json_extract(data,'$.P256DH')=? AND json_extract(data,'$.Auth')=? AND json_extract(data,'$.CreatedAt')=?`,
+		s.Endpoint, s.P256DH, s.Auth, s.CreatedAt.UTC().Format(time.RFC3339Nano))
+	return mapped(err)
+}
+
 func (d *DB) Upload(ctx context.Context, id string, now time.Time) (store.Upload, error) {
 	return readJSON[store.Upload](d.db.QueryRowContext(ctx, `SELECT data FROM uploads WHERE id=? AND expires_at>?`, id, now.UnixMicro()))
 }
