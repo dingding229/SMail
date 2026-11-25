@@ -71,7 +71,10 @@ paths:
                 password: { type: string, minLength: 8 }
       responses:
         '200': { $ref: '#/components/responses/Session' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
 
   /auth/login:
     post:
@@ -90,7 +93,10 @@ paths:
                 totpCode: { type: string, description: 开启 TOTP 后必填 }
       responses:
         '200': { $ref: '#/components/responses/Session' }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
 
   /auth/logout:
@@ -99,6 +105,8 @@ paths:
       summary: 退出登录
       responses:
         '204': { description: No Content }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
 
   /auth/session:
     get:

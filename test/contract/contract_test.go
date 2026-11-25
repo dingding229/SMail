@@ -167,11 +167,8 @@ func start(t *testing.T) *app {
 	return nil
 }
 
-// 契约未声明这些安全和边界错误；仅允许精确的 method/path/status。
-var allowed = map[string]bool{
-	"POST /setup 400": true, "POST /auth/login 400": true, "POST /auth/login 403": true,
-	"POST /auth/login 413": true, "POST /auth/logout 403": true,
-}
+// 契约暂未声明的错误状态豁免；仅允许精确的 method/path/status。当前为空。
+var allowed = map[string]bool{}
 
 func (a *app) call(t *testing.T, method, path, body, contentType string, s *session, csrf bool, headers map[string]string, want int, invalidRequest bool) ([]byte, *http.Response) {
 	t.Helper()
