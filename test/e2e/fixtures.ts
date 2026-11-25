@@ -13,6 +13,7 @@ type Fixtures = {
   server: { url: string; secret: Buffer };
   authenticated: { csrf: string };
   mailbox: { accountId: string; csrf: string };
+  cspGuard: void;
 };
 
 async function freePort(): Promise<number> {
@@ -33,11 +34,28 @@ async function stop(child: ChildProcess): Promise<void> {
 }
 
 export const test = base.extend<Fixtures>({
+  cspGuard: [async ({ context }, use) => {
+    const violations: string[] = [];
+    await context.exposeBinding('__smailCSPViolation', (_source, directive: string) => { violations.push(`directive=${directive}`); });
+    await context.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (event) => {
+        try { void (window as unknown as { __smailCSPViolation: (value: string) => Promise<void> }).__smailCSPViolation(event.violatedDirective); } catch { /* sandbox iframe */ }
+      });
+    });
+    const watch = (page: import('@playwright/test').Page) => page.on('console', (message) => {
+      if (/content security policy|violates.*csp directive|refused to .*csp/i.test(message.text())) violations.push('console CSP');
+    });
+    for (const page of context.pages()) watch(page);
+    context.on('page', watch);
+    await use();
+    context.off('page', watch);
+    expect(violations, '出现 CSP 违规').toEqual([]);
+  }, { auto: true }],
   server: async ({}, use) => {
     const prefix = process.env.SMAIL_IMAGE_PREFIX;
     if (prefix) {
       const index = Number(await readFile('/work/slot', 'utf8'));
-      if (!Number.isInteger(index) || index < 0 || index >= 12) throw new Error('正式镜像测试后端槽位不足');
+      if (!Number.isInteger(index) || index < 0 || index >= 24) throw new Error('正式镜像测试后端槽位不足');
       await writeFile('/work/slot', String(index + 1));
       const secret = Buffer.from((await readFile(`/work/keys/${index}`, 'utf8')).trim(), 'hex');
       const url = `http://${prefix}-${index}:8080`;

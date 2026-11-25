@@ -49,9 +49,10 @@ run_browser() {
 if [ "$MODE" = --image ]; then
   # 单 worker、每条启用用例分配独立只读后端和具名临时卷；每个视口结束即清理。
   result=0
-  for project in desktop tablet mobile; do
+  for project in desktop tablet mobile webkit-mobile; do
     PREFIX="smail-e2e-image-$ID-$project"; BACKENDS=(); VOLUMES=(); printf '0' > "$RUN/slot"
-    for i in $(seq 0 11); do
+    slots=24; if [ "$project" = webkit-mobile ]; then slots=1; fi
+    for i in $(seq 0 "$((slots-1))"); do
       name="$PREFIX-$i"; volume="smail-e2e-data-$ID-$project-$i"; key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
       printf '%s' "$key" > "$RUN/keys/$i"; VOLUMES+=("$volume"); BACKENDS+=("$name")
       docker volume create "$volume" >/dev/null

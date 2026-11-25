@@ -71,12 +71,14 @@ def main():
     folder = sys.argv[3] if len(sys.argv) > 3 else "INBOX"
     if action == "assert" and len(sys.argv) == 5:
         expected = sys.argv[4]
-        if expected not in ("seen", "unseen"): raise ValueError("状态必须为 seen 或 unseen")
+        if expected not in ("seen", "unseen", "answered", "unanswered"): raise ValueError("状态必须为 seen、unseen、answered 或 unanswered")
         with connect(True, folder) as client:
             found = find(client, marker)
             if len(found) != 1: raise RuntimeError("标记邮件数量不是 1")
             seen = re.search(rb"(?:^|[ (])\\Seen(?:[ )]|$)", found[0][1], re.I) is not None
-            if seen != (expected == "seen"): raise RuntimeError("Seen 状态与预期不符")
+            answered = re.search(rb"(?:^|[ (])\\Answered(?:[ )]|$)", found[0][1], re.I) is not None
+            if expected in ("seen", "unseen") and seen != (expected == "seen"): raise RuntimeError("Seen 状态与预期不符")
+            if expected in ("answered", "unanswered") and answered != (expected == "answered"): raise RuntimeError("Answered 状态与预期不符")
             print(f"OK marker={marker} folder={folder} {expected}")
     elif action == "clean" and len(sys.argv) in (3,4):
         with connect(False, folder) as client:

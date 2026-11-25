@@ -43,7 +43,6 @@ test('向导添加账户、打开自建邮件并回写已读', async ({ page, se
     await page.locator('#wizard-imap-port').fill('993');
     await page.locator('#wizard-smtp-host').fill(process.env.SMAIL_MAIL_HOST!);
     await page.locator('#wizard-smtp-port').fill('465');
-    if (page.viewportSize()!.width < 768) { await page.locator('.wizard-form').hover(); await page.mouse.wheel(0, 450); }
     await page.locator('.server-card').nth(0).locator('.checkbox-row').click({ timeout: 15000 });
     await page.locator('.server-card').nth(1).locator('.checkbox-row').click({ timeout: 15000 });
     await page.getByRole('button', { name: '保存账户' }).click();

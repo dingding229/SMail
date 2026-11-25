@@ -7,4 +7,12 @@
 
 失败 trace 和截图在服务器 `test/e2e/results/`；可用 `scripts/remote.sh fetch test/e2e/results` 取回。trace 可能含固定测试凭据，不得提交或外传。单次调试可运行 `scripts/remote.sh sh 'SMAIL_E2E_PROJECT=mobile SMAIL_E2E_GREP="向导添加账户" bash test/e2e/run-remote.sh'`。
 
-`compose.spec.ts` 中发信、回复、自动保存草稿和撤销发送仍为 `test.fixme`。外链图片使用 `example.invalid`，仅验证默认拦截及签名代理 URL，不断言公网图片加载成功。
+`compose.spec.ts` 中发信、回复、自动保存草稿和撤销发送已启用。外链图片使用 `example.invalid`，仅验证默认拦截及签名代理 URL，不断言公网图片加载成功。
+
+## T-57 可访问性、键盘和 WebKit
+
+三种 Chromium 视口运行已启用的写信、回复、草稿和撤销发送用例；T-33 手机账户向导已在三种 Chromium 视口启用。`accessibility.spec.ts` 使用 axe-core 扫描六页面的亮色/暗色，排除邮件正文 iframe；serious/critical 使测试失败，moderate 以 `AXE` 行输出。桌面键盘测试检查焦点指示、对话框焦点限制和 Esc。
+
+`webkit-mobile` 仅运行 iPhone 13 描述符的登录、列表、阅读、发信和 manifest 冒烟；Linux Playwright WebKit 不代表真实 iOS 安装态，不验证原生 Web Push。所有使用公共 fixture 的页面均监听 CSP 控制台消息和 `securitypolicyviolation`，发现违规会失败。真实公网图片、系统通知权限仍需另行验证。
+
+联系人补全用例使用隔离邮局中新投递邮件建立联系人；内联图片用例模拟图片粘贴，验证 Bob 收到的 multipart/related、Content-ID、HTML 引用及图片字节。

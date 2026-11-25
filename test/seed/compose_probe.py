@@ -25,7 +25,13 @@ with imaplib.IMAP4_SSL(os.environ["SMAIL_T54_MAIL_HOST"], 993, ssl_context=ssl._
         status, parts = client.uid("fetch", uid, "(FLAGS BODY.PEEK[])")
         if status != "OK" or not isinstance(parts[0], tuple): raise RuntimeError("读取失败")
         msg = email.message_from_bytes(parts[0][1], policy=policy.compat32)
-        attachments, texts = [], []
+        attachments, texts, htmls = [], [], []
+        related = []
+        for container in msg.walk():
+            if container.get_content_type() == "multipart/related":
+                related.append([{ "contentType": part.get_content_type(), "contentId": str(part.get("Content-ID", "")),
+                    "base64": base64.b64encode(part.get_payload(decode=True) or b"").decode() }
+                    for part in container.walk() if not part.is_multipart()])
         for part in msg.walk():
             params = part.get_params(header="content-disposition", failobj=[])
             # 同时存在 ASCII fallback 与 RFC 2231 扩展参数时优先扩展参数。
@@ -35,7 +41,9 @@ with imaplib.IMAP4_SSL(os.environ["SMAIL_T54_MAIL_HOST"], 993, ssl_context=ssl._
                 attachments.append({"filename": filename, "base64": base64.b64encode(part.get_payload(decode=True) or b"").decode()})
             elif part.get_content_type() == "text/plain" and not part.is_multipart():
                 texts.append((part.get_payload(decode=True) or b"").decode(part.get_content_charset() or "utf-8", "strict"))
+            elif part.get_content_type() == "text/html" and not part.is_multipart():
+                htmls.append((part.get_payload(decode=True) or b"").decode(part.get_content_charset() or "utf-8", "strict"))
         result.append({"subject":str(make_header(decode_header(msg.get("Subject", "")))), "messageId":str(msg.get("Message-ID", "")),
             "from":str(msg.get("From", "")), "to":str(msg.get("To", "")), "bcc":str(msg.get("Bcc", "")), "bccPresent": "Bcc" in msg,
-            "flags":parts[0][0].decode("ascii", "replace"), "text":"\n".join(texts), "attachments":attachments})
+            "flags":parts[0][0].decode("ascii", "replace"), "text":"\n".join(texts), "html":"\n".join(htmls), "inReplyTo":str(msg.get("In-Reply-To", "")), "references":str(msg.get("References", "")), "attachments":attachments, "related": related})
     print(json.dumps(result, ensure_ascii=True))

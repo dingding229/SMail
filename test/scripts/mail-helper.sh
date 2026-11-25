@@ -9,7 +9,7 @@ case "$action" in
    case "$hex" in *[!0-9a-f]*|'') echo '标记格式错误' >&2; exit 2;; esac
    [ "${#hex}" -eq 32 ] || exit 2
    case "$folder" in *[!a-zA-Z0-9_./\ -]*|'') echo '文件夹名含不安全字符' >&2; exit 2;; esac
-   case "$action:$#:$state" in clean:2:|clean:3:) args="clean $marker '$folder'";; assert:4:seen|assert:4:unseen) args="assert $marker '$folder' $state";; *) echo '参数错误' >&2; exit 2;; esac;;
+   case "$action:$#:$state" in clean:2:|clean:3:) args="clean $marker '$folder'";; assert:4:seen|assert:4:unseen|assert:4:answered|assert:4:unanswered) args="assert $marker '$folder' $state";; *) echo '参数错误' >&2; exit 2;; esac;;
  *) echo '用法：send | clean 标记 [文件夹] | assert 标记 文件夹 seen|unseen' >&2; exit 2;;
 esac
 if [ "${SMAIL_MAIL_DIRECT:-}" = 1 ]; then

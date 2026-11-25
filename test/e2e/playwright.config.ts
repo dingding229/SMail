@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './specs',
@@ -11,8 +11,9 @@ export default defineConfig({
   outputDir: process.env.SMAIL_PROJECT_NAME ? `/results/${process.env.SMAIL_PROJECT_NAME}` : '/results',
   use: { browserName: 'chromium', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
-    { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
-    { name: 'tablet', use: { viewport: { width: 1024, height: 768 }, hasTouch: true } },
-    { name: 'mobile', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
+    { name: 'desktop', testIgnore: ['**/._*', '**/webkit-smoke.spec.ts'], use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'tablet', testIgnore: ['**/._*', '**/webkit-smoke.spec.ts'], use: { viewport: { width: 1024, height: 768 }, hasTouch: true } },
+    { name: 'mobile', testIgnore: ['**/._*', '**/webkit-smoke.spec.ts'], use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
+    { name: 'webkit-mobile', testIgnore: ['**/._*'], testMatch: '**/webkit-smoke.spec.ts', use: { ...devices['iPhone 13'], browserName: 'webkit' } },
   ],
 });
