@@ -174,6 +174,7 @@ type Upload struct {
 type UploadRepository interface {
 	Upload(context.Context, string, time.Time) (Upload, error)
 	SaveUpload(context.Context, Upload) error
+	ExpiredUploads(context.Context, time.Time, int) ([]Upload, error)
 	DeleteUpload(context.Context, string) error
 }
 
@@ -184,13 +185,15 @@ type SyncRepository interface {
 	MessageUIDs(context.Context, string) ([]MessageUID, error)
 	RemoveMessageUIDs(context.Context, string, []uint32) error
 	SetMessageFlags(context.Context, string, Flags) error
+	SetMessageSubject(context.Context, string, string, string) error
 	SaveMessageBody(context.Context, Message, []Attachment) error
 }
 
 type MessageUID struct {
-	ID    string
-	UID   uint32
-	Flags Flags
+	ID             string
+	EncodedSubject string
+	UID            uint32
+	Flags          Flags
 }
 
 type Repository interface {

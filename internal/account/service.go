@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/emersion/go-imap/v2/imapclient"
+	smtpprotocol "github.com/emersion/go-smtp"
 
 	"smail/internal/crypto"
 	"smail/internal/mail/imap"
@@ -280,4 +281,33 @@ func protocolResult(err error) ProtocolResult {
 		return ProtocolResult{Error: &message, Code: &code}
 	}
 	return ProtocolResult{Error: &failure.Message, Code: &failure.Code}
+}
+
+// OpenSMTP 复用已保存凭据和 T-11 的传输限制。
+func (s *Service) OpenSMTP(ctx context.Context, a store.Account) (*smtpprotocol.Client, error) {
+	if a.AuthType != "password" {
+		return nil, &transport.Failure{Code: transport.AuthFailed, Message: "邮箱账户需要重新授权"}
+	}
+	plain, err := s.cipher.Open(a.SealedCredentials, credentialPurpose(a.ID))
+	if err != nil {
+		return nil, &transport.Failure{Code: transport.AuthFailed, Message: "无法解密发信凭据，请重新保存凭据"}
+	}
+	defer clear(plain)
+	return smtp.Open(ctx, s.dialer, a.SMTP, transport.Credentials{Username: a.Username, Password: string(plain)}, 0)
+}
+
+// MessageLimit 取部署上限与服务商预设上限中较严格的值。
+func (s *Service) MessageLimit(a store.Account, fallback int64) int64 {
+	if i, ok := s.catalog.byID[a.ProviderID]; ok {
+		if limit := s.catalog.providers[i].MaxMessageBytes; limit > 0 {
+			return min(fallback, limit)
+		}
+	} else if domain, err := emailDomain(a.Email); err == nil {
+		if i, ok := s.catalog.byDomain[domain]; ok {
+			if limit := s.catalog.providers[i].MaxMessageBytes; limit > 0 {
+				return min(fallback, limit)
+			}
+		}
+	}
+	return fallback
 }

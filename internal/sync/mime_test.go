@@ -17,6 +17,9 @@ func TestLegacyTextEncodings(t *testing.T) {
 		enc         encoding.Encoding
 	}{
 		{"gb18030", "补充字符𠀀测试", simplifiedchinese.GB18030},
+		{"eucgb2312_cn", "简体中文测试", simplifiedchinese.GBK},
+		{"unknown-fixture-charset", "补充字符𠀀测试", simplifiedchinese.GB18030},
+		{"unknown-fixture-charset-utf8", "好!", encoding.Nop},
 		{"big5_tw", "傳統中文測試", traditionalchinese.Big5},
 	} {
 		t.Run(tc.label, func(t *testing.T) {

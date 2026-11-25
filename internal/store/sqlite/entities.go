@@ -192,3 +192,11 @@ func (d *DB) SaveUpload(ctx context.Context, u store.Upload) error {
 func (d *DB) DeleteUpload(ctx context.Context, id string) error {
 	return d.deleteOne(ctx, `DELETE FROM uploads WHERE id=?`, id)
 }
+
+func (d *DB) ExpiredUploads(ctx context.Context, now time.Time, limit int) ([]store.Upload, error) {
+	if limit < 1 || limit > 1000 {
+		return nil, store.ErrInvalid
+	}
+	rows, err := d.db.QueryContext(ctx, `SELECT data FROM uploads WHERE expires_at<=? ORDER BY expires_at,id LIMIT ?`, now.UnixMicro(), limit)
+	return collect(rows, err, readJSON[store.Upload])
+}

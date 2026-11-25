@@ -367,3 +367,47 @@ func TestWorkerLifecycleAndManualSync(t *testing.T) {
 		t.Fatal("删除账户后 worker 重新写入文件夹")
 	}
 }
+
+func TestSyncRepairsStoredEncodedSubject(t *testing.T) {
+	ctx := context.Background()
+	db := testDB(t)
+	config, connect := fixtureServer(t)
+	a := store.Account{ID: "charset-repair", Enabled: true, IMAP: config}
+	must(t, db.SaveAccount(ctx, a))
+	c, err := connect(ctx, a, nil)
+	must(t, err)
+	defer c.Close()
+	must(t, c.Create("INBOX", nil).Wait())
+	const encoded = "=?eucgb2312_cn?b?vPLM5dbQzsSy4srU?="
+	const subject = "简体中文测试"
+	const mid = "charset-repair@fixture.test"
+	upload(t, c, "INBOX", rawMail(mid, encoded, "fixture body", "utf-8", ""))
+	m := New(ctx, db, connect, Config{}, testLogger())
+	t.Cleanup(func() { _ = m.Stop(ctx) })
+	_, err = m.listFolders(ctx, a, c)
+	must(t, err)
+	f := chooseFolder(t, db, a.ID, "INBOX")
+	_, err = m.syncFolder(ctx, c, &f)
+	must(t, err)
+	first := sample(t, db, f.ID)[mid]
+	if first.Subject != subject {
+		t.Fatalf("首次同步主题为 %q，期望 %q", first.Subject, subject)
+	}
+	// 模拟升级前的缓存，包括已拉取的正文和附件。
+	first.Subject, first.Text, first.BodyFetched = encoded, "cached body", true
+	must(t, db.SaveMessageBody(ctx, first, []store.Attachment{{ID: "cached-part", MessageID: first.ID, Filename: "fixture.txt"}}))
+	_, err = m.syncFolder(ctx, c, &f)
+	must(t, err)
+	repaired, err := db.Message(ctx, first.ID)
+	must(t, err)
+	parts, err := db.Attachments(ctx, first.ID)
+	must(t, err)
+	if repaired.Subject != subject || !repaired.BodyFetched || repaired.Text != first.Text || len(parts) != 1 || parts[0].ID != "cached-part" {
+		t.Fatal("增量同步没有修复主题，或改动了已缓存的正文和附件")
+	}
+	page, err := db.Search(ctx, subject, store.MessageFilter{FolderID: f.ID})
+	must(t, err)
+	if len(page.Items) != 1 || page.Items[0].ID != first.ID {
+		t.Fatal("已修复主题没有重新进入全文索引")
+	}
+}

@@ -105,6 +105,10 @@ func TestIMAPSyncIntegration(t *testing.T) {
 			t.Fatalf("未同步到样例头部：%s", name)
 		}
 	}
+	if item := mail["smail-gb2312@test.local"]; item.Subject != "简体中文测试" {
+		t.Fatalf("GB2312 样例主题未正确解码：%q", item.Subject)
+	}
+	t.Log("GB2312 样例主题（eucgb2312_cn）：简体中文测试")
 	if mail["smail-thread-root@test.local"].ThreadID != mail["smail-thread-reply@test.local"].ThreadID {
 		t.Fatal("样例线程归并失败")
 	}

@@ -76,6 +76,14 @@ func (m *Manager) syncFolder(ctx context.Context, c *imapclient.Client, f *store
 			removed = append(removed, item.ID)
 			continue
 		}
+		// 已缓存的 UID 不会再下载头部，因此在增量扫描中就地修复旧主题。
+		if raw := item.EncodedSubject; raw != "" {
+			if decoded := headerText(raw); decoded != raw {
+				if err := m.repo.SetMessageSubject(ctx, item.ID, raw, decoded); err != nil && !errors.Is(err, store.ErrConflict) {
+					return seen, err
+				}
+			}
+		}
 		existing[item.UID] = item
 		existingSet = append(existingSet, imap.UID(item.UID))
 	}

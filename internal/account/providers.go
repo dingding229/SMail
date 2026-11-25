@@ -23,17 +23,18 @@ var presets []byte
 var ErrEmail = errors.New("请输入有效的邮箱地址")
 
 type Provider struct {
-	ID            string             `json:"id" yaml:"id"`
-	Name          string             `json:"name" yaml:"name"`
-	Domains       []string           `json:"domains" yaml:"domains"`
-	MX            []string           `json:"-" yaml:"mx"`
-	IMAP          store.ServerConfig `json:"imap" yaml:"imap"`
-	SMTP          store.ServerConfig `json:"smtp" yaml:"smtp"`
-	AuthTypes     []string           `json:"authTypes" yaml:"authTypes"`
-	OAuthProvider *string            `json:"oauthProvider" yaml:"oauthProvider"`
-	Quirks        []string           `json:"-" yaml:"quirks"`
-	HelpURL       string             `json:"helpUrl,omitempty" yaml:"helpUrl"`
-	HelpText      string             `json:"helpText,omitempty" yaml:"helpText"`
+	ID              string             `json:"id" yaml:"id"`
+	Name            string             `json:"name" yaml:"name"`
+	Domains         []string           `json:"domains" yaml:"domains"`
+	MX              []string           `json:"-" yaml:"mx"`
+	IMAP            store.ServerConfig `json:"imap" yaml:"imap"`
+	SMTP            store.ServerConfig `json:"smtp" yaml:"smtp"`
+	AuthTypes       []string           `json:"authTypes" yaml:"authTypes"`
+	OAuthProvider   *string            `json:"oauthProvider" yaml:"oauthProvider"`
+	Quirks          []string           `json:"-" yaml:"quirks"`
+	HelpURL         string             `json:"helpUrl,omitempty" yaml:"helpUrl"`
+	HelpText        string             `json:"helpText,omitempty" yaml:"helpText"`
+	MaxMessageBytes int64              `json:"-" yaml:"maxMessageBytes"`
 }
 
 type Detection struct {

@@ -16,6 +16,7 @@ import (
 	"smail/internal/account"
 	"smail/internal/api"
 	"smail/internal/auth"
+	"smail/internal/compose"
 	"smail/internal/config"
 	"smail/internal/crypto"
 	"smail/internal/mail/transport"
@@ -76,10 +77,26 @@ func run() error {
 			_ = manager.Stop(deadline)
 		}
 	}()
+	uploadDir := filepath.Join(cfg.DataDir, "uploads")
+	uploads, err := compose.NewUploads(repo, uploadDir, cfg.UploadMaxBytes)
+	if err != nil {
+		return fmt.Errorf("初始化上传目录失败: %w", err)
+	}
+	composer, err := compose.NewService(repo, accounts, manager, uploads, cache, compose.Options{
+		MaxMessageBytes: cfg.SendMaxBytes, MaxRecipients: cfg.SendMaxRecipients, PerMinute: cfg.SendPerMinute, SpoolDir: uploadDir,
+	}, logger)
+	if err != nil {
+		return fmt.Errorf("初始化发信服务失败: %w", err)
+	}
+	cleanupCtx, cancelCleanup := context.WithCancel(ctx)
+	cleanupDone := make(chan struct{})
+	go func() { defer close(cleanupDone); uploads.RunCleanup(cleanupCtx, logger) }()
+	defer func() { cancelCleanup(); <-cleanupDone }()
 	srv := &http.Server{
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
 			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts,
-			Mail: &api.MailOptions{Repo: repo, Search: search, Sync: manager, Signer: mailview.NewSigner(cfg.SecretKey), Cache: cache},
+			Compose: composer,
+			Mail:    &api.MailOptions{Repo: repo, Search: search, Sync: manager, Signer: mailview.NewSigner(cfg.SecretKey), Cache: cache},
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

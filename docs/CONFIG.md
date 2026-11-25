@@ -18,6 +18,10 @@
 | `SMAIL_SYNC_INITIAL_LIMIT` | `500` | 每个文件夹首次同步或 UIDVALIDITY 重建时，最多拉取最近的 N 封邮件头部；允许 `1`–`100000`。 |
 | `SMAIL_SYNC_INTERVAL` | `2m` | 不支持 IMAP IDLE 时的 INBOX 轮询间隔，最短 `1s`。 |
 | `SMAIL_ATTACHMENT_CACHE_MIB` | `256` | `$SMAIL_DATA_DIR/attachments/` 的附件 LRU 缓存上限，范围 1–16384 MiB。单附件上限 32 MiB；单文件超过配置容量时可下载但不入缓存。 |
+| `SMAIL_UPLOAD_MAX_MIB` | `25` | 单个临时上传附件的大小上限，范围 1–256 MiB。 |
+| `SMAIL_SEND_MAX_MIB` | `25` | MIME 编码完成后的邮件大小上限，范围 1–256 MiB；包含头部、附件及 Base64 等编码开销。服务商预设 `maxMessageBytes` 可设置更低的上限。 |
+| `SMAIL_SEND_MAX_RECIPIENTS` | `100` | To、Cc、Bcc 去重后的合计上限，范围 1–1000。 |
+| `SMAIL_SEND_PER_MINUTE` | `30` | 每个账户滚动一分钟内的 SMTP 提交尝试上限，范围 1–1000。校验不通过不计入；超过限制返回 429 和 `Retry-After`。 |
 | `SMAIL_GMAIL_CLIENT_ID`、`SMAIL_GMAIL_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
 | `SMAIL_OUTLOOK_CLIENT_ID`、`SMAIL_OUTLOOK_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
 
@@ -41,6 +45,12 @@
 - 邮件详情只输出清洗过的 HTML。默认阻挡外链图片；用户允许时，图片通过 SMail 代理。代理最多跟随三次重定向，每次重新校验并固定公网 IP，不转发 Cookie 或 Referer。上游 10 秒超时、10 MiB 上限；SVG 不经代理，附件 SVG 仅可下载，不以内联方式返回。
 - CID 和外链媒体 URL 默认在签发 24 小时后过期，签名使用从 `SMAIL_SECRET_KEY` 独立派生的密钥。有效签名可供 sandbox iframe 无 Cookie 加载；无签名的附件需要登录，图片代理始终要求有效签名。不要把签名媒体 URL 复制到日志或向不受信任的第三方分享。
 - 附件按需从 IMAP 读取并缓存，删除本地邮件或账户时清理对应文件。不要直接用静态文件服务暴露 `attachments/`。EML 原文从 IMAP 流式读取，不进缓存。
+
+## 发信、上传与草稿
+
+- 上传文件位于 `$SMAIL_DATA_DIR/uploads/`，上传后 24 小时失效，服务启动时及每 15 分钟清理。此目录也短暂存放待提交的 MIME 文件，不应由静态文件服务提供。
+- 上传图片可在 HTML 中用 `cid:<uploadId>` 引用；转发内联附件可继续用其原始 CID，或用 `cid:<attachmentId>` 引用。仅实际被引用的内联图片放入 `multipart/related`。显式提供的 `text` 优先；仅提供 HTML 时生成含链接、列表和分层引用的纯文本。
+- SMTP 确认接收后接口返回 `202` 及 Message-ID；已发送归档、旧草稿删除或回复标记失败时，可额外返回 `warning`。此时邮件已经发出，不应只因警告而重发。密送地址只进入 SMTP envelope；草稿的密送地址保存在本机数据库，不写入远端 MIME。
 
 ## 开发验证
 
@@ -72,3 +82,11 @@ go test -tags=integration -run '^TestMailAPIIntegration$' -count=1 -v ./internal
 ```
 
 如果投递脚本提示 SMTP 已提交但未确认，可按提示中的唯一标记在测试邮局用 Message-ID 查询；只有确认是本次投递且已经入箱，才将该标记用于测试。测试只对这两封标记邮件做远端写回，并在结束时清理。另执行 `test/scripts/contract.sh` 可运行既有黑盒契约测试。
+
+发信和草稿集成测试复用上述 `smail-test-net` 容器配置及 `SMAIL_MAIL_INTEGRATION_HOST=mail.smail.test`，无需预投递标记邮件：
+
+```sh
+go test -tags=integration -run '^TestComposeIntegration$' -count=1 -v ./internal/api
+```
+
+测试创建独立标记的邮件与临时文件夹，并在退出时清理；不会改动 Alice/Bob 各自的 12 封共享样例。

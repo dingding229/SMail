@@ -30,6 +30,8 @@ type Config struct {
 	SyncInterval                             time.Duration
 	SyncInitialLimit                         int
 	AttachmentCacheBytes                     int64
+	UploadMaxBytes, SendMaxBytes             int64
+	SendMaxRecipients, SendPerMinute         int
 }
 
 func Load() (Config, error) { return load(os.Getenv) }
@@ -120,6 +122,32 @@ func load(env func(string) string) (Config, error) {
 		return c, errors.New("SMAIL_ATTACHMENT_CACHE_MIB 必须在 1–16384 之间")
 	}
 	c.AttachmentCacheBytes = cacheMiB << 20
+	for _, setting := range []struct {
+		key, def string
+		max      int64
+		dst      *int64
+	}{
+		{"SMAIL_UPLOAD_MAX_MIB", "25", 256, &c.UploadMaxBytes}, {"SMAIL_SEND_MAX_MIB", "25", 256, &c.SendMaxBytes},
+	} {
+		n, e := strconv.ParseInt(get(setting.key, setting.def), 10, 64)
+		if e != nil || n < 1 || n > setting.max {
+			return c, fmt.Errorf("%s 必须在 1–%d 之间", setting.key, setting.max)
+		}
+		*setting.dst = n << 20
+	}
+	for _, setting := range []struct {
+		key, def string
+		max      int
+		dst      *int
+	}{
+		{"SMAIL_SEND_MAX_RECIPIENTS", "100", 1000, &c.SendMaxRecipients}, {"SMAIL_SEND_PER_MINUTE", "30", 1000, &c.SendPerMinute},
+	} {
+		n, e := strconv.Atoi(get(setting.key, setting.def))
+		if e != nil || n < 1 || n > setting.max {
+			return c, fmt.Errorf("%s 必须在 1–%d 之间", setting.key, setting.max)
+		}
+		*setting.dst = n
+	}
 	for _, o := range []struct {
 		name  string
 		value OAuth

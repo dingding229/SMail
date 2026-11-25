@@ -16,6 +16,7 @@ import (
 
 	"smail/internal/account"
 	"smail/internal/auth"
+	"smail/internal/compose"
 	"smail/internal/store"
 )
 
@@ -31,6 +32,7 @@ type Options struct {
 	TrustedProxies []netip.Prefix
 	Accounts       *account.Service
 	Mail           *MailOptions
+	Compose        *compose.Service
 }
 
 type server struct {
@@ -38,6 +40,7 @@ type server struct {
 	providers      *account.Catalog
 	accounts       *account.Service
 	mail           *mailEndpoints
+	compose        *compose.Service
 	logger         *slog.Logger
 	secure         bool
 	trustedProxies []netip.Prefix
@@ -45,16 +48,23 @@ type server struct {
 }
 
 func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger, opts Options) http.Handler {
-	s := &server{auth: service, providers: providers, accounts: opts.Accounts, logger: logger, secure: opts.SecureCookie,
+	s := &server{auth: service, providers: providers, accounts: opts.Accounts, compose: opts.Compose, logger: logger, secure: opts.SecureCookie,
 		trustedProxies: append([]netip.Prefix(nil), opts.TrustedProxies...),
 		limiter:        loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
 	r := chi.NewRouter()
 	r.Use(s.observe)
 	r.Route("/api", func(r chi.Router) {
-		r.Use(apiHeaders)
+		var uploadLimit int64
+		if opts.Compose != nil {
+			uploadLimit = opts.Compose.Uploads().MaxBytes() + (256 << 10)
+		}
+		r.Use(apiHeaderLimits(uploadLimit))
 		r.NotFound(notFound)
 		r.MethodNotAllowed(methodNotAllowed)
 		r.Route("/v1", func(r chi.Router) {
+			if opts.Compose != nil {
+				s.mountCompose(r)
+			}
 			if opts.Mail != nil {
 				s.mountMail(r, opts.Mail)
 			}
@@ -84,16 +94,22 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 	return r
 }
 
-func apiHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		if r.ContentLength > maxBody {
-			writeError(w, http.StatusRequestEntityTooLarge, "invalid_input", "请求体不能超过 1 MiB")
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-		next.ServeHTTP(w, r)
-	})
+func apiHeaderLimits(uploadLimit int64) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			limit := int64(maxBody)
+			if uploadLimit > 0 && r.Method == http.MethodPost && r.URL.Path == "/api/v1/uploads" {
+				limit = uploadLimit
+			}
+			if r.ContentLength > limit {
+				writeError(w, http.StatusRequestEntityTooLarge, "invalid_input", "请求体超过允许的大小")
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {

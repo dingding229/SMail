@@ -41,10 +41,11 @@ func (d *DB) ResetFolder(ctx context.Context, folder store.Folder) error {
 
 func (d *DB) MessageUIDs(ctx context.Context, folderID string) ([]store.MessageUID, error) {
 	rows, err := d.db.QueryContext(ctx, `SELECT id,uid,seen,starred,
+		CASE WHEN instr(subject,'=?')>0 AND instr(subject,'?=')>0 THEN subject ELSE '' END,
 		coalesce(json_extract(data,'$.Flags.Answered'),0),coalesce(json_extract(data,'$.Flags.Draft'),0)
 		FROM messages WHERE folder_id=? ORDER BY uid`, folderID)
 	return collect(rows, err, func(row scanner) (item store.MessageUID, err error) {
-		err = row.Scan(&item.ID, &item.UID, &item.Flags.Seen, &item.Flags.Flagged, &item.Flags.Answered, &item.Flags.Draft)
+		err = row.Scan(&item.ID, &item.UID, &item.Flags.Seen, &item.Flags.Flagged, &item.EncodedSubject, &item.Flags.Answered, &item.Flags.Draft)
 		return item, mapped(err)
 	})
 }
@@ -78,6 +79,11 @@ func (d *DB) SetMessageFlags(ctx context.Context, id string, flags store.Flags) 
 		return err
 	}
 	return changed(d.db.ExecContext(ctx, `UPDATE messages SET seen=?,starred=?,data=json_set(data,'$.Flags',json(?)) WHERE id=?`, flags.Seen, flags.Flagged, string(raw), id))
+}
+
+// SetMessageSubject 同时更新列表数据和 FTS 源列；FTS 触发器重建该邮件索引。
+func (d *DB) SetMessageSubject(ctx context.Context, id, old, decoded string) error {
+	return changed(d.db.ExecContext(ctx, `UPDATE messages SET subject=?,data=json_set(data,'$.Subject',?) WHERE id=? AND subject=?`, decoded, decoded, id, old))
 }
 
 func (d *DB) SaveMessageBody(ctx context.Context, m store.Message, attachments []store.Attachment) error {
