@@ -1,0 +1,25 @@
+From: bob@test.local
+To: alice@test.local
+Subject: SMail XSS 安全样本
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="smail-xss-boundary"
+
+--smail-xss-boundary
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<!doctype html><html><body>
+<script>window.__smailXssScript = true; console.error('smail-xss-script');</script>
+<img src="broken-local" onerror="window.__smailXssOnerror = true; console.error('smail-xss-onerror')">
+<a href="javascript:alert('smail-xss-link')">危险链接</a>
+<img src="https://example.invalid/smail-remote-tracker.png" alt="远程图片">
+<img src="cid:smail-xss-pixel@test.local" alt="CID 内嵌图片">
+</body></html>
+--smail-xss-boundary
+Content-Type: image/png; name="pixel.png"
+Content-Transfer-Encoding: base64
+Content-ID: <smail-xss-pixel@test.local>
+Content-Disposition: inline; filename="pixel.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII=
+--smail-xss-boundary--

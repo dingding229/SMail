@@ -7,3 +7,5 @@ web/dist/
 test/mailserver/certs/
 .DS_Store
 .env
+
+test/e2e/results/

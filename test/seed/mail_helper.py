@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """T-12 测试邮件工具；仅操作专属唯一标记，避免触碰样例。"""
 import email
+from email import policy
+from email.parser import BytesParser
+from pathlib import Path
 import imaplib
 import re
+import os
 import smtplib
 import ssl
 import sys
@@ -10,10 +14,11 @@ import uuid
 from email.message import EmailMessage
 
 CTX = ssl._create_unverified_context()  # 仅测试邮局
+HOST = os.environ.get("SMAIL_MAIL_HOST", "127.0.0.1")
 MARKER = re.compile(r"^smail-t12-[0-9a-f]{32}$")
 
 def connect(readonly=True, folder="INBOX"):
-    client = imaplib.IMAP4_SSL("127.0.0.1", 993, ssl_context=CTX, timeout=10)
+    client = imaplib.IMAP4_SSL(HOST, 993, ssl_context=CTX, timeout=10)
     client.login("alice@test.local", "testpass")
     status, _ = client.select('"' + folder + '"', readonly=readonly)
     if status != "OK":
@@ -37,15 +42,20 @@ def find(client, marker):
     return found
 
 def main():
-    if len(sys.argv) == 2 and sys.argv[1] == "send":
+    if len(sys.argv) == 2 and sys.argv[1] in ("send", "send-xss"):
         marker = "smail-t12-" + uuid.uuid4().hex
-        msg = EmailMessage()
-        msg["From"] = "bob@test.local"; msg["To"] = "alice@test.local"
-        msg["Subject"] = "SMail T-12 " + marker
+        if sys.argv[1] == "send-xss":
+            msg = BytesParser(policy=policy.SMTP).parsebytes((Path(__file__).parent / "xss.eml").read_bytes())
+            msg.replace_header("Subject", "SMail XSS " + marker)
+        else:
+            msg = EmailMessage()
+            msg["From"] = "bob@test.local"; msg["To"] = "alice@test.local"
+            msg["Subject"] = "SMail T-12 " + marker
         msg["X-SMail-Test-Marker"] = marker
         msg["Message-ID"] = "<" + marker + "@test.local>"
-        msg.set_content("测试消息 " + marker)
-        with smtplib.SMTP_SSL("127.0.0.1", 465, context=CTX, timeout=10) as smtp:
+        if sys.argv[1] == "send":
+            msg.set_content("测试消息 " + marker)
+        with smtplib.SMTP_SSL(HOST, 465, context=CTX, timeout=10) as smtp:
             smtp.login("bob@test.local", "testpass")
             smtp.send_message(msg)
         with connect() as client:

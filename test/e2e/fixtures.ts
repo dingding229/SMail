@@ -1,0 +1,94 @@
+import { test as base, expect } from '@playwright/test';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from 'node:net';
+
+export const INITIAL_PASSWORD = 'Smail-E2E-Initial-2026';
+export const NEXT_PASSWORD = 'Smail-E2E-Changed-2026';
+
+type Fixtures = {
+  server: { url: string; secret: Buffer };
+  authenticated: { csrf: string };
+  mailbox: { accountId: string; csrf: string };
+};
+
+async function freePort(): Promise<number> {
+  const socket = createServer();
+  await new Promise<void>((resolve, reject) => socket.listen(0, '127.0.0.1', resolve).once('error', reject));
+  const address = socket.address();
+  if (!address || typeof address === 'string') throw new Error('无法分配端口');
+  const port = address.port;
+  await new Promise<void>((resolve, reject) => socket.close((err) => err ? reject(err) : resolve()));
+  return port;
+}
+async function stop(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const ended = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  child.kill('SIGTERM');
+  const timer = setTimeout(() => child.kill('SIGKILL'), 20_000);
+  try { await ended; } finally { clearTimeout(timer); }
+}
+
+export const test = base.extend<Fixtures>({
+  server: async ({}, use) => {
+    const binary = process.env.SMAIL_BINARY;
+    const web = process.env.SMAIL_WEB_DIR;
+    if (!binary || !web) throw new Error('缺少隔离后端或前端构建产物');
+    const dir = await mkdtemp(join(tmpdir(), 'smail-e2e-data-'));
+    const port = await freePort();
+    const url = `http://127.0.0.1:${port}`;
+    const secret = randomBytes(32);
+    const child = spawn(binary, [], {
+      env: { ...process.env, SMAIL_LISTEN: `127.0.0.1:${port}`, SMAIL_BASE_URL: url,
+        SMAIL_DATA_DIR: dir, SMAIL_DB_DSN: join(dir, 'smail.db'), SMAIL_WEB_DIR: web,
+        SMAIL_SECRET_KEY: secret.toString('hex'), SMAIL_ALLOW_LOOPBACK_MAIL: 'true' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let logs = '';
+    child.stdout?.on('data', (chunk) => { logs += chunk.toString(); });
+    child.stderr?.on('data', (chunk) => { logs += chunk.toString(); });
+    try {
+      await expect.poll(async () => {
+        if (child.exitCode !== null) throw new Error('后端启动失败');
+        try { return (await fetch(`${url}/api/v1/health`)).status; } catch { return 0; }
+      }, { timeout: 30_000, intervals: [100, 250, 500] }).toBe(200);
+      await use({ url, secret });
+    } catch (error) {
+      // 后端日志不应含凭据；测试只使用固定虚构数据。
+      console.error('隔离后端执行失败', logs.replaceAll('testpass', '[已隐藏]'));
+      throw error;
+    } finally {
+      await stop(child);
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+  baseURL: async ({ server }, use) => { await use(server.url); },
+  authenticated: async ({ page, server }, use) => {
+    const response = await page.request.post(`${server.url}/api/v1/setup`, { data: { password: INITIAL_PASSWORD } });
+    expect(response.status()).toBe(200);
+    const session = await response.json();
+    expect(session.csrfToken).toBeTruthy();
+    await use({ csrf: session.csrfToken });
+  },
+  mailbox: async ({ page, server, authenticated }, use) => {
+    const response = await page.request.post(`${server.url}/api/v1/accounts`, {
+      headers: { 'X-CSRF-Token': authenticated.csrf },
+      data: { email: 'alice@test.local', label: 'Alice', authType: 'password', username: 'alice@test.local',
+        password: 'testpass', imap: { host: 'mail.smail.test', port: 993, security: 'tls', skipTlsVerify: true },
+        smtp: { host: 'mail.smail.test', port: 465, security: 'tls', skipTlsVerify: true } },
+    });
+    expect(response.status()).toBe(201);
+    const account = await response.json();
+    await expect.poll(async () => {
+      const r = await page.request.get(`${server.url}/api/v1/accounts/${account.id}`);
+      if (!r.ok()) return false;
+      const value = await r.json();
+      return Boolean(value.lastSyncAt);
+    }, { timeout: 60_000, intervals: [500, 1000, 2000], message: '等待账户首次同步完成' }).toBe(true);
+    await use({ accountId: account.id, csrf: authenticated.csrf });
+  },
+});
+export { expect };
