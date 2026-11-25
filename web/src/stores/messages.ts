@@ -4,12 +4,16 @@ import {
   ApiError,
   messagesApi,
   type BatchAction,
+  type Flags,
+  type FolderRole,
   type MessageListParams,
   type MessageSummary,
 } from '@/api/client';
 import { messages as i18n } from '@/i18n/zh-CN';
+import { matchesListParams } from '@/utils/sse';
 import { useAccountsStore } from './accounts';
 import { useFoldersStore } from './folders';
+import { usePreferencesStore } from './preferences';
 import { useToastStore } from './toast';
 
 export const useMessagesStore = defineStore('messages', () => {
@@ -21,6 +25,8 @@ export const useMessagesStore = defineStore('messages', () => {
   const activeId = ref<string | null>(null);
   const selectedIds = ref<string[]>([]);
   const lastParams = ref<MessageListParams>({});
+  const pendingNewCount = ref(0);
+  const isScrolledDown = ref(false);
 
   function snapshot(): MessageSummary[] {
     return items.value.map((m) => ({ ...m, flags: { ...m.flags } }));
@@ -45,11 +51,16 @@ export const useMessagesStore = defineStore('messages', () => {
   }
 
   async function fetchList(params: MessageListParams = {}): Promise<void> {
+    const prefs = usePreferencesStore();
     lastParams.value = { ...params };
     loading.value = true;
     error.value = null;
+    pendingNewCount.value = 0;
     try {
-      const res = await messagesApi.list({ ...params, limit: params.limit ?? 50 });
+      const res = await messagesApi.list({
+        ...params,
+        limit: params.limit ?? prefs.pageSize ?? 50,
+      });
       items.value = Array.isArray(res.items) ? res.items : [];
       nextCursor.value = res.nextCursor ?? null;
       if (activeId.value && !items.value.some((m) => m.id === activeId.value)) {
@@ -62,6 +73,42 @@ export const useMessagesStore = defineStore('messages', () => {
     } finally {
       loading.value = false;
     }
+  }
+
+  async function refreshCurrent(): Promise<void> {
+    await fetchList(lastParams.value);
+  }
+
+  function applyNewMessage(msg: MessageSummary, folderRole?: FolderRole): void {
+    if (!matchesListParams(msg, lastParams.value, folderRole)) return;
+    if (items.value.some((m) => m.id === msg.id)) return;
+    items.value = [msg, ...items.value];
+    if (!activeId.value) {
+      activeId.value = msg.id;
+    }
+    if (isScrolledDown.value) {
+      pendingNewCount.value += 1;
+    }
+  }
+
+  function applyMessageUpdated(id: string, flags: Flags): void {
+    const target = items.value.find((m) => m.id === id);
+    if (target) {
+      target.flags = { ...target.flags, ...flags };
+    }
+  }
+
+  function applyMessageDeleted(id: string): void {
+    if (!items.value.some((m) => m.id === id)) return;
+    items.value = items.value.filter((m) => m.id !== id);
+    selectedIds.value = selectedIds.value.filter((x) => x !== id);
+    if (activeId.value === id) {
+      activeId.value = items.value[0]?.id ?? null;
+    }
+  }
+
+  function clearPendingNew(): void {
+    pendingNewCount.value = 0;
   }
 
   async function loadMore(): Promise<void> {
@@ -215,11 +262,19 @@ export const useMessagesStore = defineStore('messages', () => {
     error,
     activeId,
     selectedIds,
+    lastParams,
+    pendingNewCount,
+    isScrolledDown,
     fetchList,
+    refreshCurrent,
     loadMore,
     toggleSelect,
     clearSelection,
     patchOptimistic,
     batchOptimistic,
+    applyNewMessage,
+    applyMessageUpdated,
+    applyMessageDeleted,
+    clearPendingNew,
   };
 });

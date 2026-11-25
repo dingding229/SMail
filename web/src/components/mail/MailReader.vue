@@ -112,7 +112,7 @@ watch(
     threadItems.value = [];
     threadOpen.value = false;
     expandedThreadIds.value = {};
-    void loadMessage(id, false);
+    void loadMessage(id, !preferencesStore.blockRemoteImages);
   },
   { immediate: true },
 );

@@ -18,6 +18,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: string];
   'paste-files': [files: File[]];
   'drop-files': [files: File[]];
+  'keyboard-change': [open: boolean];
 }>();
 
 const editorRef = ref<HTMLElement | null>(null);
@@ -26,6 +27,14 @@ const isDragging = ref(false);
 
 const effectiveKeyboardOffset = computed(() =>
   props.forceKeyboardOffset > 0 ? props.forceKeyboardOffset : keyboardOffset.value,
+);
+
+watch(
+  () => effectiveKeyboardOffset.value > 0,
+  (open) => {
+    emit('keyboard-change', open);
+  },
+  { immediate: true },
 );
 
 function syncFromProps(html: string): void {
@@ -129,7 +138,20 @@ onBeforeUnmount(() => {
         aria-label="加粗"
         @mousedown.prevent="exec('bold')"
       >
-        <strong>B</strong>
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z" />
+          <path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z" />
+        </svg>
       </button>
       <button
         type="button"
@@ -138,7 +160,21 @@ onBeforeUnmount(() => {
         aria-label="斜体"
         @mousedown.prevent="exec('italic')"
       >
-        <em>I</em>
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="19" y1="4" x2="10" y2="4" />
+          <line x1="14" y1="20" x2="5" y2="20" />
+          <line x1="15" y1="4" x2="9" y2="20" />
+        </svg>
       </button>
       <button
         type="button"
@@ -147,7 +183,20 @@ onBeforeUnmount(() => {
         aria-label="下划线"
         @mousedown.prevent="exec('underline')"
       >
-        <span style="text-decoration: underline">U</span>
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M6 3v7a6 6 0 0 0 6 6 6 6 0 0 0 6-6V3" />
+          <line x1="4" y1="21" x2="20" y2="21" />
+        </svg>
       </button>
       <span class="tool-sep" aria-hidden="true" />
       <button
@@ -157,7 +206,24 @@ onBeforeUnmount(() => {
         aria-label="无序列表"
         @mousedown.prevent="exec('insertUnorderedList')"
       >
-        • 列表
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="9" y1="6" x2="20" y2="6" />
+          <line x1="9" y1="12" x2="20" y2="12" />
+          <line x1="9" y1="18" x2="20" y2="18" />
+          <circle cx="4.5" cy="6" r="1" fill="currentColor" />
+          <circle cx="4.5" cy="12" r="1" fill="currentColor" />
+          <circle cx="4.5" cy="18" r="1" fill="currentColor" />
+        </svg>
       </button>
       <button
         type="button"
@@ -166,7 +232,24 @@ onBeforeUnmount(() => {
         aria-label="有序列表"
         @mousedown.prevent="exec('insertOrderedList')"
       >
-        1. 列表
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="10" y1="6" x2="21" y2="6" />
+          <line x1="10" y1="12" x2="21" y2="12" />
+          <line x1="10" y1="18" x2="21" y2="18" />
+          <path d="M4 6h1v4" />
+          <path d="M4 10h2" />
+          <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
+        </svg>
       </button>
       <button
         type="button"
@@ -175,7 +258,24 @@ onBeforeUnmount(() => {
         aria-label="引用"
         @mousedown.prevent="exec('formatBlock', 'blockquote')"
       >
-        引用
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"
+          />
+          <path
+            d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"
+          />
+        </svg>
       </button>
       <button
         type="button"
@@ -184,7 +284,20 @@ onBeforeUnmount(() => {
         aria-label="插入链接"
         @mousedown.prevent="insertLink"
       >
-        链接
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
       </button>
       <button
         type="button"
@@ -193,7 +306,23 @@ onBeforeUnmount(() => {
         aria-label="清除格式"
         @mousedown.prevent="exec('removeFormat')"
       >
-        清除
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 7V4h16v3" />
+          <path d="M5 20h6" />
+          <path d="M13 4 8 20" />
+          <path d="m15 15 6 6" />
+          <path d="m21 15-6 6" />
+        </svg>
       </button>
     </div>
 
@@ -230,15 +359,23 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.editor-toolbar::-webkit-scrollbar {
+  display: none;
 }
 
 .tool-btn {
-  min-height: 32px;
-  min-width: 32px;
-  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
   border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
   color: var(--color-text-secondary);
 }
 
@@ -250,6 +387,7 @@ onBeforeUnmount(() => {
 .tool-sep {
   width: 1px;
   height: 16px;
+  flex-shrink: 0;
   background: var(--color-border-default);
   margin: 0 4px;
 }
@@ -272,9 +410,14 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 767px) {
+  .editor-toolbar {
+    padding: 4px 10px;
+    gap: 2px;
+  }
+
   .tool-btn {
-    min-height: var(--touch-target);
-    min-width: var(--touch-target);
+    width: 40px;
+    height: 40px;
   }
 
   .editor-toolbar.is-keyboard-sticky {

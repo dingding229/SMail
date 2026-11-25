@@ -78,6 +78,25 @@ export const useAccountsStore = defineStore('accounts', () => {
     }
   }
 
+  function setUnreadCount(accountId: string, count: number): void {
+    const acc = items.value.find((a) => a.id === accountId);
+    if (acc) {
+      acc.unreadCount = Math.max(0, count);
+    }
+  }
+
+  function updateAccountStatus(
+    accountId: string,
+    status: Account['status'],
+    lastError: string | null,
+  ): void {
+    const acc = items.value.find((a) => a.id === accountId);
+    if (acc) {
+      acc.status = status;
+      acc.lastError = lastError;
+    }
+  }
+
   function reset(): void {
     items.value = [];
     loaded.value = false;
@@ -94,6 +113,8 @@ export const useAccountsStore = defineStore('accounts', () => {
     deleteAccount,
     syncAccount,
     adjustUnread,
+    setUnreadCount,
+    updateAccountStatus,
     reset,
   };
 });

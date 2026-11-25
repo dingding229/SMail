@@ -72,6 +72,7 @@ const confirmDialog = ref<{
 }>({ open: false, title: '', message: '', onConfirm: null });
 
 const forceKeyboardOffset = computed(() => (route.query.keyboard === '1' ? 260 : 0));
+const keyboardOpen = ref(false);
 
 const enabledAccounts = computed(() => accountsStore.items.filter((a) => a.enabled !== false));
 
@@ -477,7 +478,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppShell :title="messages.placeholders.composeTitle" hide-drawer-toggle>
+  <AppShell
+    :title="messages.placeholders.composeTitle"
+    hide-drawer-toggle
+    :hide-mobile-nav="keyboardOpen"
+  >
     <template #topbar-left>
       <RouterLink to="/inbox">
         <SIconButton label="返回收件箱">
@@ -594,6 +599,7 @@ onBeforeUnmount(() => {
           :force-keyboard-offset="forceKeyboardOffset"
           @paste-files="handleFiles"
           @drop-files="handleFiles"
+          @keyboard-change="(open) => (keyboardOpen = open)"
         />
 
         <!-- 底部附件区（无重复的发送/草稿/丢弃按钮） -->

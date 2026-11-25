@@ -43,6 +43,15 @@ export const useFoldersStore = defineStore('folders', () => {
     }
   }
 
+  function upsertFolder(folder: Folder): void {
+    const idx = items.value.findIndex((f) => f.id === folder.id);
+    if (idx >= 0) {
+      items.value = items.value.map((f, i) => (i === idx ? { ...f, ...folder } : f));
+    } else {
+      items.value = [...items.value, folder];
+    }
+  }
+
   function reset(): void {
     items.value = [];
     loaded.value = false;
@@ -56,6 +65,7 @@ export const useFoldersStore = defineStore('folders', () => {
     unifiedInboxUnread,
     fetchFolders,
     adjustUnread,
+    upsertFolder,
     reset,
   };
 });

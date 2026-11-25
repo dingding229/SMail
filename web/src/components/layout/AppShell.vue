@@ -1,26 +1,36 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { SDrawer, SIcon, SIconButton } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 import { useAccountsStore } from '@/stores/accounts';
 import { useFoldersStore } from '@/stores/folders';
+import { usePwaStore } from '@/stores/pwa';
+import { useRealtimeStore } from '@/stores/realtime';
 
 withDefaults(
   defineProps<{
     title: string;
     hideDrawerToggle?: boolean;
+    hideMobileNav?: boolean;
   }>(),
   {
     hideDrawerToggle: false,
+    hideMobileNav: false,
   },
 );
 
 const route = useRoute();
 const accountsStore = useAccountsStore();
 const foldersStore = useFoldersStore();
+const pwaStore = usePwaStore();
+const realtimeStore = useRealtimeStore();
 const drawerOpen = ref(false);
 const expandedAccounts = ref<Record<string, boolean>>({});
+
+const authErrorAccounts = computed(() =>
+  accountsStore.items.filter((a) => a.status === 'auth_error'),
+);
 
 const unifiedItems = [
   { key: 'inbox', label: messages.nav.inbox, icon: 'inbox' as const, to: '/inbox' },
@@ -122,7 +132,16 @@ onMounted(() => {
             >
               <span class="acc-dot" :style="{ background: acc.color || 'var(--acc-cobalt)' }" />
               <span class="nav-item-label">{{ acc.label || acc.email }}</span>
-              <span v-if="acc.unreadCount" class="nav-count">{{ acc.unreadCount }}</span>
+              <span
+                v-if="realtimeStore.syncProgress[acc.id]"
+                class="sync-badge"
+                :title="`正在同步 ${realtimeStore.syncProgress[acc.id]?.done}/${realtimeStore.syncProgress[acc.id]?.total}`"
+              >
+                {{ realtimeStore.syncProgress[acc.id]?.done }}/{{
+                  realtimeStore.syncProgress[acc.id]?.total
+                }}
+              </span>
+              <span v-else-if="acc.unreadCount" class="nav-count">{{ acc.unreadCount }}</span>
             </RouterLink>
             <button
               v-if="(foldersStore.byAccount.get(acc.id) ?? []).length > 0"
@@ -287,13 +306,47 @@ onMounted(() => {
         </div>
       </header>
 
-      <main class="shell-body">
+      <!-- 全局状态提示条（离线 / 新版本 / 账户认证失效） -->
+      <div
+        v-if="pwaStore.isOffline"
+        class="global-banner global-banner--offline"
+        data-testid="offline-banner"
+        role="status"
+      >
+        <SIcon name="alert" :size="15" />
+        <span>离线中 · 当前仅可浏览已加载内容，写操作需恢复网络</span>
+      </div>
+      <div
+        v-if="pwaStore.needRefresh"
+        class="global-banner global-banner--update"
+        data-testid="update-banner"
+        role="status"
+      >
+        <span>有新版本可用</span>
+        <button type="button" class="banner-action" @click="pwaStore.applyUpdate()">
+          点击刷新
+        </button>
+      </div>
+      <div
+        v-if="authErrorAccounts.length > 0"
+        class="global-banner global-banner--danger"
+        data-testid="auth-error-banner"
+        role="alert"
+      >
+        <SIcon name="alert" :size="15" />
+        <span>
+          邮箱账户「{{ authErrorAccounts.map((a) => a.label || a.email).join('、') }}」认证已失效
+        </span>
+        <RouterLink class="banner-action" to="/accounts">前往处理</RouterLink>
+      </div>
+
+      <main :class="['shell-body', { 'shell-body--no-mobile-nav': hideMobileNav }]">
         <slot />
       </main>
     </div>
 
-    <!-- 手机端底部 Tab 栏（适配安全区） -->
-    <nav class="mobile-bottom-bar" aria-label="底部主导航">
+    <!-- 手机端底部 Tab 栏（适配安全区；键盘弹出时隐藏） -->
+    <nav v-if="!hideMobileNav" class="mobile-bottom-bar" aria-label="底部主导航">
       <RouterLink
         :class="['mobile-tab', { 'is-active': isPathActive('/inbox') || isPathActive('/message') }]"
         to="/inbox"
@@ -575,6 +628,55 @@ onMounted(() => {
   flex-direction: column;
 }
 
+.sync-badge {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  white-space: nowrap;
+}
+
+.global-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 14px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  border-bottom: 1px solid var(--color-border-subtle);
+  flex-wrap: wrap;
+}
+
+.global-banner--offline {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.global-banner--update {
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+}
+
+.global-banner--danger {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+
+.banner-action {
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  border: 1px solid currentColor;
+  color: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  cursor: pointer;
+}
+
 .mobile-bottom-bar {
   display: none;
 }
@@ -596,6 +698,10 @@ onMounted(() => {
 
   .shell-body {
     padding-bottom: calc(var(--bottombar-height) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .shell-body.shell-body--no-mobile-nav {
+    padding-bottom: 0;
   }
 
   .nav-item,

@@ -47,6 +47,24 @@ let observer: IntersectionObserver | null = null;
 let pullStartY = 0;
 
 const forceSwipeDemo = computed(() => route.query.swipe === '1');
+const newMailPillCount = computed(() => {
+  if (messagesStore.pendingNewCount > 0) return messagesStore.pendingNewCount;
+  if (route.query.newmail === '1') return 2;
+  return 0;
+});
+
+function onListScroll(): void {
+  const top = listScrollRef.value?.scrollTop ?? 0;
+  messagesStore.isScrolledDown = top > 40;
+  if (top <= 16 && messagesStore.pendingNewCount > 0) {
+    messagesStore.clearPendingNew();
+  }
+}
+
+function scrollToTopForNewMail(): void {
+  listScrollRef.value?.scrollTo({ top: 0, behavior: 'smooth' });
+  messagesStore.clearPendingNew();
+}
 
 const pageTitle = computed(() => {
   if (debouncedQuery.value) return '搜索结果';
@@ -356,12 +374,24 @@ onBeforeUnmount(() => {
 
         <div v-if="pullRefreshing" class="pull-banner">{{ messages.inbox.pullRefreshHint }}</div>
 
+        <!-- 新邮件到达浮标（不在列表顶部时显示） -->
+        <button
+          v-if="newMailPillCount > 0"
+          type="button"
+          class="new-mail-pill"
+          data-testid="new-mail-pill"
+          @click="scrollToTopForNewMail"
+        >
+          {{ newMailPillCount }} 封新邮件 ↑
+        </button>
+
         <!-- 列表滚动区 -->
         <div
           ref="listScrollRef"
           class="list-scroll"
           role="listbox"
           aria-label="邮件条目"
+          @scroll.passive="onListScroll"
           @touchstart.passive="onListTouchStart"
           @touchend.passive="onListTouchEnd"
         >
@@ -467,6 +497,7 @@ onBeforeUnmount(() => {
 }
 
 .list-pane {
+  position: relative;
   width: var(--list-width-desktop);
   flex-shrink: 0;
   display: flex;
@@ -474,6 +505,26 @@ onBeforeUnmount(() => {
   background: var(--color-bg-surface);
   border-right: 1px solid var(--color-border-default);
   min-width: 0;
+}
+
+.new-mail-pill {
+  position: absolute;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-sticky);
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  background: var(--color-brand);
+  color: #ffffff;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+
+.new-mail-pill:hover {
+  background: var(--color-brand-hover);
 }
 
 .list-controls {

@@ -141,6 +141,10 @@ export async function apiRequest<T = void>(path: string, options: RequestOptions
     headers['X-CSRF-Token'] = csrfTokenInMemory;
   }
 
+  if (method !== 'GET' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new ApiError(0, 'offline', '当前处于离线状态，无法执行此操作，请恢复网络后重试');
+  }
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -437,5 +441,45 @@ export const composeApi = {
       form.append('file', file);
       xhr.send(form);
     });
+  },
+};
+
+export interface AppSettings {
+  theme: 'system' | 'light' | 'dark';
+  language: 'zh-CN' | 'en';
+  blockRemoteImages: boolean;
+  markReadOnOpen: boolean;
+  pageSize: number;
+  syncIntervalMinutes: number;
+  notifications: boolean;
+}
+
+export const settingsApi = {
+  get(): Promise<AppSettings> {
+    return apiRequest<AppSettings>('/settings');
+  },
+  update(patch: Partial<AppSettings>): Promise<AppSettings> {
+    return apiRequest<AppSettings>('/settings', { method: 'PUT', body: patch });
+  },
+};
+
+export interface PushSubscriptionInput {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  deviceName?: string;
+}
+
+export const pushApi = {
+  getVapidKey(): Promise<{ publicKey: string }> {
+    return apiRequest<{ publicKey: string }>('/push/vapid-key');
+  },
+  subscribe(input: PushSubscriptionInput): Promise<void> {
+    return apiRequest<void>('/push/subscriptions', { method: 'POST', body: input });
+  },
+  unsubscribe(endpoint: string): Promise<void> {
+    return apiRequest<void>('/push/subscriptions', { method: 'DELETE', body: { endpoint } });
   },
 };
