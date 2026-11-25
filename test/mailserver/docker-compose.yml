@@ -1,0 +1,28 @@
+services:
+  mail:
+    image: smail-test-mail
+    build: .
+    container_name: smail-test-mail
+    hostname: mail.smail.test
+    ports:
+      - "127.0.0.1:3143:143"
+      - "127.0.0.1:3993:993"
+      - "127.0.0.1:3025:25"
+      - "127.0.0.1:3465:465"
+      - "127.0.0.1:3587:587"
+    volumes:
+      - ./certs:/certs:ro
+      - ../seed:/test/seed:ro
+      - ../fixtures:/test/fixtures:ro
+      - maildata:/var/mail/vhosts
+    networks:
+      testnet:
+        aliases:
+          - mail.smail.test
+    restart: unless-stopped
+networks:
+  testnet:
+    name: smail-test-net
+volumes:
+  maildata:
+    name: smail-test-maildata

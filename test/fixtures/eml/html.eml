@@ -1,0 +1,23 @@
+From: sender@test.local
+To: alice@test.local, bob@test.local
+Subject: HTML =?utf-8?b?5LiO5aSW6ZO+5Zu+54mH?=
+Date: Tue, 14 Nov 2023 22:13:20 -0000
+Message-ID: <smail-html@test.local>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="smail-html-0-boundary"
+
+--smail-html-0-boundary
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+HTML 邮件的纯文本版本
+
+--smail-html-0-boundary
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body><h1>HTML =E6=AD=A3=E6=96=87</h1><img src=3D"https://example.inval=
+id/tracker.png"></body></html>
+
+--smail-html-0-boundary--

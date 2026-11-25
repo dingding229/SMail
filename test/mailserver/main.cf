@@ -1,0 +1,20 @@
+compatibility_level = 3.6
+myhostname = mail.test.local
+myorigin = test.local
+mydestination = localhost
+inet_interfaces = all
+inet_protocols = ipv4
+mynetworks = 127.0.0.0/8
+virtual_mailbox_domains = test.local
+virtual_mailbox_maps = regexp:/etc/postfix/recipients
+virtual_transport = lmtp:unix:private/dovecot-lmtp
+smtpd_tls_cert_file = /certs/server.crt
+smtpd_tls_key_file = /certs/server.key
+smtpd_tls_security_level = may
+smtpd_sasl_type = dovecot
+smtpd_sasl_path = private/auth
+smtpd_sasl_auth_enable = yes
+smtpd_sasl_security_options = noanonymous
+smtpd_relay_restrictions = reject_unauth_destination
+
+smtpd_tls_auth_only = yes

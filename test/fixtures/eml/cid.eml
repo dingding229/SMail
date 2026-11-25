@@ -1,0 +1,37 @@
+From: sender@test.local
+To: alice@test.local, bob@test.local
+Subject: CID =?utf-8?b?5YaF5bWM5Zu+?=
+Date: Tue, 14 Nov 2023 22:13:20 -0000
+Message-ID: <smail-cid@test.local>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="smail-cid-0-boundary"
+
+--smail-cid-0-boundary
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+内嵌图片
+
+--smail-cid-0-boundary
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="smail-cid-2-boundary"
+
+--smail-cid-2-boundary
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><body><img src="cid:pixel@test.local"></body></html>
+
+--smail-cid-2-boundary
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; filename="pixel.png"
+Content-ID: <pixel@test.local>
+MIME-Version: 1.0
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQA
+AAAASUVORK5CYII=
+
+--smail-cid-2-boundary--
+
+--smail-cid-0-boundary--

@@ -1,0 +1,10 @@
+From: sender@test.local
+To: alice@test.local, bob@test.local
+Subject: =?eucgb2312_cn?b?vPLM5dbQzsSy4srU?=
+Date: Tue, 14 Nov 2023 22:13:20 -0000
+Message-ID: <smail-gb2312@test.local>
+Content-Type: text/plain; charset="gb2312"
+Content-Transfer-Encoding: base64
+MIME-Version: 1.0
+
+vPLM5dbQzsSy4srUDQo=

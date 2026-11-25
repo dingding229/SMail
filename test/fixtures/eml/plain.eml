@@ -1,0 +1,11 @@
+From: sender@test.local
+To: alice@test.local, bob@test.local
+Subject: =?utf-8?b?57qv5paH5pys5rWL6K+V?=
+Date: Tue, 14 Nov 2023 22:13:20 -0000
+Message-ID: <smail-plain@test.local>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+这是一封纯文本测试邮件。
+第二行。

@@ -1,0 +1,27 @@
+From: sender@test.local
+To: alice@test.local, bob@test.local
+Subject: =?utf-8?b?5oG25oSPIEhUTUwg5riF5rSX5rWL6K+V?=
+Date: Tue, 14 Nov 2023 22:13:20 -0000
+Message-ID: <smail-malicious@test.local>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="smail-malicious-0-boundary"
+
+--smail-malicious-0-boundary
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+无害替代文本
+
+--smail-malicious-0-boundary
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><head><style>@import url(https://example.invalid/x.css); body {backgrou=
+nd: url(https://example.invalid/track)}</style></head><body><script>window.ev=
+il=3D1</script><img src=3D"x" onerror=3D"alert(1)"><a href=3D"javascript:aler=
+t(1)">=E5=8D=B1=E9=99=A9=E9=93=BE=E6=8E=A5</a><div style=3D"background:url(ja=
+vascript:alert(1));position:fixed">=E5=8D=B1=E9=99=A9=E6=A0=B7=E5=BC=8F</div>=
+</body></html>
+
+--smail-malicious-0-boundary--

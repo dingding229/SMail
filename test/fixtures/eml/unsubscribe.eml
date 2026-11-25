@@ -1,0 +1,13 @@
+From: sender@test.local
+To: alice@test.local, bob@test.local
+Subject: =?utf-8?b?6K6i6ZiF5LiO6YCA6K6i?=
+Date: Tue, 14 Nov 2023 22:13:20 -0000
+Message-ID: <smail-unsubscribe@test.local>
+List-Unsubscribe:
+ <mailto:unsubscribe@test.local>, <https://example.invalid/unsubscribe>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+订阅测试

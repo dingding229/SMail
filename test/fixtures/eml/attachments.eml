@@ -1,0 +1,31 @@
+From: sender@test.local
+To: alice@test.local, bob@test.local
+Subject: =?utf-8?b?5aSa6ZmE5Lu25rWL6K+V?=
+Date: Tue, 14 Nov 2023 22:13:20 -0000
+Message-ID: <smail-attachments@test.local>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="smail-attachments-0-boundary"
+
+--smail-attachments-0-boundary
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+包含两个附件
+
+--smail-attachments-0-boundary
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="sample.txt"
+MIME-Version: 1.0
+
+Zml4dHVyZSB0ZXh0Cg==
+
+--smail-attachments-0-boundary
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="sample.bin"
+MIME-Version: 1.0
+
+AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+
+--smail-attachments-0-boundary--
