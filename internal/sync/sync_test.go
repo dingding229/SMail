@@ -345,19 +345,30 @@ func TestWorkerLifecycleAndManualSync(t *testing.T) {
 		must(t, db.UpdateAccount(ctx, fresh))
 		m.AccountChanged(a.ID)
 	}
+	stamp := func() time.Time {
+		a, err := db.Account(ctx, a.ID)
+		must(t, err)
+		if a.LastSyncAt != nil {
+			return *a.LastSyncAt
+		}
+		return time.Time{}
+	}
+	before := stamp()
 	change(true)
-	waitUntil(t, 2*time.Second, func() bool { return connects.Load() == 2 })
+	waitUntil(t, 2*time.Second, func() bool { return stamp().After(before) })
 	change(false)
+	disabledCount := connects.Load()
 	m.Request(a.ID)
 	var disabled bool
 	for _, e := range rec.Snapshot() {
 		disabled = disabled || e.Kind == AccountStatusChanged && e.Status == "disabled"
 	}
-	if connects.Load() != 2 || !disabled {
+	if connects.Load() != disabledCount || !disabled {
 		t.Fatal("停用账户后未取消重试或通知状态")
 	}
+	before = stamp()
 	change(true)
-	waitUntil(t, 2*time.Second, func() bool { return connects.Load() == 3 })
+	waitUntil(t, 2*time.Second, func() bool { return stamp().After(before) && connects.Load() > disabledCount })
 	must(t, db.DeleteAccount(ctx, a.ID))
 	m.AccountChanged(a.ID)
 	stop, cancel := context.WithTimeout(ctx, 2*time.Second)

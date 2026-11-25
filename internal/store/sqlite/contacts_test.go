@@ -107,7 +107,7 @@ func TestContactsMigrationBackfillsExistingHeaders(t *testing.T) {
 	if err = db.SaveMessage(ctx, store.Message{ID: "m", AccountID: "a", FolderID: "f", UID: 1, UIDValidity: 1, Date: time.Now(), From: store.Address{Name: "历史联系人", Address: "history@fixture.test"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.db.ExecContext(ctx, `DROP TABLE contact_observations; DROP TABLE contact_grams; DROP TABLE contacts; PRAGMA user_version=5`); err != nil {
+	if _, err = db.db.ExecContext(ctx, `DROP TRIGGER message_folder_role_update; DROP INDEX messages_role_date; DROP INDEX messages_starred_date; DROP INDEX messages_folder_seen; DROP INDEX messages_account_thread_date; ALTER TABLE messages DROP COLUMN folder_role; DROP TABLE contact_observations; DROP TABLE contact_grams; DROP TABLE contacts; PRAGMA user_version=5`); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Close(); err != nil {

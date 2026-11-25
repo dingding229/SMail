@@ -71,7 +71,7 @@ func openSSE(t *testing.T, ctx context.Context, client *http.Client, base string
 	}
 	res, err := client.Do(req)
 	mustMail(t, err)
-	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "text/event-stream" || res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("X-Accel-Buffering") != "no" {
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "text/event-stream" || res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("X-Accel-Buffering") != "no" || res.Header.Get("X-Content-Type-Options") != "nosniff" || res.Header.Get("Referrer-Policy") != "no-referrer" {
 		res.Body.Close()
 		t.Fatal("SSE 响应状态或响应头不正确")
 	}

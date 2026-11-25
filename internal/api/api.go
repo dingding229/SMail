@@ -60,7 +60,7 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 		trustedProxies: append([]netip.Prefix(nil), opts.TrustedProxies...),
 		limiter:        loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
 	r := chi.NewRouter()
-	r.Use(s.observe)
+	r.Use(s.securityHeaders, s.observe)
 	r.Route("/api", func(r chi.Router) {
 		var uploadLimit int64
 		if opts.Compose != nil {
@@ -114,7 +114,6 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 func apiHeaderLimits(uploadLimit int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Cache-Control", "no-store")
 			limit := int64(maxBody)
 			if uploadLimit > 0 && r.Method == http.MethodPost && r.URL.Path == "/api/v1/uploads" {
 				limit = uploadLimit

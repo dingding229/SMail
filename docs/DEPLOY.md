@@ -102,3 +102,10 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 4. 将应用程序（客户端）ID 与客户端密钥值分别设为 `SMAIL_OUTLOOK_CLIENT_ID` 与 `SMAIL_OUTLOOK_CLIENT_SECRET`。如果 Microsoft 账户没有返回 `email` 声明，SMail 不会把 `preferred_username` 当作邮箱。组织应用可检查应用注册的「令牌配置」是否允许在 ID token 中返回 `email`。
 
 把配置写入部署 `.env` 后执行 `docker compose up -d`。登录 SMail 后从账户页发起授权。如果部署的前端版本还没有授权按钮，可在同一个已登录浏览器中打开 `/api/v1/oauth/gmail/start` 或 `/api/v1/oauth/outlook/start`，重新授权时附加 `?accountId=<原账户 ID>`。授权失效时对原账户重新授权，不要另建账户；SMail 会核对邮箱及提供方签发的身份。OAuth 账户的 IMAP/SMTP 主机固定为服务商预设，只允许校验服务器证书的 TLS 或 STARTTLS；不允许切换到密码认证。
+
+
+## 安全响应头与退出
+
+SPA 只加载同源脚本和资源，不允许内联脚本；内联样式用于邮件和页面排版。当前生产包的 PWA 注册在同源脚本中，无需添加 CSP 脚本哈希。反向代理不要删除这些安全响应头，不要对带会话的 API 启用共享缓存，也不要在访问日志里记录 Cookie、Authorization 或带签名的媒体查询串。
+
+仅在外部 `SMAIL_BASE_URL` 配为 `https://` 时启用 HSTS（一年，不包含子域）；部署时请先确认反代 HTTPS 可用。HTTP 请求头读取超时为 5 秒，HTTP 空闲超时为 60 秒，请求头限制为 32 KiB。退出先停止监听，随后关闭 SSE 并取消后台任务，最后关闭数据库；关闭流程共用 30 秒截止时间。

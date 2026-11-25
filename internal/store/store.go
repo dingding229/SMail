@@ -198,6 +198,10 @@ type UploadRepository interface {
 
 // SyncRepository 提供同步所需的轻量查询及原子写入。
 type SyncRepository interface {
+	// SaveMessages 在一个短事务中提交同步头部和联系人索引。
+	SaveMessages(context.Context, []Message) error
+	CountFolderMessages(context.Context, string) (unread, total int, err error)
+
 	SetSyncStatus(context.Context, Account, string, string, *time.Time) error
 	ResetFolder(context.Context, Folder) error
 	MessageUIDs(context.Context, string) ([]MessageUID, error)

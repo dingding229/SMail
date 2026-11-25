@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -57,17 +58,24 @@ func run() error {
 		return err
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx, cancelRuntime := context.WithCancel(context.Background())
+	defer cancelRuntime()
 
 	if err := checkDataDir(cfg.DataDir); err != nil {
 		return err
 	}
-	repo, search, err := factory.Open(ctx, cfg.DBDriver, cfg.DBDSN)
+	repo, search, err := factory.Open(sigCtx, cfg.DBDriver, cfg.DBDSN)
 	if err != nil {
-		return fmt.Errorf("打开数据库失败: %w", err)
+		return errors.New("打开数据库失败；请检查数据库类型、文件权限和连接配置")
 	}
-	defer repo.Close()
+	started := false
+	defer func() {
+		if !started {
+			_ = repo.Close()
+		}
+	}()
 	cipher, err := crypto.New(cfg.SecretKey)
 	if err != nil {
 		return fmt.Errorf("初始化加密失败: %w", err)
@@ -91,7 +99,12 @@ func run() error {
 	pushCtx, cancelPush := context.WithCancel(ctx)
 	pushDone := make(chan struct{})
 	go func() { defer close(pushDone); pushService.Run(pushCtx) }()
-	defer func() { cancelPush(); <-pushDone }()
+	defer func() {
+		if !started {
+			cancelPush()
+			<-pushDone
+		}
+	}()
 	bus := events.New()
 	defer bus.Close()
 	notifier := events.Fanout{cache, events.NewNotifier(bus, repo), pushService}
@@ -100,7 +113,7 @@ func run() error {
 		notifier.Notify(ctx, mailsync.Event{Kind: mailsync.AccountStatusChanged, AccountID: a.ID, Status: a.Status, LastError: a.LastError})
 	})
 	manager := mailsync.New(ctx, repo, accounts.OpenIMAP, mailsync.Config{
-		InitialLimit: cfg.SyncInitialLimit, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, Notifier: notifier,
+		InitialLimit: cfg.SyncInitialLimit, WorkConnections: cfg.IMAPWorkConnections, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, Notifier: notifier,
 	}, logger)
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("启动邮箱同步失败: %w", err)
@@ -114,9 +127,8 @@ func run() error {
 		}
 	})
 	accounts.SetSyncControl(manager)
-	stopped := false
 	defer func() {
-		if !stopped {
+		if !started {
 			deadline, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			_ = manager.Stop(deadline)
@@ -136,8 +148,16 @@ func run() error {
 	cleanupCtx, cancelCleanup := context.WithCancel(ctx)
 	cleanupDone := make(chan struct{})
 	go func() { defer close(cleanupDone); uploads.RunCleanup(cleanupCtx, logger) }()
-	defer func() { cancelCleanup(); <-cleanupDone }()
+	defer func() {
+		if !started {
+			cancelCleanup()
+			<-cleanupDone
+		}
+	}()
+	requestCtx, cancelRequests := context.WithCancel(context.Background())
+	defer cancelRequests()
 	srv := &http.Server{
+		BaseContext: func(net.Listener) context.Context { return requestCtx },
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
 			Contacts:     repo,
 			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts, OAuth: oauthService, Version: version,
@@ -150,39 +170,41 @@ func run() error {
 		WriteTimeout:      50 * time.Second, // 请求体读取后仍须容纳连接、登录两个阶段。
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    32 << 10,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		ErrorLog:          log.New(privateHTTPLog(logger), "", 0),
 	}
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
+	ln, err := (&net.ListenConfig{}).Listen(sigCtx, "tcp", cfg.Listen)
 	if err != nil {
 		return fmt.Errorf("监听 HTTP 端口失败: %w", err)
 	}
 	logger.Info("SMail 开始监听", "version", version, "address", ln.Addr().String(), "data_dir", cfg.DataDir, "driver", cfg.DBDriver)
 	result := make(chan error, 1)
 	go func() { result <- srv.Serve(ln) }()
+	started = true
+	var serveErr error
 	select {
 	case err = <-result:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
+		if !errors.Is(err, http.ErrServerClosed) {
+			serveErr = errors.New("HTTP 服务异常退出")
 		}
-		return fmt.Errorf("HTTP 服务异常退出: %w", err)
-	case <-ctx.Done():
+	case <-sigCtx.Done():
 		stop()
-		bus.Close()
-		logger.Info("SMail 正在关闭")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		httpCtx, cancelHTTP := context.WithTimeout(shutdownCtx, 10*time.Second)
-		defer cancelHTTP()
-		err = srv.Shutdown(httpCtx)
-		if err != nil {
-			_ = srv.Close()
-			err = fmt.Errorf("HTTP 服务未能在期限内关闭: %w", err)
-		}
-		syncErr := manager.Stop(shutdownCtx)
-		stopped = true
-		if syncErr != nil {
-			syncErr = fmt.Errorf("邮箱同步未能在 30 秒内停止: %w", syncErr)
-		}
-		return errors.Join(err, syncErr)
 	}
+	logger.Info("SMail 正在关闭")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownLimit)
+	defer cancel()
+	stopWorkers := func(ctx context.Context) error {
+		cancelRuntime()
+		cancelPush()
+		cancelCleanup()
+		err := manager.Stop(ctx)
+		for _, done := range []<-chan struct{}{pushDone, cleanupDone} {
+			select {
+			case <-done:
+			case <-ctx.Done():
+				return errors.Join(err, ctx.Err())
+			}
+		}
+		return err
+	}
+	return errors.Join(serveErr, drainServer(shutdownCtx, srv, ln, bus.Close, stopWorkers, repo.Close, cancelRequests))
 }

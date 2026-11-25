@@ -27,35 +27,41 @@ type Repository interface {
 type Connector func(context.Context, store.Account, func()) (*imapclient.Client, error)
 
 type Config struct {
-	InitialLimit  int
-	InboxInterval time.Duration
-	Notifier      Notifier
-	HasQuirk      func(store.Account, string) bool
+	InitialLimit    int
+	WorkConnections int
+	InboxInterval   time.Duration
+	Notifier        Notifier
+	HasQuirk        func(store.Account, string) bool
 }
 
 type Manager struct {
-	repo    Repository
-	open    Connector
-	cfg     Config
-	log     *slog.Logger
-	ctx     context.Context
-	cancel  context.CancelFunc
-	mu      sync.Mutex
-	workers map[string]*worker
-	wg      sync.WaitGroup
-	stopped bool
-	done    chan struct{}
+	repo        Repository
+	open        Connector
+	cfg         Config
+	log         *slog.Logger
+	ctx         context.Context
+	cancel      context.CancelFunc
+	mu          sync.Mutex
+	workers     map[string]*worker
+	bodyFlights map[string]*bodyFlight
+	wg          sync.WaitGroup
+	stopped     bool
+	done        chan struct{}
 }
 
 type worker struct {
-	account store.Account
-	ctx     context.Context
-	cancel  context.CancelFunc
-	gate    chan struct{}
-	trigger chan struct{}
+	account     store.Account
+	ctx         context.Context
+	cancel      context.CancelFunc
+	gate        chan struct{}
+	trigger     chan struct{}
+	connections *accountConnections
 }
 
 func New(parent context.Context, repo Repository, open Connector, cfg Config, log *slog.Logger) *Manager {
+	if cfg.WorkConnections < 1 {
+		cfg.WorkConnections = 2
+	}
 	if cfg.InitialLimit < 1 {
 		cfg.InitialLimit = 500
 	}
@@ -72,7 +78,7 @@ func New(parent context.Context, repo Repository, open Connector, cfg Config, lo
 		log = slog.Default()
 	}
 	ctx, cancel := context.WithCancel(parent)
-	return &Manager{repo: repo, open: open, cfg: cfg, log: log, ctx: ctx, cancel: cancel, workers: make(map[string]*worker), done: make(chan struct{})}
+	return &Manager{repo: repo, open: open, cfg: cfg, log: log, ctx: ctx, cancel: cancel, workers: make(map[string]*worker), bodyFlights: make(map[string]*bodyFlight), done: make(chan struct{})}
 }
 
 func (m *Manager) Start() error {
@@ -124,16 +130,19 @@ func (m *Manager) reconcile(a store.Account) {
 		return
 	}
 	gate := make(chan struct{}, 1)
+	connections := newAccountConnections(m.cfg.WorkConnections)
 	if old != nil {
 		gate = old.gate
 		old.cancel()
+		connections = old.connections
+		connections.clear(old)
 		delete(m.workers, a.ID)
 	}
 	if !a.Enabled && a.Revision == 0 {
 		return
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
-	w := &worker{account: a, ctx: ctx, cancel: cancel, gate: gate, trigger: make(chan struct{}, 1)}
+	w := &worker{account: a, ctx: ctx, cancel: cancel, gate: gate, connections: connections, trigger: make(chan struct{}, 1)}
 	m.workers[a.ID] = w
 	if a.Enabled && !a.SyncAuthBlocked && a.Status != "auth_error" {
 		m.wg.Add(1)
@@ -172,6 +181,9 @@ func (m *Manager) Stop(ctx context.Context) error {
 	if !m.stopped {
 		m.stopped = true
 		m.cancel()
+		for _, w := range m.workers {
+			w.connections.clear(w)
+		}
 		go func() { m.wg.Wait(); close(m.done) }()
 	}
 	m.mu.Unlock()

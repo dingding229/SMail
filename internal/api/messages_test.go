@@ -194,7 +194,7 @@ func TestSignedAttachmentWorksWithoutSession(t *testing.T) {
 	f.call(t, "GET", unsigned, "", false, 401)
 	signed := f.signer.Attachment("m", "png", time.Now())
 	response := f.call(t, "GET", signed, "", false, 200)
-	if response.Body.String() != backend.payload || response.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(response.Header().Get("Content-Disposition"), "inline;") || !strings.Contains(response.Header().Get("Content-Disposition"), "filename*=UTF-8''%E7%A4%BA%E4%BE%8B.png") {
+	if response.Body.String() != backend.payload || response.Header().Get("X-Content-Type-Options") != "nosniff" || response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("Content-Security-Policy") != "sandbox; default-src 'none'" || response.Header().Get("Cross-Origin-Resource-Policy") != "cross-origin" || !strings.HasPrefix(response.Header().Get("Content-Disposition"), "inline;") || !strings.Contains(response.Header().Get("Content-Disposition"), "filename*=UTF-8''%E7%A4%BA%E4%BE%8B.png") {
 		t.Fatal("附件响应的内容、文件名或安全头不正确")
 	}
 	f.call(t, "GET", unsigned, "", true, 200)

@@ -154,15 +154,19 @@ func (m *Manager) fetchSummaries(ctx context.Context, c *imapclient.Client, f st
 			}
 			return 0
 		})
+		batch := make([]store.Message, 0, len(items))
 		for _, item := range items {
 			mail, err := decodeSummary(f, item, section)
 			if err != nil {
 				m.log.WarnContext(ctx, "跳过格式无效的邮件头部", "account_id", f.AccountID, "folder_id", f.ID, "uid", item.UID)
 				continue
 			}
-			if err := m.repo.SaveMessage(ctx, mail); err != nil {
-				return err
-			}
+			batch = append(batch, mail)
+		}
+		if err := m.repo.SaveMessages(ctx, batch); err != nil {
+			return err
+		}
+		for _, mail := range batch {
 			m.publish(ctx, Event{Kind: NewMail, AccountID: f.AccountID, FolderID: f.ID, MessageID: mail.ID, LiveInbox: liveInbox})
 		}
 		if progress {

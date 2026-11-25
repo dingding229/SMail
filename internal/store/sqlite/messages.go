@@ -21,18 +21,32 @@ type executor interface {
 }
 
 func (d *DB) SaveMessage(ctx context.Context, m store.Message) error {
+	return d.SaveMessages(ctx, []store.Message{m})
+}
+
+func (d *DB) SaveMessages(ctx context.Context, items []store.Message) error {
+	if len(items) == 0 {
+		return nil
+	}
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := saveMessage(ctx, tx, m); err != nil {
-		return err
-	}
-	if !m.Flags.Draft {
-		var role store.FolderRole
-		if err := tx.QueryRowContext(ctx, `SELECT role FROM folders WHERE id=?`, m.FolderID).Scan(&role); err != nil {
-			return mapped(err)
+	roles := make(map[string]store.FolderRole)
+	for _, m := range items {
+		if err := saveMessage(ctx, tx, m); err != nil {
+			return err
+		}
+		if m.Flags.Draft {
+			continue
+		}
+		role, ok := roles[m.FolderID]
+		if !ok {
+			if err := tx.QueryRowContext(ctx, `SELECT role FROM folders WHERE id=?`, m.FolderID).Scan(&role); err != nil {
+				return mapped(err)
+			}
+			roles[m.FolderID] = role
 		}
 		if err := recordContacts(ctx, tx, m, role); err != nil {
 			return err
@@ -53,11 +67,11 @@ func saveMessage(ctx context.Context, exec executor, m store.Message) error {
 			correspondents.WriteString(" " + a.Name + " " + a.Address)
 		}
 	}
-	return saveJSON(ctx, exec, `INSERT INTO messages(id,account_id,folder_id,uidvalidity,uid,date,seen,starred,has_attachments,subject,sender,body,data)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,folder_id=excluded.folder_id,
+	return saveJSON(ctx, exec, `INSERT INTO messages(id,account_id,folder_id,uidvalidity,uid,date,seen,starred,has_attachments,subject,sender,body,folder_role,data)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,coalesce((SELECT role FROM folders WHERE id=?),''),?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,folder_id=excluded.folder_id,
 		uidvalidity=excluded.uidvalidity,uid=excluded.uid,date=excluded.date,seen=excluded.seen,starred=excluded.starred,
-		has_attachments=excluded.has_attachments,subject=excluded.subject,sender=excluded.sender,body=excluded.body,data=excluded.data`,
-		m, m.ID, m.AccountID, m.FolderID, m.UIDValidity, m.UID, m.Date.UnixMicro(), m.Flags.Seen, m.Flags.Flagged, m.HasAttachments, m.Subject, correspondents.String(), m.Text)
+		has_attachments=excluded.has_attachments,subject=excluded.subject,sender=excluded.sender,body=excluded.body,data=excluded.data,folder_role=excluded.folder_role`,
+		m, m.ID, m.AccountID, m.FolderID, m.UIDValidity, m.UID, m.Date.UnixMicro(), m.Flags.Seen, m.Flags.Flagged, m.HasAttachments, m.Subject, correspondents.String(), m.Text, m.FolderID)
 }
 
 func (d *DB) DeleteMessage(ctx context.Context, id string) error {
@@ -85,9 +99,11 @@ func (d *DB) Search(ctx context.Context, query string, f store.MessageFilter) (s
 	return d.messagePage(ctx, f, strings.Join(indexed, " AND "), short)
 }
 
+const threadMessagesSQL = `SELECT json_remove(data,'$.Text','$.HTML') FROM messages WHERE account_id=?
+ AND json_extract(data,'$.ThreadID')=? AND id<>? ORDER BY date DESC,id DESC`
+
 func (d *DB) ThreadMessages(ctx context.Context, accountID, threadID, excludeID string) ([]store.Message, error) {
-	rows, err := d.db.QueryContext(ctx, `SELECT json_remove(data,'$.Text','$.HTML') FROM messages WHERE account_id=?
-		AND json_extract(data,'$.ThreadID')=? AND id<>? ORDER BY date DESC,id DESC`, accountID, threadID, excludeID)
+	rows, err := d.db.QueryContext(ctx, threadMessagesSQL, accountID, threadID, excludeID)
 	return collect(rows, err, readJSON[store.Message])
 }
 
@@ -105,6 +121,29 @@ func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match strin
 	if f.Limit == 0 {
 		f.Limit = 50
 	}
+	query, args, watermark, err := d.messagePageSQL(ctx, f, match, short)
+	if err != nil {
+		return page, err
+	}
+	rows, err := d.db.QueryContext(ctx, query, args...)
+
+	page.Items, err = collect(rows, err, readJSON[store.Message])
+	if err != nil {
+		return store.MessagePage{}, err
+	}
+	if len(page.Items) > f.Limit {
+		page.Items = page.Items[:f.Limit]
+		last := page.Items[len(page.Items)-1]
+		raw, err := json.Marshal(pageCursor{last.Date.UnixMicro(), last.ID, watermark})
+		if err != nil {
+			return store.MessagePage{}, err
+		}
+		page.NextCursor = base64.RawURLEncoding.EncodeToString(raw)
+	}
+	return page, nil
+}
+
+func (d *DB) messagePageSQL(ctx context.Context, f store.MessageFilter, match string, short []string) (string, []any, int64, error) {
 	column := "m.data"
 	if f.SummaryOnly {
 		column = "json_remove(m.data,'$.Text','$.HTML')"
@@ -134,8 +173,7 @@ func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match strin
 		add(`m.folder_id=?`, f.FolderID)
 	}
 	if f.Role != "" {
-		query += ` JOIN folders f ON f.id=m.folder_id`
-		add(`f.role=?`, f.Role)
+		add(`m.folder_role=?`, f.Role)
 	}
 	if f.Unread != nil {
 		add(`m.seen=?`, !*f.Unread)
@@ -152,36 +190,22 @@ func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match strin
 	var watermark int64
 	if f.Cursor != "" {
 		if len(f.Cursor) > 8192 {
-			return page, store.ErrInvalid
+			return "", nil, 0, store.ErrInvalid
 		}
 		raw, err := base64.RawURLEncoding.DecodeString(f.Cursor)
 		var c pageCursor
 		if err != nil || json.Unmarshal(raw, &c) != nil || c.ID == "" || len(c.ID) > 512 || c.Watermark <= 0 {
-			return page, store.ErrInvalid
+			return "", nil, 0, store.ErrInvalid
 		}
 		add(`(m.date,m.id)<(?,?)`, c.Date, c.ID)
 		watermark = c.Watermark
 	} else if err := d.db.QueryRowContext(ctx, `SELECT value FROM message_list_counter WHERE id=1`).Scan(&watermark); err != nil {
-		return page, err
+		return "", nil, 0, err
 	}
 	// 续页固定首次查询前的插入水位，阻止后来插入的旧日期邮件进入这一次遍历。
 	add(`m.list_sequence<=?`, watermark)
 	if len(where) > 0 {
 		query += ` WHERE ` + strings.Join(where, ` AND `)
 	}
-	rows, err := d.db.QueryContext(ctx, query+` ORDER BY m.date DESC,m.id DESC LIMIT ?`, append(args, f.Limit+1)...)
-	page.Items, err = collect(rows, err, readJSON[store.Message])
-	if err != nil {
-		return store.MessagePage{}, err
-	}
-	if len(page.Items) > f.Limit {
-		page.Items = page.Items[:f.Limit]
-		last := page.Items[len(page.Items)-1]
-		raw, err := json.Marshal(pageCursor{last.Date.UnixMicro(), last.ID, watermark})
-		if err != nil {
-			return store.MessagePage{}, err
-		}
-		page.NextCursor = base64.RawURLEncoding.EncodeToString(raw)
-	}
-	return page, nil
+	return query + ` ORDER BY m.date DESC,m.id DESC LIMIT ?`, append(args, f.Limit+1), watermark, nil
 }

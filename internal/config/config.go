@@ -32,6 +32,7 @@ type Config struct {
 	AllowLoopbackMail                        bool
 	SyncInterval                             time.Duration
 	SyncInitialLimit                         int
+	IMAPWorkConnections                      int
 	AttachmentCacheBytes                     int64
 	UploadMaxBytes, SendMaxBytes             int64
 	SendMaxRecipients, SendPerMinute         int
@@ -125,6 +126,10 @@ func load(env func(string) string) (Config, error) {
 	c.SyncInterval, err = time.ParseDuration(get("SMAIL_SYNC_INTERVAL", "2m"))
 	if err != nil || c.SyncInterval < time.Second {
 		return c, errors.New("SMAIL_SYNC_INTERVAL 必须是至少 1s 的 Go 时长，例如 2m")
+	}
+	c.IMAPWorkConnections, err = strconv.Atoi(get("SMAIL_IMAP_WORK_CONNECTIONS", "2"))
+	if err != nil || c.IMAPWorkConnections < 1 || c.IMAPWorkConnections > 2 {
+		return c, errors.New("SMAIL_IMAP_WORK_CONNECTIONS 必须为 1 或 2")
 	}
 	c.SyncInitialLimit, err = strconv.Atoi(get("SMAIL_SYNC_INITIAL_LIMIT", "500"))
 	if err != nil || c.SyncInitialLimit < 1 || c.SyncInitialLimit > 100000 {

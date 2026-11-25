@@ -24,6 +24,10 @@ var ErrInactive = errors.New("邮箱账户未启用或同步管理器已停止")
 
 // foreground 将按需请求与该账户的后台写入串行化，连接随请求、账户或服务停止而关闭。
 func (m *Manager) foreground(ctx context.Context, accountID string) (context.Context, func(), error) {
+	return m.foregroundMode(ctx, accountID, true)
+}
+
+func (m *Manager) foregroundMode(ctx context.Context, accountID string, writes bool) (context.Context, func(), error) {
 	m.mu.Lock()
 	w := m.workers[accountID]
 	if m.stopped || w == nil || !w.account.Enabled || m.ctx.Err() != nil {
@@ -34,17 +38,31 @@ func (m *Manager) foreground(ctx context.Context, accountID string) (context.Con
 	m.mu.Unlock()
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(w.ctx, cancel)
-	unlock, err := grab(ctx, w.gate)
+	unlock := func() {}
+	var err error
+	if writes {
+		unlock, err = grab(ctx, w.gate)
+	} else {
+		err = ctx.Err()
+	}
 	if err != nil {
 		stop()
 		cancel()
 		m.wg.Done()
 		return nil, nil, err
 	}
-	return ctx, func() { unlock(); stop(); cancel(); m.wg.Done() }, nil
+	return context.WithValue(ctx, workerKey{}, w), func() { unlock(); stop(); cancel(); m.wg.Done() }, nil
 }
 
 func (m *Manager) FetchBody(ctx context.Context, messageID string) (store.Message, error) {
+	item, err := m.repo.Message(ctx, messageID)
+	if err != nil || item.BodyFetched {
+		return item, err
+	}
+	return m.joinBody(ctx, messageID)
+}
+
+func (m *Manager) fetchBody(ctx context.Context, messageID string) (store.Message, error) {
 	item, err := m.repo.Message(ctx, messageID)
 	if err != nil || item.BodyFetched {
 		return item, err
@@ -103,11 +121,10 @@ func (m *Manager) openMessage(ctx context.Context, item store.Message, readonly 
 	if !a.Enabled {
 		return nil, folder, nil, ErrInactive
 	}
-	c, err := m.open(ctx, a, nil)
+	c, closeClient, err := m.borrowForeground(ctx, a)
 	if err != nil {
 		return nil, folder, nil, err
 	}
-	closeClient := closeOnCancel(ctx, c)
 	sel, err := c.Select(folder.Path, &imap.SelectOptions{ReadOnly: readonly}).Wait()
 	if err == nil && sel.UIDValidity != item.UIDValidity {
 		err = ErrStale

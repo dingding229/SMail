@@ -277,7 +277,16 @@ func (s *Service) Update(ctx context.Context, id string, patch Patch) (store.Acc
 func (s *Service) check(ctx context.Context, a store.Account, cred transport.Credentials) TestResult {
 	quirk := s.imapID(a)
 	imapResult := make(chan ProtocolResult, 1)
-	go func() { imapResult <- protocolResult(s.checkIMAP(ctx, a.IMAP, cred, quirk)) }()
+	go func() {
+		probe := func(ctx context.Context) error { return s.checkIMAP(ctx, a.IMAP, cred, quirk) }
+		if gate, ok := s.sync.(interface {
+			WithIMAPProbe(context.Context, string, func(context.Context) error) error
+		}); ok && a.ID != "" {
+			imapResult <- protocolResult(gate.WithIMAPProbe(ctx, a.ID, probe))
+		} else {
+			imapResult <- protocolResult(probe(ctx))
+		}
+	}()
 	smtpResult := protocolResult(s.checkSMTP(ctx, a.SMTP, cred))
 	incoming := <-imapResult
 	return TestResult{OK: incoming.OK && smtpResult.OK, IMAP: incoming, SMTP: smtpResult}

@@ -16,6 +16,7 @@
 | `SMAIL_TRUSTED_PROXIES` | 空 | 逗号分隔的可信反向代理 CIDR，例如 `192.0.2.7/32,2001:db8::7/128`。仅这些代理能影响登录限流使用的客户端 IP。 |
 | `SMAIL_ALLOW_LOOPBACK_MAIL` | `false` | 在隔离测试环境设为 `true`，允许 IMAP/SMTP 拨号到 IPv4/IPv6 环回地址；不放开链路本地地址或云元数据地址。 |
 | `SMAIL_SYNC_INITIAL_LIMIT` | `500` | 每个文件夹首次同步或 UIDVALIDITY 重建时，最多拉取最近的 N 封邮件头部；允许 `1`–`100000`。 |
+| `SMAIL_IMAP_WORK_CONNECTIONS` | `2` | 每账户同步、正文、原文、附件及写回共用的 IMAP 工作连接上限，可设为 `1` 或 `2`。支持 IDLE 的账户另使用一条专用连接；空闲工作连接 2 分钟后关闭。 |
 | `SMAIL_SYNC_INTERVAL` | `2m` | 不支持 IMAP IDLE 时的 INBOX 轮询间隔，最短 `1s`。 |
 | `SMAIL_ATTACHMENT_CACHE_MIB` | `256` | `$SMAIL_DATA_DIR/attachments/` 的附件 LRU 缓存上限，范围 1–16384 MiB。单附件上限 32 MiB；单文件超过配置容量时可下载但不入缓存。 |
 | `SMAIL_UPLOAD_MAX_MIB` | `25` | 单个临时上传附件的大小上限，范围 1–256 MiB。 |
@@ -113,3 +114,15 @@ go test -tags=integration -run '^TestSSEMailIntegration$' -count=1 -v ./internal
 地址补全从同步邮件的 From/To/Cc 和成功发出的邮件增量构建索引。首次升级会回填已缓存的邮件头；结果排除所有已配置的本机账户地址，优先最近往来，同时间按往来频次（Sent 收件人有额外权重）排序。删除账户会清理该账户提供的索引记录。
 
 `/send`、`/drafts` 的 `inlineImages` 支持可嗅探的非 SVG 图片上传。正文用 `cid:<contentId>` 引用；未引用的有效上传保存为普通附件。草稿详情通过 `attachments[].id` / `contentId` 对应已签名的图片 URL；回传同一草稿的 HTML 时会还原 CID，不把临时 URL 发给收件人。阅读器仅保留白名单内且带作用域的 `<style>`；每封邮件最多处理 64 KiB 样式，样式表里的外链直接丢弃，内联 `style` 背景图片仍遵循现有签名代理规则。
+
+
+### 资源和性能诊断
+
+SQLite 使用 WAL、`busy_timeout=5000`、`synchronous=NORMAL` 和单连接池（1 个打开、最多 1 个空闲）。同步按 100 个邮件头一批写入，API 与同步写入在连接池中排队，避免进程内争抢 SQLite 写锁。自动 checkpoint 阈值为 1000 页，同时每分钟尝试 PASSIVE checkpoint。WAL 在可重用时按 8 MiB 的 `journal_size_limit` 裁剪；这不是磁盘硬配额，单笔大事务或长期持有读快照的外部进程可能暂时使 WAL 变大。应对数据库、WAL 和附件目录留出磁盘余量。
+
+远程性能测试自建 3 个各有 20,000 封合成邮件的内存 IMAP 文件夹，不连接共享邮局；内存 IMAP 子进程排除在后端 RSS 统计之外：
+
+```sh
+scripts/remote.sh go 'go test -tags=performance -run "^TestLargeMailboxPerformance$" -v -count=1 -timeout=9m ./internal/api'
+scripts/remote.sh go 'go test -run "^TestMessageQueryPlans$" -v ./internal/store/sqlite'
+```

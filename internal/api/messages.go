@@ -45,8 +45,10 @@ type MailOptions struct {
 type mailEndpoints struct {
 	MailOptions
 	renderer *mailview.Renderer
-	proxy    *mailview.ImageProxy
-	now      func() time.Time
+	proxy    interface {
+		Fetch(context.Context, string) ([]byte, string, error)
+	}
+	now func() time.Time
 }
 
 func (s *server) mountMail(r chi.Router, opts *MailOptions) {

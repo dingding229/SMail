@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	driver "modernc.org/sqlite"
 	"smail/internal/store"
@@ -21,7 +22,11 @@ import (
 //go:embed migrations/[0-9]*.sql
 var migrations embed.FS
 
-type DB struct{ db *sql.DB }
+type DB struct {
+	db             *sql.DB
+	stopCheckpoint context.CancelFunc
+	checkpointDone chan struct{}
+}
 
 var _ store.Repository = (*DB)(nil)
 var _ store.SearchIndex = (*DB)(nil)
@@ -45,18 +50,23 @@ func New(ctx context.Context, filename string) (*DB, error) {
 		return nil, err
 	}
 	u := url.URL{Scheme: "file", Path: path}
-	q := url.Values{"_pragma": {"busy_timeout(5000)", "foreign_keys(1)", "journal_mode(WAL)"}, "_txlock": {"immediate"}}
+	q := url.Values{"_pragma": {"busy_timeout(5000)", "foreign_keys(1)", "journal_mode(WAL)", "synchronous(NORMAL)", "wal_autocheckpoint(1000)", "journal_size_limit(8388608)"}, "_txlock": {"immediate"}}
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err
 	}
+	// 单写连接避免同步与 API 同时争抢 SQLite 写锁；WAL 仍支持外部只读快照。
 	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 	if err = migrate(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	return &DB{db: db}, nil
+	checkpointCtx, cancel := context.WithCancel(context.Background())
+	d := &DB{db: db, stopCheckpoint: cancel, checkpointDone: make(chan struct{})}
+	go d.runCheckpoints(checkpointCtx)
+	return d, nil
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
@@ -103,7 +113,34 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
-func (d *DB) Close() error { return d.db.Close() }
+// Checkpoint 不等待读者结束，不阻塞其他 SQLite 进程的读事务。
+func (d *DB) Checkpoint(ctx context.Context) (frames, written int, err error) {
+	var busy int
+	err = d.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(PASSIVE)`).Scan(&busy, &frames, &written)
+	return
+}
+
+func (d *DB) runCheckpoints(ctx context.Context) {
+	defer close(d.checkpointDone)
+	timer := time.NewTicker(time.Minute)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			attempt, cancel := context.WithTimeout(ctx, 2*time.Second)
+			_, _, _ = d.Checkpoint(attempt)
+			cancel()
+		}
+	}
+}
+
+func (d *DB) Close() error {
+	d.stopCheckpoint()
+	<-d.checkpointDone
+	return d.db.Close()
+}
 
 func mapped(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {

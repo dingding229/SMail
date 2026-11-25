@@ -21,12 +21,14 @@ func closeOnCancel(ctx context.Context, c *imapclient.Client) func() {
 
 func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 	updates := make(chan struct{}, 1)
-	c, err := m.open(w.ctx, *a, func() { signal(updates) })
-	if err != nil {
-		return false, err
-	}
-	defer closeOnCancel(w.ctx, c)()
-	idleSupported := c.Caps().Has(imap.CapIdle)
+	var watcher *imapclient.Client
+	var closeWatcher func()
+	defer func() {
+		if closeWatcher != nil {
+			closeWatcher()
+		}
+	}()
+	pollingOnly := false
 	var inbox store.Folder
 	var observed mailboxSnapshot
 	var nextOther, nextPoll time.Time
@@ -36,6 +38,14 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 		unlock, err := grab(w.ctx, w.gate)
 		if err != nil {
 			return synced, err
+		}
+		c, release, err := m.borrow(w.ctx, w, *a)
+		if err != nil {
+			unlock()
+			return synced, err
+		}
+		if !c.Caps().Has(imap.CapIdle) {
+			pollingOnly = true
 		}
 		if full {
 			var folders []store.Folder
@@ -70,6 +80,7 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 				observed, err = m.syncFolder(w.ctx, c, &inbox)
 			}
 			if mailboxGone(err) || errors.Is(err, store.ErrNotFound) {
+				release()
 				unlock()
 				full = true
 				continue
@@ -79,25 +90,39 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 		if err == nil {
 			m.mark(w, a, "ok", "", true)
 		}
+		if err != nil {
+			_ = c.Close()
+		}
+		release()
 		unlock()
 		if err != nil {
 			return synced, err
 		}
 		synced = true
-		if !idleSupported || inbox.ID == "" {
+		if pollingOnly || inbox.ID == "" {
+			if closeWatcher != nil {
+				closeWatcher()
+				watcher, closeWatcher = nil, nil
+			}
 			when := nextOther
 			if inbox.ID != "" && nextPoll.Before(when) {
 				when = nextPoll
 			}
-			force, err := waitPoll(w, c, when)
+			force, err := waitPoll(w, when)
 			if err != nil {
 				return synced, err
 			}
 			full = force || !time.Now().Before(nextOther)
 			continue
 		}
+		if watcher == nil {
+			watcher, closeWatcher, err = m.watch(w, *a, func() { signal(updates) })
+			if err != nil {
+				return synced, err
+			}
+		}
 		for {
-			selectData, err := c.Select(inbox.Path, &imap.SelectOptions{ReadOnly: true, CondStore: c.Caps().Has(imap.CapCondStore)}).Wait()
+			selectData, err := watcher.Select(inbox.Path, &imap.SelectOptions{ReadOnly: true, CondStore: watcher.Caps().Has(imap.CapCondStore)}).Wait()
 			if mailboxGone(err) {
 				full = true
 				break
@@ -110,12 +135,12 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 				full = !time.Now().Before(nextOther)
 				break
 			}
-			reason, err := waitIdle(w, c, updates, nextOther)
+			reason, err := waitIdle(w, watcher, updates, nextOther)
 			if err != nil {
 				var protocolErr *imap.Error
 				if errors.As(err, &protocolErr) && protocolErr.Type == imap.StatusResponseTypeBad {
-					// 少数服务器宣告 IDLE 却拒绝命令，保留连接并回退轮询。
-					idleSupported = false
+					// 少数服务器宣告 IDLE 却拒绝命令，关闭专用连接并回退轮询。
+					pollingOnly = true
 					full = false
 					break
 				}
@@ -136,14 +161,12 @@ func mailboxGone(err error) bool {
 	return errors.As(err, &response) && response.Code == imap.ResponseCodeNonExistent
 }
 
-func waitPoll(w *worker, c *imapclient.Client, deadline time.Time) (bool, error) {
+func waitPoll(w *worker, deadline time.Time) (bool, error) {
 	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()
 	select {
 	case <-w.ctx.Done():
 		return false, w.ctx.Err()
-	case <-c.Closed():
-		return false, errors.New("邮件服务器已断开连接")
 	case <-w.trigger:
 		return true, nil
 	case <-timer.C:

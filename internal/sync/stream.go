@@ -97,7 +97,7 @@ func (m *Manager) withDownload(ctx context.Context, id string, run func(store.Me
 	if err != nil {
 		return err
 	}
-	ctx, finish, err := m.foreground(ctx, item.AccountID)
+	ctx, finish, err := m.foregroundMode(ctx, item.AccountID, false)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func (m *Manager) withDownload(ctx context.Context, id string, run func(store.Me
 		return err
 	}
 	defer closeClient()
-	return run(item, c, closeClient, ctx)
+	return run(item, c, func() { _ = c.Close() }, ctx)
 }
 
 func streamSection(c *imapclient.Client, closeClient func(), uid imap.UID, section *imap.FetchItemBodySection, copyTo func(io.Reader, int64) error) error {

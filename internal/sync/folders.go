@@ -145,23 +145,17 @@ func (m *Manager) listFolders(ctx context.Context, a store.Account, c *imapclien
 }
 
 func (m *Manager) counts(ctx context.Context, f *store.Folder) error {
-	messages, err := m.repo.MessageUIDs(ctx, f.ID)
+	unread, total, err := m.repo.CountFolderMessages(ctx, f.ID)
 	if err != nil {
 		return err
 	}
-	unread := 0
-	for _, item := range messages {
-		if !item.Flags.Seen {
-			unread++
-		}
-	}
-	changed := unread != f.UnreadCount || len(messages) != f.TotalCount
-	f.UnreadCount, f.TotalCount = unread, len(messages)
+	changed := unread != f.UnreadCount || total != f.TotalCount
+	f.UnreadCount, f.TotalCount = unread, total
 	if err := m.repo.SaveFolder(ctx, *f); err != nil {
 		return err
 	}
 	if changed {
-		m.publish(ctx, Event{Kind: FolderCountsChanged, AccountID: f.AccountID, FolderID: f.ID, Unread: unread, Total: len(messages)})
+		m.publish(ctx, Event{Kind: FolderCountsChanged, AccountID: f.AccountID, FolderID: f.ID, Unread: unread, Total: total})
 	}
 	return nil
 }

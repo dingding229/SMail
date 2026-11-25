@@ -108,3 +108,10 @@ func (d *DB) SaveMessageBody(ctx context.Context, m store.Message, attachments [
 	}
 	return tx.Commit()
 }
+
+const folderCountsSQL = `SELECT coalesce(sum(seen=0),0),count(*) FROM messages WHERE folder_id=?`
+
+func (d *DB) CountFolderMessages(ctx context.Context, id string) (unread, total int, err error) {
+	err = d.db.QueryRowContext(ctx, folderCountsSQL, id).Scan(&unread, &total)
+	return
+}

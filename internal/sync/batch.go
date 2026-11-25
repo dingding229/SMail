@@ -146,7 +146,7 @@ func (m *Manager) batchAccount(ctx context.Context, accountID string, ids []stri
 	if len(keys) == 0 {
 		return
 	}
-	c, err := m.open(ctx, a, nil)
+	c, release, err := m.borrowForeground(ctx, a)
 	if err != nil {
 		for _, key := range keys {
 			for _, item := range groups[key].items {
@@ -155,7 +155,7 @@ func (m *Manager) batchAccount(ctx context.Context, accountID string, ids []stri
 		}
 		return
 	}
-	defer closeOnCancel(ctx, c)()
+	defer release()
 	for _, key := range keys {
 		m.batchGroup(ctx, c, groups[key], action, result)
 	}

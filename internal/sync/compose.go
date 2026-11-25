@@ -41,11 +41,11 @@ func (m *Manager) Append(ctx context.Context, accountID string, req AppendReques
 	if !a.Enabled {
 		return store.Message{}, ErrInactive
 	}
-	c, err := m.open(ctx, a, nil)
+	c, release, err := m.borrowForeground(ctx, a)
 	if err != nil {
 		return store.Message{}, err
 	}
-	defer closeOnCancel(ctx, c)()
+	defer release()
 	folder, err := m.appendFolder(ctx, a, c, req.Role)
 	if err != nil {
 		return store.Message{}, err
