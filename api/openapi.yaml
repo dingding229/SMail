@@ -1,0 +1,960 @@
+openapi: 3.1.0
+info:
+  title: SMail API
+  version: 0.1.0
+  description: |
+    SMail 邮箱聚合后端接口契约。前后端均以此为准，修改须经规划者（Claude）审核。
+    约定：
+    - 所有接口前缀 /api/v1；JSON 使用 camelCase；时间为 RFC3339 UTC 字符串。
+    - 认证：登录后下发 HttpOnly Cookie `smail_session`；非 GET 请求须带请求头 `X-CSRF-Token`（值取自登录/会话响应中的 csrfToken）。
+    - 错误统一返回 Error 结构，HTTP 状态码语义化（400/401/403/404/409/422/429/500/502）。
+    - 分页使用游标：响应带 nextCursor，为空表示没有更多。
+servers:
+  - url: /api/v1
+security:
+  - cookieAuth: []
+
+tags:
+  - name: system
+  - name: auth
+  - name: accounts
+  - name: folders
+  - name: messages
+  - name: compose
+  - name: events
+
+paths:
+  /health:
+    get:
+      tags: [system]
+      security: []
+      summary: 健康检查
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  version: { type: string }
+
+  /setup:
+    get:
+      tags: [auth]
+      security: []
+      summary: 是否已完成首次设置
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [initialized]
+                properties:
+                  initialized: { type: boolean }
+    post:
+      tags: [auth]
+      security: []
+      summary: 首次设置管理员密码（仅未初始化时可用，否则 409）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 8 }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: 登录（失败限流，429）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+                totpCode: { type: string, description: 开启 TOTP 后必填 }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: 退出登录
+      responses:
+        '204': { description: No Content }
+
+  /auth/session:
+    get:
+      tags: [auth]
+      summary: 当前会话（前端启动时调用，未登录 401）
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /auth/password:
+    put:
+      tags: [auth]
+      summary: 修改密码
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oldPassword, newPassword]
+              properties:
+                oldPassword: { type: string }
+                newPassword: { type: string, minLength: 8 }
+      responses:
+        '204': { description: No Content }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /auth/totp:
+    post:
+      tags: [auth]
+      summary: 生成 TOTP 密钥（返回 otpauth URI，需 /auth/totp/enable 确认）
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret: { type: string }
+                  otpauthUri: { type: string }
+    delete:
+      tags: [auth]
+      summary: 关闭 TOTP
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        '204': { description: No Content }
+
+  /auth/totp/enable:
+    post:
+      tags: [auth]
+      summary: 用一次验证码确认开启 TOTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '204': { description: No Content }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /providers:
+    get:
+      tags: [accounts]
+      summary: 服务商预设列表
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Provider' }
+
+  /providers/detect:
+    get:
+      tags: [accounts]
+      summary: 根据邮箱地址识别服务商（域名匹配 + MX 推断），识别不到返回 provider=null 和猜测的服务器
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema: { type: string, format: email }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider: { oneOf: [{ $ref: '#/components/schemas/Provider' }, { type: 'null' }] }
+                  imap: { $ref: '#/components/schemas/ServerConfig' }
+                  smtp: { $ref: '#/components/schemas/ServerConfig' }
+
+  /accounts:
+    get:
+      tags: [accounts]
+      summary: 账户列表
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Account' }
+    post:
+      tags: [accounts]
+      summary: 添加账户（会先做连通性测试，失败返回 422 及 TestResult）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '422':
+          description: 连接失败
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestResult' }
+
+  /accounts/test:
+    post:
+      tags: [accounts]
+      summary: 仅测试连通性，不保存
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountInput' }
+      responses:
+        '200':
+          description: 测试结果（ok 字段表示成功与否）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestResult' }
+
+  /accounts/{accountId}:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      tags: [accounts]
+      summary: 账户详情
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [accounts]
+      summary: 修改账户（名称、颜色、签名、服务器、凭据、启用状态；凭据字段为空表示不修改）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountPatch' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+    delete:
+      tags: [accounts]
+      summary: 删除账户及其本地缓存（不影响服务器上的邮件）
+      responses:
+        '204': { description: No Content }
+
+  /accounts/{accountId}/sync:
+    post:
+      tags: [accounts]
+      summary: 立即触发同步
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '202': { description: Accepted }
+
+  /oauth/{provider}/start:
+    get:
+      tags: [accounts]
+      summary: 开始 OAuth 授权，302 跳转到服务商。provider=gmail|outlook。accountId 可选（重新授权已有账户）
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, enum: [gmail, outlook] }
+        - name: accountId
+          in: query
+          schema: { type: string }
+      responses:
+        '302': { description: Redirect }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /oauth/{provider}/callback:
+    get:
+      tags: [accounts]
+      summary: OAuth 回调，完成后 302 跳到前端 /accounts?oauth=success|error&accountId=...
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, enum: [gmail, outlook] }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+      responses:
+        '302': { description: Redirect }
+
+  /oauth/config:
+    get:
+      tags: [accounts]
+      summary: 哪些 OAuth 服务商已配置（环境变量中有 Client ID）
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  gmail: { type: boolean }
+                  outlook: { type: boolean }
+
+  /folders:
+    get:
+      tags: [folders]
+      summary: 文件夹列表（可按账户过滤；含统一视图用的 role）
+      parameters:
+        - name: accountId
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Folder' }
+
+  /messages:
+    get:
+      tags: [messages]
+      summary: |
+        邮件列表（按 date 倒序）。统一视图：不传 accountId/folderId，传 role（默认 inbox）即合并所有账户同 role 文件夹。
+        q 为全文搜索（主题/发件人/收件人/正文），可与其他过滤叠加。
+      parameters:
+        - { name: accountId, in: query, schema: { type: string } }
+        - { name: folderId, in: query, schema: { type: string } }
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/FolderRole' } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: unread, in: query, schema: { type: boolean } }
+        - { name: starred, in: query, schema: { type: boolean } }
+        - { name: hasAttachments, in: query, schema: { type: boolean } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/MessageSummary' }
+                  nextCursor: { type: [string, 'null'] }
+
+  /messages/{messageId}:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    get:
+      tags: [messages]
+      summary: 邮件详情（正文按需从服务器拉取并缓存；读取不会自动标记已读，由前端调用 PATCH）
+      parameters:
+        - name: allowRemoteImages
+          in: query
+          description: true 时 html 中保留外部图片（经 /proxy/image 代理）；默认拦截
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [messages]
+      summary: 修改单封邮件标记
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlagPatch' }
+      responses:
+        '204': { description: No Content }
+    delete:
+      tags: [messages]
+      summary: 删除（移动到该账户回收站；已在回收站中则彻底删除）
+      responses:
+        '204': { description: No Content }
+
+  /messages/{messageId}/raw:
+    get:
+      tags: [messages]
+      summary: 下载原始 .eml
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+      responses:
+        '200':
+          description: message/rfc822
+          content:
+            message/rfc822: {}
+
+  /messages/{messageId}/attachments/{attachmentId}:
+    get:
+      tags: [messages]
+      summary: 下载附件（inline=true 时 Content-Disposition 为 inline，用于预览图片/PDF）
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+        - { name: attachmentId, in: path, required: true, schema: { type: string } }
+        - { name: inline, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: 附件二进制
+          content:
+            application/octet-stream: {}
+
+  /messages/{messageId}/thread:
+    get:
+      tags: [messages]
+      summary: 同会话的其他邮件（按 References/In-Reply-To/主题归并，同账户内）
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+
+  /messages/batch:
+    post:
+      tags: [messages]
+      summary: 批量操作
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids, action]
+              properties:
+                ids:
+                  type: array
+                  items: { type: string }
+                  maxItems: 500
+                action: { type: string, enum: [markRead, markUnread, star, unstar, delete, move, archive, markSpam] }
+                targetFolderId: { type: string, description: action=move 时必填，且须与邮件同账户 }
+      responses:
+        '200':
+          description: 每项结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  succeeded: { type: array, items: { type: string } }
+                  failed:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        error: { type: string }
+
+  /proxy/image:
+    get:
+      tags: [messages]
+      summary: 外链图片代理（防追踪、防混合内容；只允许 http/https 图片，限制大小，禁止内网地址）
+      parameters:
+        - { name: url, in: query, required: true, schema: { type: string } }
+        - { name: sig, in: query, required: true, description: 服务端 HMAC 签名，防止被当作开放代理, schema: { type: string } }
+      responses:
+        '200': { description: image/* }
+
+  /drafts:
+    post:
+      tags: [compose]
+      summary: 保存草稿（存到账户的草稿箱）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComposeInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  draftId: { type: string, description: 草稿对应的 messageId }
+  /drafts/{draftId}:
+    put:
+      tags: [compose]
+      summary: 更新草稿（替换旧草稿）
+      parameters:
+        - { name: draftId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComposeInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  draftId: { type: string }
+    delete:
+      tags: [compose]
+      summary: 删除草稿
+      parameters:
+        - { name: draftId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: No Content }
+
+  /uploads:
+    post:
+      tags: [compose]
+      summary: 上传写信附件（临时存储 24h），返回 uploadId 供 send/draft 引用
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  uploadId: { type: string }
+                  filename: { type: string }
+                  size: { type: integer }
+                  contentType: { type: string }
+
+  /send:
+    post:
+      tags: [compose]
+      summary: 发送邮件（成功后追加到该账户“已发送”，若有 draftId 则删除草稿；Gmail/Outlook 服务器自动保存已发送的不重复追加）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComposeInput' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messageId: { type: string, description: RFC5322 Message-ID }
+        '422': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+  /events:
+    get:
+      tags: [events]
+      summary: |
+        SSE 事件流（text/event-stream）。事件类型（event 字段）：
+        - message.new      data: MessageSummary
+        - message.updated  data: { id, flags: Flags }
+        - message.deleted  data: { id }
+        - folder.updated   data: Folder（未读数变化）
+        - account.status   data: { id, status, lastError }
+        - sync.progress    data: { accountId, folderId, done, total }
+        每 25s 发送注释行心跳。断线重连支持 Last-Event-ID。
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream: {}
+
+  /push/vapid-key:
+    get:
+      tags: [events]
+      summary: 获取 Web Push VAPID 公钥（服务端首次启动自动生成并持久化）
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  publicKey: { type: string }
+  /push/subscriptions:
+    post:
+      tags: [events]
+      summary: 注册浏览器推送订阅
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string }
+                keys:
+                  type: object
+                  properties:
+                    p256dh: { type: string }
+                    auth: { type: string }
+                deviceName: { type: string }
+      responses:
+        '201': { description: Created }
+    delete:
+      tags: [events]
+      summary: 取消推送订阅
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint: { type: string }
+      responses:
+        '204': { description: No Content }
+
+  /settings:
+    get:
+      tags: [system]
+      summary: 应用设置
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+    put:
+      tags: [system]
+      summary: 更新应用设置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Settings' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: smail_session
+
+  parameters:
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema: { type: string }
+    MessageId:
+      name: messageId
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    Error:
+      description: 错误
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Session:
+      description: 会话信息（同时 Set-Cookie）
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [csrfToken]
+            properties:
+              csrfToken: { type: string }
+              totpEnabled: { type: boolean }
+              expiresAt: { type: string, format: date-time }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: 机器可读错误码，如 unauthorized, invalid_input, not_found, conflict, rate_limited, auth_failed, connect_failed, tls_failed, upstream_error, internal
+        message: { type: string, description: 面向用户的中文说明 }
+        details: { type: object, additionalProperties: true }
+
+    Security:
+      type: string
+      enum: [tls, starttls, none]
+
+    AuthType:
+      type: string
+      enum: [password, oauth2]
+
+    ServerConfig:
+      type: object
+      required: [host, port, security]
+      properties:
+        host: { type: string }
+        port: { type: integer }
+        security: { $ref: '#/components/schemas/Security' }
+        skipTlsVerify: { type: boolean, default: false, description: 仅自建邮局使用 }
+
+    Provider:
+      type: object
+      properties:
+        id: { type: string, example: qq }
+        name: { type: string, example: QQ 邮箱 }
+        domains: { type: array, items: { type: string } }
+        imap: { $ref: '#/components/schemas/ServerConfig' }
+        smtp: { $ref: '#/components/schemas/ServerConfig' }
+        authTypes: { type: array, items: { $ref: '#/components/schemas/AuthType' } }
+        oauthProvider: { type: [string, 'null'], enum: [gmail, outlook, null] }
+        helpUrl: { type: string, description: 如何开启 IMAP / 获取授权码的说明链接 }
+        helpText: { type: string }
+
+    AccountInput:
+      type: object
+      required: [email, authType, imap, smtp]
+      properties:
+        email: { type: string, format: email }
+        displayName: { type: string, description: 发件人显示名 }
+        label: { type: string, description: 账户备注名，默认等于 email }
+        color: { type: string, description: '十六进制颜色，如 #3B82F6' }
+        providerId: { type: [string, 'null'] }
+        authType: { $ref: '#/components/schemas/AuthType' }
+        username: { type: string, description: 默认等于 email }
+        password: { type: string, description: authType=password 时必填（密码/授权码/应用专用密码） }
+        imap: { $ref: '#/components/schemas/ServerConfig' }
+        smtp: { $ref: '#/components/schemas/ServerConfig' }
+
+    AccountPatch:
+      type: object
+      properties:
+        displayName: { type: string }
+        label: { type: string }
+        color: { type: string }
+        signature: { type: string, description: HTML 签名 }
+        enabled: { type: boolean }
+        username: { type: string }
+        password: { type: string }
+        imap: { $ref: '#/components/schemas/ServerConfig' }
+        smtp: { $ref: '#/components/schemas/ServerConfig' }
+
+    Account:
+      type: object
+      required: [id, email, label, authType, status]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        displayName: { type: string }
+        label: { type: string }
+        color: { type: string }
+        signature: { type: string }
+        providerId: { type: [string, 'null'] }
+        authType: { $ref: '#/components/schemas/AuthType' }
+        username: { type: string }
+        imap: { $ref: '#/components/schemas/ServerConfig' }
+        smtp: { $ref: '#/components/schemas/ServerConfig' }
+        enabled: { type: boolean }
+        status:
+          type: string
+          enum: [ok, syncing, auth_error, connect_error, disabled, needs_reauth]
+        lastError: { type: [string, 'null'] }
+        lastSyncAt: { type: [string, 'null'], format: date-time }
+        unreadCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    TestResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        imap:
+          type: object
+          properties:
+            ok: { type: boolean }
+            error: { type: [string, 'null'] }
+            code: { type: [string, 'null'], description: auth_failed / connect_failed / tls_failed / timeout }
+        smtp:
+          type: object
+          properties:
+            ok: { type: boolean }
+            error: { type: [string, 'null'] }
+            code: { type: [string, 'null'] }
+
+    FolderRole:
+      type: string
+      enum: [inbox, sent, drafts, trash, spam, archive, starred, all, other]
+
+    Folder:
+      type: object
+      required: [id, accountId, name, path, role]
+      properties:
+        id: { type: string }
+        accountId: { type: string }
+        name: { type: string, description: 已解码（Modified UTF-7）的显示名 }
+        path: { type: string, description: 服务器原始路径 }
+        delimiter: { type: string }
+        role: { $ref: '#/components/schemas/FolderRole' }
+        unreadCount: { type: integer }
+        totalCount: { type: integer }
+        selectable: { type: boolean }
+        parentId: { type: [string, 'null'] }
+
+    Address:
+      type: object
+      required: [address]
+      properties:
+        name: { type: string }
+        address: { type: string }
+
+    Flags:
+      type: object
+      properties:
+        seen: { type: boolean }
+        flagged: { type: boolean }
+        answered: { type: boolean }
+        draft: { type: boolean }
+
+    FlagPatch:
+      type: object
+      properties:
+        seen: { type: boolean }
+        flagged: { type: boolean }
+        folderId: { type: string, description: 设置则移动到该文件夹（同账户） }
+
+    MessageSummary:
+      type: object
+      required: [id, accountId, folderId, subject, from, date, flags]
+      properties:
+        id: { type: string }
+        accountId: { type: string }
+        folderId: { type: string }
+        threadId: { type: string }
+        subject: { type: string }
+        from: { $ref: '#/components/schemas/Address' }
+        to: { type: array, items: { $ref: '#/components/schemas/Address' } }
+        date: { type: string, format: date-time }
+        snippet: { type: string, description: 正文前 200 字纯文本，未拉取正文时可为空 }
+        flags: { $ref: '#/components/schemas/Flags' }
+        hasAttachments: { type: boolean }
+        size: { type: integer }
+
+    Attachment:
+      type: object
+      properties:
+        id: { type: string }
+        filename: { type: string }
+        contentType: { type: string }
+        size: { type: integer }
+        inline: { type: boolean }
+        contentId: { type: [string, 'null'] }
+
+    MessageDetail:
+      allOf:
+        - $ref: '#/components/schemas/MessageSummary'
+        - type: object
+          properties:
+            cc: { type: array, items: { $ref: '#/components/schemas/Address' } }
+            bcc: { type: array, items: { $ref: '#/components/schemas/Address' } }
+            replyTo: { type: array, items: { $ref: '#/components/schemas/Address' } }
+            messageIdHeader: { type: string }
+            inReplyTo: { type: [string, 'null'] }
+            references: { type: array, items: { type: string } }
+            html: { type: [string, 'null'], description: 已清洗的 HTML；cid 图片已改写为附件 URL }
+            text: { type: [string, 'null'] }
+            hasRemoteImages: { type: boolean, description: 原文是否含被拦截的外部图片 }
+            attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+            listUnsubscribe: { type: [string, 'null'] }
+
+    ComposeInput:
+      type: object
+      required: [accountId, to, subject]
+      properties:
+        accountId: { type: string, description: 发件账户 }
+        draftId: { type: [string, 'null'] }
+        to: { type: array, items: { $ref: '#/components/schemas/Address' }, minItems: 1 }
+        cc: { type: array, items: { $ref: '#/components/schemas/Address' } }
+        bcc: { type: array, items: { $ref: '#/components/schemas/Address' } }
+        subject: { type: string }
+        html: { type: string }
+        text: { type: string, description: 不提供则由 html 自动生成 }
+        uploadIds: { type: array, items: { type: string } }
+        forwardAttachments:
+          type: array
+          description: 转发时引用原邮件附件
+          items:
+            type: object
+            properties:
+              messageId: { type: string }
+              attachmentId: { type: string }
+        inReplyToMessageId: { type: [string, 'null'], description: 回复/转发的原邮件 id（SMail 内部 id），用于设置 In-Reply-To/References 和 answered 标记 }
+        mode: { type: string, enum: [new, reply, replyAll, forward], default: new }
+
+    Settings:
+      type: object
+      properties:
+        theme: { type: string, enum: [system, light, dark], default: system }
+        language: { type: string, enum: [zh-CN, en], default: zh-CN }
+        blockRemoteImages: { type: boolean, default: true }
+        markReadOnOpen: { type: boolean, default: true }
+        pageSize: { type: integer, default: 50 }
+        syncIntervalMinutes: { type: integer, default: 5, minimum: 1 }
+        notifications: { type: boolean, default: true }

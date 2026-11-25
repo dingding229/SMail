@@ -1,0 +1,9 @@
+tmp/
+/data/
+*.db
+*.db-*
+node_modules/
+web/dist/
+test/mailserver/certs/
+.DS_Store
+.env

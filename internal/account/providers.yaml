@@ -1,0 +1,109 @@
+# 服务商预设。后端通过 go:embed 加载；字段对应 openapi.yaml 中的 Provider。
+# quirks: 特殊处理标记，由后端实现
+#   imap_id        登录后必须发送 IMAP ID (RFC 2971)，否则 163 系返回 "Unsafe Login"
+#   gmail_labels   文件夹按 Gmail 标签语义处理（[Gmail]/All Mail 等）
+#   server_saves_sent  服务器发信后自动保存到已发送，不要再 APPEND
+providers:
+  - id: gmail
+    name: Gmail
+    domains: [gmail.com, googlemail.com]
+    mx: [google.com, googlemail.com]
+    imap: { host: imap.gmail.com, port: 993, security: tls }
+    smtp: { host: smtp.gmail.com, port: 465, security: tls }
+    authTypes: [password, oauth2]
+    oauthProvider: gmail
+    quirks: [gmail_labels, server_saves_sent]
+    helpUrl: https://support.google.com/accounts/answer/185833
+    helpText: 开启两步验证后，在 Google 账户 → 安全性 → 应用专用密码 中生成 16 位密码填入。
+
+  - id: outlook
+    name: Outlook / Hotmail
+    domains: [outlook.com, hotmail.com, live.com, msn.com, outlook.cn]
+    mx: [outlook.com, protection.outlook.com]
+    imap: { host: outlook.office365.com, port: 993, security: tls }
+    smtp: { host: smtp.office365.com, port: 587, security: starttls }
+    authTypes: [oauth2]
+    oauthProvider: outlook
+    quirks: [server_saves_sent]
+    helpText: 微软已停用密码登录，请使用 OAuth 授权。
+
+  - id: qq
+    name: QQ 邮箱
+    domains: [qq.com, foxmail.com, vip.qq.com]
+    mx: [qq.com]
+    imap: { host: imap.qq.com, port: 993, security: tls }
+    smtp: { host: smtp.qq.com, port: 465, security: tls }
+    authTypes: [password]
+    helpUrl: https://service.mail.qq.com/detail/0/75
+    helpText: 在 QQ 邮箱 设置 → 账号 中开启 IMAP/SMTP 服务并生成授权码，用授权码代替密码。
+
+  - id: exmail
+    name: 腾讯企业邮
+    domains: []
+    mx: [exmail.qq.com]
+    imap: { host: imap.exmail.qq.com, port: 993, security: tls }
+    smtp: { host: smtp.exmail.qq.com, port: 465, security: tls }
+    authTypes: [password]
+
+  - id: netease163
+    name: 网易 163 邮箱
+    domains: [163.com]
+    mx: [163.com]
+    imap: { host: imap.163.com, port: 993, security: tls }
+    smtp: { host: smtp.163.com, port: 465, security: tls }
+    authTypes: [password]
+    quirks: [imap_id]
+    helpText: 在 163 邮箱 设置 → POP3/SMTP/IMAP 中开启 IMAP 服务并获取授权码。
+
+  - id: netease126
+    name: 网易 126 邮箱
+    domains: [126.com]
+    mx: [126.com]
+    imap: { host: imap.126.com, port: 993, security: tls }
+    smtp: { host: smtp.126.com, port: 465, security: tls }
+    authTypes: [password]
+    quirks: [imap_id]
+
+  - id: yeah
+    name: 网易 yeah.net
+    domains: [yeah.net]
+    mx: [yeah.net]
+    imap: { host: imap.yeah.net, port: 993, security: tls }
+    smtp: { host: smtp.yeah.net, port: 465, security: tls }
+    authTypes: [password]
+    quirks: [imap_id]
+
+  - id: qiye163
+    name: 网易企业邮
+    domains: []
+    mx: [qiye.163.com]
+    imap: { host: imaphz.qiye.163.com, port: 993, security: tls }
+    smtp: { host: smtphz.qiye.163.com, port: 465, security: tls }
+    authTypes: [password]
+    quirks: [imap_id]
+
+  - id: aliyun
+    name: 阿里邮箱
+    domains: [aliyun.com]
+    mx: [aliyun.com, mxhichina.com]
+    imap: { host: imap.aliyun.com, port: 993, security: tls }
+    smtp: { host: smtp.aliyun.com, port: 465, security: tls }
+    authTypes: [password]
+
+  - id: icloud
+    name: iCloud
+    domains: [icloud.com, me.com, mac.com]
+    mx: [icloud.com]
+    imap: { host: imap.mail.me.com, port: 993, security: tls }
+    smtp: { host: smtp.mail.me.com, port: 587, security: starttls }
+    authTypes: [password]
+    quirks: [server_saves_sent]
+    helpText: 在 Apple ID 中生成 App 专用密码。
+
+  - id: yahoo
+    name: Yahoo
+    domains: [yahoo.com]
+    mx: [yahoodns.net]
+    imap: { host: imap.mail.yahoo.com, port: 993, security: tls }
+    smtp: { host: smtp.mail.yahoo.com, port: 465, security: tls }
+    authTypes: [password]
