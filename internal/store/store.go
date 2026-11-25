@@ -123,10 +123,11 @@ type Message struct {
 	Size                                                                                                         int64
 }
 type MessageFilter struct {
-	AccountID, FolderID, Cursor     string
-	Role                            FolderRole
-	Unread, Starred, HasAttachments *bool
-	Limit                           int
+	AccountID, FolderID, Cursor          string
+	OnlyEnabled, SummaryOnly, AllStarred bool
+	Role                                 FolderRole
+	Unread, Starred, HasAttachments      *bool
+	Limit                                int
 }
 type MessagePage struct {
 	Items      []Message
@@ -135,6 +136,7 @@ type MessagePage struct {
 type MessageRepository interface {
 	Message(context.Context, string) (Message, error)
 	Messages(context.Context, MessageFilter) (MessagePage, error)
+	ThreadMessages(context.Context, string, string, string) ([]Message, error)
 	SaveMessage(context.Context, Message) error
 	DeleteMessage(context.Context, string) error
 }

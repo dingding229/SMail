@@ -68,9 +68,16 @@ func (d *DB) Search(ctx context.Context, query string, f store.MessageFilter) (s
 	return d.messagePage(ctx, f, strings.Join(indexed, " AND "), short)
 }
 
+func (d *DB) ThreadMessages(ctx context.Context, accountID, threadID, excludeID string) ([]store.Message, error) {
+	rows, err := d.db.QueryContext(ctx, `SELECT json_remove(data,'$.Text','$.HTML') FROM messages WHERE account_id=?
+		AND json_extract(data,'$.ThreadID')=? AND id<>? ORDER BY date DESC,id DESC`, accountID, threadID, excludeID)
+	return collect(rows, err, readJSON[store.Message])
+}
+
 type pageCursor struct {
-	Date int64  `json:"d"`
-	ID   string `json:"i"`
+	Date      int64  `json:"d"`
+	ID        string `json:"i"`
+	Watermark int64  `json:"w"`
 }
 
 func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match string, short []string) (store.MessagePage, error) {
@@ -81,7 +88,11 @@ func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match strin
 	if f.Limit == 0 {
 		f.Limit = 50
 	}
-	query := `SELECT m.data FROM messages m`
+	column := "m.data"
+	if f.SummaryOnly {
+		column = "json_remove(m.data,'$.Text','$.HTML')"
+	}
+	query := `SELECT ` + column + ` FROM messages m`
 	var where []string
 	var args []any
 	add := func(cond string, values ...any) {
@@ -94,6 +105,10 @@ func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match strin
 	}
 	for _, term := range short {
 		add(`(instr(lower(m.subject), lower(?))>0 OR instr(lower(m.sender), lower(?))>0 OR instr(lower(m.body), lower(?))>0)`, term, term, term)
+	}
+	if f.OnlyEnabled {
+		query += ` JOIN accounts a ON a.id=m.account_id`
+		add(`json_extract(a.data,'$.Enabled')=1`)
 	}
 	if f.AccountID != "" {
 		add(`m.account_id=?`, f.AccountID)
@@ -108,23 +123,32 @@ func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match strin
 	if f.Unread != nil {
 		add(`m.seen=?`, !*f.Unread)
 	}
+	if f.AllStarred {
+		add(`m.starred=1`)
+	}
 	if f.Starred != nil {
 		add(`m.starred=?`, *f.Starred)
 	}
 	if f.HasAttachments != nil {
 		add(`m.has_attachments=?`, *f.HasAttachments)
 	}
+	var watermark int64
 	if f.Cursor != "" {
 		if len(f.Cursor) > 8192 {
 			return page, store.ErrInvalid
 		}
 		raw, err := base64.RawURLEncoding.DecodeString(f.Cursor)
 		var c pageCursor
-		if err != nil || json.Unmarshal(raw, &c) != nil || c.ID == "" || len(c.ID) > 512 {
+		if err != nil || json.Unmarshal(raw, &c) != nil || c.ID == "" || len(c.ID) > 512 || c.Watermark <= 0 {
 			return page, store.ErrInvalid
 		}
 		add(`(m.date,m.id)<(?,?)`, c.Date, c.ID)
+		watermark = c.Watermark
+	} else if err := d.db.QueryRowContext(ctx, `SELECT value FROM message_list_counter WHERE id=1`).Scan(&watermark); err != nil {
+		return page, err
 	}
+	// 续页固定首次查询前的插入水位，阻止后来插入的旧日期邮件进入这一次遍历。
+	add(`m.list_sequence<=?`, watermark)
 	if len(where) > 0 {
 		query += ` WHERE ` + strings.Join(where, ` AND `)
 	}
@@ -136,7 +160,7 @@ func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match strin
 	if len(page.Items) > f.Limit {
 		page.Items = page.Items[:f.Limit]
 		last := page.Items[len(page.Items)-1]
-		raw, err := json.Marshal(pageCursor{last.Date.UnixMicro(), last.ID})
+		raw, err := json.Marshal(pageCursor{last.Date.UnixMicro(), last.ID, watermark})
 		if err != nil {
 			return store.MessagePage{}, err
 		}

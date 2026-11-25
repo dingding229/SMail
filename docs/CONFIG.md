@@ -17,6 +17,7 @@
 | `SMAIL_ALLOW_LOOPBACK_MAIL` | `false` | 在隔离测试环境设为 `true`，允许 IMAP/SMTP 拨号到 IPv4/IPv6 环回地址；不放开链路本地地址或云元数据地址。 |
 | `SMAIL_SYNC_INITIAL_LIMIT` | `500` | 每个文件夹首次同步或 UIDVALIDITY 重建时，最多拉取最近的 N 封邮件头部；允许 `1`–`100000`。 |
 | `SMAIL_SYNC_INTERVAL` | `2m` | 不支持 IMAP IDLE 时的 INBOX 轮询间隔，最短 `1s`。 |
+| `SMAIL_ATTACHMENT_CACHE_MIB` | `256` | `$SMAIL_DATA_DIR/attachments/` 的附件 LRU 缓存上限，范围 1–16384 MiB。单附件上限 32 MiB；单文件超过配置容量时可下载但不入缓存。 |
 | `SMAIL_GMAIL_CLIENT_ID`、`SMAIL_GMAIL_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
 | `SMAIL_OUTLOOK_CLIENT_ID`、`SMAIL_OUTLOOK_CLIENT_SECRET` | 无 | 可选，必须成对设置；本任务不实现 OAuth 流程。 |
 
@@ -32,8 +33,14 @@
 ## 邮箱同步
 
 - 启用的账户启动后立即同步；INBOX 优先使用 IDLE，每次至多 25 分钟。其他文件夹按设置项 `syncIntervalMinutes` 轮询（默认 5 分钟，范围 1–1440 分钟）。手动同步触发当前账户的全部文件夹；已记录认证失败的账户要重新验证并保存凭据后才恢复后台重试。
-- 文件夹计数反映当前本地缓存。首次同步只下载头部和结构，正文、附件元数据、200 字摘要在按需读取后持久化。单封原始邮件的按需读取上限为 32 MiB；不保存附件字节或原始邮件，不对外提供正文 API。
+- 文件夹计数反映当前本地缓存。首次同步只下载头部和结构，正文、附件元数据、200 字摘要在按需读取后持久化。用于解析正文的单封原始邮件上限为 32 MiB。同步不会提前下载附件字节；正文和附件按下节规则读取。
 - 全文索引覆盖主题、往来地址和已缓存的纯文本正文。三字及以上的搜索词使用 FTS5 `trigram`，支持中文子串；一到两字回落为受账户、文件夹等条件约束的字面匹配，短词查询可能较慢。
+
+## 邮件阅读与媒体
+
+- 邮件详情只输出清洗过的 HTML。默认阻挡外链图片；用户允许时，图片通过 SMail 代理。代理最多跟随三次重定向，每次重新校验并固定公网 IP，不转发 Cookie 或 Referer。上游 10 秒超时、10 MiB 上限；SVG 不经代理，附件 SVG 仅可下载，不以内联方式返回。
+- CID 和外链媒体 URL 默认在签发 24 小时后过期，签名使用从 `SMAIL_SECRET_KEY` 独立派生的密钥。有效签名可供 sandbox iframe 无 Cookie 加载；无签名的附件需要登录，图片代理始终要求有效签名。不要把签名媒体 URL 复制到日志或向不受信任的第三方分享。
+- 附件按需从 IMAP 读取并缓存，删除本地邮件或账户时清理对应文件。不要直接用静态文件服务暴露 `attachments/`。EML 原文从 IMAP 流式读取，不进缓存。
 
 ## 开发验证
 
@@ -57,3 +64,11 @@ go test -tags=integration -run '^TestIMAPSyncIntegration$' -count=1 -v ./interna
 ```
 
 共享样例应已由测试会话导入。测试保留全部 12 封样例，只移动、标记或清理本次投递的邮件。
+
+邮件 API 的集成测试需要独立的两封邮件。先执行两次 `test/scripts/mail-helper.sh send`，把输出的两个标记以空格拼接填入临时容器的 `SMAIL_T13_MARKERS`，并保留 `SMAIL_MAIL_INTEGRATION_HOST=mail.smail.test` 与 `smail-test-net`。在该容器运行：
+
+```sh
+go test -tags=integration -run '^TestMailAPIIntegration$' -count=1 -v ./internal/api
+```
+
+如果投递脚本提示 SMTP 已提交但未确认，可按提示中的唯一标记在测试邮局用 Message-ID 查询；只有确认是本次投递且已经入箱，才将该标记用于测试。测试只对这两封标记邮件做远端写回，并在结束时清理。另执行 `test/scripts/contract.sh` 可运行既有黑盒契约测试。

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"smail/internal/config"
 	"smail/internal/crypto"
 	"smail/internal/mail/transport"
+	"smail/internal/mailview"
 	"smail/internal/store/factory"
 	mailsync "smail/internal/sync"
 )
@@ -41,7 +43,7 @@ func run() error {
 	if err = os.MkdirAll(cfg.DataDir, 0700); err != nil {
 		return fmt.Errorf("创建数据目录失败: %w", err)
 	}
-	repo, _, err := factory.Open(ctx, cfg.DBDriver, cfg.DBDSN)
+	repo, search, err := factory.Open(ctx, cfg.DBDriver, cfg.DBDSN)
 	if err != nil {
 		return fmt.Errorf("打开数据库失败: %w", err)
 	}
@@ -55,10 +57,16 @@ func run() error {
 		return fmt.Errorf("加载服务商预设失败: %w", err)
 	}
 	accounts := account.NewService(repo, cipher, providers, transport.Dialer{AllowLoopback: cfg.AllowLoopbackMail}, api.Version, logger)
+	cache, err := mailview.NewCache(filepath.Join(cfg.DataDir, "attachments"), cfg.AttachmentCacheBytes)
+	if err != nil {
+		return fmt.Errorf("初始化附件缓存失败: %w", err)
+	}
 	manager := mailsync.New(ctx, repo, accounts.OpenIMAP, mailsync.Config{
-		InitialLimit: cfg.SyncInitialLimit, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk,
+		InitialLimit: cfg.SyncInitialLimit, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, Notifier: cache,
 	}, logger)
-	if err := manager.Start(); err != nil { return fmt.Errorf("启动邮箱同步失败: %w", err) }
+	if err := manager.Start(); err != nil {
+		return fmt.Errorf("启动邮箱同步失败: %w", err)
+	}
 	accounts.SetSyncControl(manager)
 	stopped := false
 	defer func() {
@@ -71,6 +79,7 @@ func run() error {
 	srv := &http.Server{
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
 			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts,
+			Mail: &api.MailOptions{Repo: repo, Search: search, Sync: manager, Signer: mailview.NewSigner(cfg.SecretKey), Cache: cache},
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -106,7 +115,9 @@ func run() error {
 		}
 		syncErr := manager.Stop(shutdownCtx)
 		stopped = true
-		if syncErr != nil { syncErr=fmt.Errorf("邮箱同步未能在 30 秒内停止: %w",syncErr) }
-		return errors.Join(err,syncErr)
+		if syncErr != nil {
+			syncErr = fmt.Errorf("邮箱同步未能在 30 秒内停止: %w", syncErr)
+		}
+		return errors.Join(err, syncErr)
 	}
 }

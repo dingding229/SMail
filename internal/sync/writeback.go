@@ -236,38 +236,9 @@ func (m *Manager) relocate(ctx context.Context, id, destinationID string, remove
 }
 
 func checkExpunge(c *imapclient.Client, uid imap.UID) error {
-	if c.Caps().Has(imap.CapUIDPlus) {
-		return nil
-	}
-	deleted, err := c.UIDSearch(&imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDeleted}}, nil).Wait()
-	if err != nil {
-		return err
-	}
-	for _, other := range deleted.AllUIDs() {
-		if other != uid {
-			return ErrUnsafeExpunge
-		}
-	}
-	return nil
+	return expungeAllowed(c, []imap.UID{uid})
 }
 
 func deleteRemote(c *imapclient.Client, set imap.UIDSet, uid imap.UID) error {
-	if err := checkExpunge(c, uid); err != nil {
-		return err
-	}
-	if err := storeFlags(c, set, imap.StoreFlagsAdd, imap.FlagDeleted); err != nil {
-		return err
-	}
-	var err error
-	if c.Caps().Has(imap.CapUIDPlus) {
-		err = c.UIDExpunge(set).Close()
-	} else {
-		if err = checkExpunge(c, uid); err == nil {
-			err = c.Expunge().Close()
-		}
-	}
-	if err != nil {
-		_ = storeFlags(c, set, imap.StoreFlagsDel, imap.FlagDeleted)
-	}
-	return err
+	return deleteUIDs(c, set, []imap.UID{uid})
 }

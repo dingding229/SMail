@@ -130,9 +130,14 @@ func (m *Manager) listFolders(ctx context.Context, a store.Account, c *imapclien
 	}
 	for _, f := range old {
 		if seen[f.Path] == "" {
+			messages, err := m.repo.MessageUIDs(ctx, f.ID)
+			if err != nil {
+				return nil, err
+			}
 			if err := m.repo.DeleteFolder(ctx, f.ID); err != nil {
 				return nil, err
 			}
+			m.publishRemoved(ctx, f, messages)
 			m.publish(ctx, Event{Kind: FolderCountsChanged, AccountID: a.ID, FolderID: f.ID})
 		}
 	}
@@ -159,4 +164,10 @@ func (m *Manager) counts(ctx context.Context, f *store.Folder) error {
 		m.publish(ctx, Event{Kind: FolderCountsChanged, AccountID: f.AccountID, FolderID: f.ID, Unread: unread, Total: len(messages)})
 	}
 	return nil
+}
+
+func (m *Manager) publishRemoved(ctx context.Context, f store.Folder, messages []store.MessageUID) {
+	for _, item := range messages {
+		m.publish(ctx, Event{Kind: MessageRemoved, AccountID: f.AccountID, FolderID: f.ID, MessageID: item.ID})
+	}
 }

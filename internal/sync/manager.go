@@ -106,6 +106,9 @@ func (m *Manager) AccountChanged(id string) {
 	disabled := old != nil && old.account.Enabled && a.Revision > 0 && !a.Enabled
 	m.reconcile(a)
 	m.mu.Unlock()
+	if a.Revision == 0 {
+		m.publish(m.ctx, Event{Kind: AccountRemoved, AccountID: id})
+	}
 	if disabled {
 		m.publish(m.ctx, Event{Kind: AccountStatusChanged, AccountID: id, Status: "disabled", LastError: a.LastError})
 	}

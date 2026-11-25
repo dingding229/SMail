@@ -29,6 +29,7 @@ type Config struct {
 	AllowLoopbackMail                        bool
 	SyncInterval                             time.Duration
 	SyncInitialLimit                         int
+	AttachmentCacheBytes                     int64
 }
 
 func Load() (Config, error) { return load(os.Getenv) }
@@ -114,6 +115,11 @@ func load(env func(string) string) (Config, error) {
 	if err != nil || c.SyncInitialLimit < 1 || c.SyncInitialLimit > 100000 {
 		return c, errors.New("SMAIL_SYNC_INITIAL_LIMIT 必须在 1–100000 之间")
 	}
+	cacheMiB, err := strconv.ParseInt(get("SMAIL_ATTACHMENT_CACHE_MIB", "256"), 10, 64)
+	if err != nil || cacheMiB < 1 || cacheMiB > 16384 {
+		return c, errors.New("SMAIL_ATTACHMENT_CACHE_MIB 必须在 1–16384 之间")
+	}
+	c.AttachmentCacheBytes = cacheMiB << 20
 	for _, o := range []struct {
 		name  string
 		value OAuth

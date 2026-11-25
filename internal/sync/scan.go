@@ -35,12 +35,17 @@ func (m *Manager) syncFolder(ctx context.Context, c *imapclient.Client, f *store
 		return seen, errors.New("服务器未提供有效的 UIDVALIDITY")
 	}
 	if seen.validity != f.UIDValidity {
+		previous, err := m.repo.MessageUIDs(ctx, f.ID)
+		if err != nil {
+			return seen, err
+		}
 		oldUnread, oldTotal := f.UnreadCount, f.TotalCount
 		f.UIDValidity, f.HighestUID, f.ModSeq, f.SyncInitialized = seen.validity, 0, 0, false
 		f.UnreadCount, f.TotalCount = 0, 0
 		if err := m.repo.ResetFolder(ctx, *f); err != nil {
 			return seen, err
 		}
+		m.publishRemoved(ctx, *f, previous)
 		if oldUnread != 0 || oldTotal != 0 {
 			m.publish(ctx, Event{Kind: FolderCountsChanged, AccountID: f.AccountID, FolderID: f.ID})
 		}

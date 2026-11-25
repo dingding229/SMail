@@ -30,12 +30,14 @@ type Options struct {
 	WebDir         string
 	TrustedProxies []netip.Prefix
 	Accounts       *account.Service
+	Mail           *MailOptions
 }
 
 type server struct {
 	auth           *auth.Service
 	providers      *account.Catalog
 	accounts       *account.Service
+	mail           *mailEndpoints
 	logger         *slog.Logger
 	secure         bool
 	trustedProxies []netip.Prefix
@@ -53,6 +55,9 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 		r.NotFound(notFound)
 		r.MethodNotAllowed(methodNotAllowed)
 		r.Route("/v1", func(r chi.Router) {
+			if opts.Mail != nil {
+				s.mountMail(r, opts.Mail)
+			}
 			r.Get("/health", health)
 			r.Get("/setup", s.setupStatus)
 			r.Post("/setup", s.setup)

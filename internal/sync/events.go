@@ -16,6 +16,7 @@ const (
 	AccountStatusChanged EventKind = "account_status_changed"
 	MessageRemoved       EventKind = "message_removed"
 	MessageRestored      EventKind = "message_restored"
+	AccountRemoved       EventKind = "account_removed"
 )
 
 type Event struct {
