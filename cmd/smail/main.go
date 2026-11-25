@@ -28,7 +28,21 @@ import (
 	mailsync "smail/internal/sync"
 )
 
+// version 可由镜像构建使用 Go 链接参数注入。
+var version = "dev"
+
 func main() {
+	if len(os.Args) > 1 {
+		if len(os.Args) != 2 || os.Args[1] != "healthcheck" {
+			slog.Error("未知命令：用法为 smail [healthcheck]")
+			os.Exit(1)
+		}
+		if err := healthcheck(os.Getenv("SMAIL_LISTEN")); err != nil {
+			slog.Error("健康检查失败", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		slog.Error("SMail 启动或运行失败", "error", err)
 		os.Exit(1)
@@ -44,8 +58,8 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err = os.MkdirAll(cfg.DataDir, 0700); err != nil {
-		return fmt.Errorf("创建数据目录失败: %w", err)
+	if err := checkDataDir(cfg.DataDir); err != nil {
+		return err
 	}
 	repo, search, err := factory.Open(ctx, cfg.DBDriver, cfg.DBDSN)
 	if err != nil {
@@ -60,7 +74,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("加载服务商预设失败: %w", err)
 	}
-	accounts := account.NewService(repo, cipher, providers, transport.Dialer{AllowLoopback: cfg.AllowLoopbackMail}, api.Version, logger)
+	accounts := account.NewService(repo, cipher, providers, transport.Dialer{AllowLoopback: cfg.AllowLoopbackMail}, version, logger)
 	cache, err := mailview.NewCache(filepath.Join(cfg.DataDir, "attachments"), cfg.AttachmentCacheBytes)
 	if err != nil {
 		return fmt.Errorf("初始化附件缓存失败: %w", err)
@@ -118,7 +132,7 @@ func run() error {
 	defer func() { cancelCleanup(); <-cleanupDone }()
 	srv := &http.Server{
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
-			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts,
+			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts, Version: version,
 			Realtime: &api.RealtimeOptions{Bus: bus, Push: pushService, Settings: preferences},
 			Compose:  composer,
 			Mail:     &api.MailOptions{Repo: repo, Search: search, Sync: manager, Signer: mailview.NewSigner(cfg.SecretKey), Cache: cache},
@@ -134,7 +148,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("监听 HTTP 端口失败: %w", err)
 	}
-	logger.Info("SMail 开始监听", "address", ln.Addr().String(), "driver", cfg.DBDriver)
+	logger.Info("SMail 开始监听", "version", version, "address", ln.Addr().String(), "data_dir", cfg.DataDir, "driver", cfg.DBDriver)
 	result := make(chan error, 1)
 	go func() { result <- srv.Serve(ln) }()
 	select {

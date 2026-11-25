@@ -1,0 +1,24 @@
+services:
+  smail:
+    image: ${SMAIL_IMAGE:-smail:local}
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-dev}
+        SOURCE: ${SMAIL_SOURCE:-urn:smail:source}
+    env_file:
+      - .env
+    ports:
+      - "${SMAIL_BIND_IP:-0.0.0.0}:${SMAIL_HOST_PORT:-8080}:8080"
+    volumes:
+      - smail-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 35s
+
+volumes:
+  smail-data:

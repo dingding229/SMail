@@ -1,0 +1,11 @@
+# 示例：Caddy 在与 Docker 相同的宿主机运行。
+# 将 SMAIL_DOMAIN 设为自己的域名；Compose 的 SMAIL_BIND_IP 设为 127.0.0.1。
+# SMAIL_BASE_URL 设为 https://<域名>；SMAIL_TRUSTED_PROXIES 只信任
+# SMail 实际看到的代理对端 CIDR。详见 docs/DEPLOY.md。
+{$SMAIL_DOMAIN:mail.example.com} {
+	reverse_proxy 127.0.0.1:8080 {
+		# 直接面向客户端的 Caddy 覆盖来访自带的转发链，不能由来访者伪造 IP。
+		header_up X-Forwarded-For {remote_host}
+		flush_interval -1
+	}
+}

@@ -104,3 +104,7 @@ go test -tags=integration -run '^TestComposeIntegration$' -count=1 -v ./internal
 ```sh
 go test -tags=integration -run '^TestSSEMailIntegration$' -count=1 -v ./internal/api
 ```
+
+## 容器部署
+
+镜像默认以 UID/GID `65532:65532` 运行；使用绑定目录时需预先授予写权限。启动会实际写入并清理一个临时文件验证数据目录权限。完整步骤、反向代理、备份和升级见 [部署文档](DEPLOY.md)。

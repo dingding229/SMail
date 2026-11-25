@@ -27,6 +27,7 @@ const (
 )
 
 type Options struct {
+	Version        string
 	SecureCookie   bool
 	WebDir         string
 	TrustedProxies []netip.Prefix
@@ -73,7 +74,7 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 			if opts.Mail != nil {
 				s.mountMail(r, opts.Mail)
 			}
-			r.Get("/health", health)
+			r.Get("/health", health(opts.Version))
 			r.Get("/setup", s.setupStatus)
 			r.Post("/setup", s.setup)
 			r.Post("/auth/login", s.login)
@@ -188,8 +189,13 @@ func retryAfter(w http.ResponseWriter, delay time.Duration) {
 	w.Header().Set("Retry-After", strconv.FormatInt(int64((delay+time.Second-1)/time.Second), 10))
 }
 
-func health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": Version})
+func health(version string) http.HandlerFunc {
+	if version == "" {
+		version = Version
+	}
+	return func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
+	}
 }
 
 func (s *server) listProviders(w http.ResponseWriter, _ *http.Request, _ auth.Session, _ string) {
