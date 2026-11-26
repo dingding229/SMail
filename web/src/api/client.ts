@@ -148,6 +148,7 @@ export interface RequestOptions {
   body?: unknown;
   skipAuthRedirect?: boolean;
   headers?: Record<string, string>;
+  signal?: AbortSignal;
 }
 
 const API_BASE = '/api/v1';
@@ -178,8 +179,12 @@ export async function apiRequest<T = void>(path: string, options: RequestOptions
       credentials: 'same-origin',
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: options.signal,
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiError(0, 'aborted', '');
+    }
     throw new ApiError(0, 'network_error', messages.common.networkError);
   }
 
@@ -334,13 +339,17 @@ export const messagesApi = {
     const query = qs.toString();
     return apiRequest<MessageListResponse>(`/messages${query ? `?${query}` : ''}`);
   },
-  async get(messageId: string, allowRemoteImages = false): Promise<MessageDetail> {
+  async get(
+    messageId: string,
+    allowRemoteImages = false,
+    signal?: AbortSignal,
+  ): Promise<MessageDetail> {
     if (import.meta.env.VITE_MOCK === '1') {
       const { mockMailApi } = await import('@/mocks/mailMock');
       return mockMailApi.getMessage(messageId, allowRemoteImages);
     }
     const qs = allowRemoteImages ? '?allowRemoteImages=true' : '';
-    return apiRequest<MessageDetail>(`/messages/${encodeURIComponent(messageId)}${qs}`);
+    return apiRequest<MessageDetail>(`/messages/${encodeURIComponent(messageId)}${qs}`, { signal });
   },
   async patch(messageId: string, patch: FlagPatch): Promise<void> {
     if (import.meta.env.VITE_MOCK === '1') {

@@ -5,6 +5,10 @@
   var frameId = root.getAttribute('data-smail-frame-id') || '';
   var smartDark = root.getAttribute('data-smail-dark') === '1';
   var lastHeight = 0;
+  var consecutiveGrowth = 0;
+  var lastGrowthRatio = null;
+  var growthLocked = false;
+  var rafId = 0;
 
   function parseRgba(str) {
     if (!str || str === 'transparent') return null;
@@ -51,13 +55,17 @@
       if (bg && bg.a > 0.05) {
         var bgm = colorMetrics(bg);
         if (bgm.sat >= 0.35 && bgm.lum >= 0.18 && bgm.lum <= 0.72) {
-          // 中等亮度、高饱和度品牌色块/按钮保持不变
           isBrandBlock = true;
           el.setAttribute('data-smail-brand', '1');
         } else if (bgm.lum > 0.6) {
-          var targetBg = el.tagName === 'TABLE' || el.tagName === 'TD' || el.tagName === 'TH' || el.tagName === 'PRE' || el.tagName === 'BLOCKQUOTE'
-            ? '#1C2330'
-            : '#151A23';
+          var targetBg =
+            el.tagName === 'TABLE' ||
+            el.tagName === 'TD' ||
+            el.tagName === 'TH' ||
+            el.tagName === 'PRE' ||
+            el.tagName === 'BLOCKQUOTE'
+              ? '#1C2330'
+              : '#151A23';
           el.style.setProperty('background-color', targetBg, 'important');
         }
       }
@@ -131,7 +139,7 @@
           var expanded = toggleBtn.getAttribute('aria-expanded') === 'true';
           toggleBtn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
           quoteBox.style.display = expanded ? 'none' : 'block';
-          reportHeight();
+          scheduleReport();
         });
       })(btn, body);
     }
@@ -139,16 +147,58 @@
 
   function measureHeight() {
     if (!document.body) return 80;
+    var docScroll = root.scrollHeight || 0;
     var bodyScroll = document.body.scrollHeight || 0;
     var bodyRect = Math.ceil(document.body.getBoundingClientRect().height || 0);
-    var h = Math.max(bodyScroll, bodyRect);
-    return Math.min(Math.max(Math.ceil(h), 80), 40000);
+    var maxH = Math.max(docScroll, bodyScroll, bodyRect);
+
+    var scrollY = window.scrollY || root.scrollTop || 0;
+    var nodes = document.body.querySelectorAll('*');
+    for (var i = 0; i < nodes.length; i += 1) {
+      var el = nodes[i];
+      if (!el || el.scrollHeight <= el.clientHeight) continue;
+      var cs = window.getComputedStyle(el);
+      if (!cs) continue;
+      var ov = cs.overflow || '';
+      var ovY = cs.overflowY || '';
+      if ((ov && ov !== 'visible') || (ovY && ovY !== 'visible')) {
+        var rect = el.getBoundingClientRect();
+        var bottom = rect.top + scrollY + el.scrollHeight;
+        if (bottom > maxH) {
+          maxH = bottom;
+        }
+      }
+    }
+
+    return Math.min(Math.max(Math.ceil(maxH), 80), 40000);
   }
 
-  function reportHeight() {
+  function reportHeightNow() {
     if (!frameId || !window.parent || window.parent === window) return;
     var h = measureHeight();
+    if (growthLocked && h > lastHeight) return;
     if (h === lastHeight) return;
+
+    if (lastHeight > 0 && h > lastHeight) {
+      var ratio = (h - lastHeight) / lastHeight;
+      if (lastGrowthRatio !== null && Math.abs(ratio - lastGrowthRatio) <= 0.05) {
+        consecutiveGrowth += 1;
+      } else {
+        consecutiveGrowth = 1;
+      }
+      lastGrowthRatio = ratio;
+      if (consecutiveGrowth >= 5) {
+        growthLocked = true;
+        return;
+      }
+    } else {
+      consecutiveGrowth = 0;
+      lastGrowthRatio = null;
+      if (h < lastHeight) {
+        growthLocked = false;
+      }
+    }
+
     lastHeight = h;
     try {
       window.parent.postMessage({ type: 'smail-frame-height', id: frameId, height: h }, '*');
@@ -157,14 +207,26 @@
     }
   }
 
+  function scheduleReport() {
+    if (typeof window.requestAnimationFrame === 'function') {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(function () {
+        rafId = 0;
+        reportHeightNow();
+      });
+    } else {
+      reportHeightNow();
+    }
+  }
+
   function init() {
     setupQuoteFolding();
     applySmartDark();
-    reportHeight();
+    reportHeightNow();
 
     if (typeof ResizeObserver !== 'undefined') {
       var ro = new ResizeObserver(function () {
-        reportHeight();
+        scheduleReport();
       });
       ro.observe(root);
       if (document.body) ro.observe(document.body);
@@ -173,14 +235,14 @@
     var imgs = document.querySelectorAll('img');
     for (var i = 0; i < imgs.length; i += 1) {
       if (!imgs[i].complete) {
-        imgs[i].addEventListener('load', reportHeight);
-        imgs[i].addEventListener('error', reportHeight);
+        imgs[i].addEventListener('load', scheduleReport);
+        imgs[i].addEventListener('error', scheduleReport);
       }
     }
 
     window.addEventListener('load', function () {
       applySmartDark();
-      reportHeight();
+      scheduleReport();
     });
   }
 

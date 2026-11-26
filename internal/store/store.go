@@ -230,6 +230,7 @@ type UploadRepository interface {
 // SyncRepository 提供同步所需的轻量查询及原子写入。
 type SyncRepository interface {
 	PendingPreviews(context.Context, string, time.Time, int) ([]Message, error)
+	PendingBodies(context.Context, string, time.Time) ([]Message, error)
 	SavePreview(context.Context, Message) (bool, error)
 	// SaveMessages 在一个短事务中提交同步头部和联系人索引。
 	SaveMessages(context.Context, []Message) error
@@ -241,7 +242,10 @@ type SyncRepository interface {
 	RemoveMessageUIDs(context.Context, string, []uint32) error
 	SetMessageFlags(context.Context, string, Flags) error
 	SetMessageSubject(context.Context, string, string, string) error
-	SaveMessageBody(context.Context, Message, []Attachment) error
+	// SaveMessageBody 只更新仍存在的相同 UID 实例；恰已缓存时返回 false。
+	SaveMessageBody(context.Context, Message, []Attachment) (bool, error)
+	// RestoreMessage 只供写回失败回滚显式恢复本地快照。
+	RestoreMessage(context.Context, Message, []Attachment) error
 }
 
 type MessageUID struct {

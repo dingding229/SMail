@@ -277,7 +277,7 @@ func (m *Manager) batchGroup(ctx context.Context, c *imapclient.Client, g *batch
 				event.Kind = FlagsChanged
 				event.Flags = item.Flags
 			} else {
-				restoreErr = m.repo.SaveMessageBody(restore, item, snapshot.attachments)
+				restoreErr = m.repo.RestoreMessage(restore, item, snapshot.attachments)
 			}
 			if restoreErr == nil {
 				m.publish(restore, event)

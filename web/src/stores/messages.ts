@@ -6,11 +6,13 @@ import {
   type BatchAction,
   type FolderRole,
   type LatestOtp,
+  type MessageDetail,
   type MessageListParams,
   type MessageSummary,
 } from '@/api/client';
 import { messages as i18n } from '@/i18n/zh-CN';
 import { createOtpDismissTracker, getOtpCountdown } from '@/utils/otp';
+import { createLruCache } from '@/utils/reader';
 import { matchesListParams, type SseMessageUpdatedEvent } from '@/utils/sse';
 import { useAccountsStore } from './accounts';
 import { useFoldersStore } from './folders';
@@ -30,6 +32,107 @@ export const useMessagesStore = defineStore('messages', () => {
   const isScrolledDown = ref(false);
   const latestOtp = ref<LatestOtp | null>(null);
   const otpDismiss = createOtpDismissTracker();
+
+  // 邮件详情 LRU 缓存（最多 30 封）与空闲单并发预取
+  const detailCache = createLruCache<string, MessageDetail>(30);
+  let prefetchCancel: (() => void) | null = null;
+  let prefetchRunning = false;
+  let prefetchSeq = 0;
+
+  function detailCacheKey(id: string, allowRemoteImages: boolean): string {
+    return `${id}:${allowRemoteImages ? '1' : '0'}`;
+  }
+
+  function getCachedDetail(id: string, allowRemoteImages = false): MessageDetail | undefined {
+    return detailCache.get(detailCacheKey(id, allowRemoteImages));
+  }
+
+  function setCachedDetail(detail: MessageDetail, allowRemoteImages = false): void {
+    detailCache.set(detailCacheKey(detail.id, allowRemoteImages), detail);
+  }
+
+  function invalidateDetail(id: string): void {
+    detailCache.delete(detailCacheKey(id, false));
+    detailCache.delete(detailCacheKey(id, true));
+  }
+
+  function updateCachedDetail(
+    id: string,
+    patch: { flags?: Partial<MessageDetail['flags']>; otp?: MessageDetail['otp'] },
+  ): void {
+    for (const allow of [false, true]) {
+      const key = detailCacheKey(id, allow);
+      const cached = detailCache.get(key);
+      if (cached) {
+        if (patch.flags) {
+          cached.flags = { ...cached.flags, ...patch.flags };
+        }
+        if (patch.otp !== undefined) {
+          cached.otp = patch.otp;
+        }
+      }
+    }
+  }
+
+  function shouldSkipPrefetch(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    if (navigator.onLine === false) return true;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return true;
+    return false;
+  }
+
+  function scheduleIdle(fn: () => void): () => void {
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(() => fn(), { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(fn, 120);
+    return () => clearTimeout(timer);
+  }
+
+  function prefetchAdjacent(currentId: string, allowRemoteImages = false): void {
+    if (prefetchCancel) {
+      prefetchCancel();
+      prefetchCancel = null;
+    }
+    if (shouldSkipPrefetch()) return;
+
+    const idx = items.value.findIndex((m) => m.id === currentId);
+    if (idx < 0) return;
+
+    const candidates = [items.value[idx + 1]?.id, items.value[idx - 1]?.id].filter(
+      (id): id is string =>
+        Boolean(id) && !detailCache.has(detailCacheKey(id as string, allowRemoteImages)),
+    );
+    if (candidates.length === 0) return;
+
+    const seq = ++prefetchSeq;
+    prefetchCancel = scheduleIdle(() => {
+      prefetchCancel = null;
+      if (seq !== prefetchSeq || prefetchRunning || shouldSkipPrefetch()) return;
+
+      void (async () => {
+        prefetchRunning = true;
+        try {
+          for (const id of candidates) {
+            if (seq !== prefetchSeq || shouldSkipPrefetch()) break;
+            if (detailCache.has(detailCacheKey(id, allowRemoteImages))) continue;
+            try {
+              const data = await messagesApi.get(id, allowRemoteImages);
+              if (seq === prefetchSeq) {
+                setCachedDetail(data, allowRemoteImages);
+              }
+            } catch {
+              // 预取失败静默忽略
+            }
+          }
+        } finally {
+          prefetchRunning = false;
+        }
+      })();
+    });
+  }
 
   function syncLatestOtpFromMessage(msg: MessageSummary): void {
     const prefs = usePreferencesStore();
@@ -155,9 +258,11 @@ export const useMessagesStore = defineStore('messages', () => {
         }
       }
     }
+    updateCachedDetail(payload.id, { flags: payload.flags, otp: payload.otp });
   }
 
   function applyMessageDeleted(id: string): void {
+    invalidateDetail(id);
     if (latestOtp.value?.messageId === id) {
       latestOtp.value = null;
     }
@@ -231,6 +336,14 @@ export const useMessagesStore = defineStore('messages', () => {
       if (patch.flagged !== undefined) target.flags.flagged = patch.flagged;
       if (patch.folderId) {
         items.value = items.value.filter((m) => m.id !== id);
+        invalidateDetail(id);
+      } else {
+        updateCachedDetail(id, {
+          flags: {
+            ...(patch.seen !== undefined ? { seen: patch.seen } : {}),
+            ...(patch.flagged !== undefined ? { flagged: patch.flagged } : {}),
+          },
+        });
       }
       applyUnreadDeltas(deltas);
     }
@@ -280,6 +393,9 @@ export const useMessagesStore = defineStore('messages', () => {
 
     if (action === 'delete' || action === 'archive' || action === 'move' || action === 'markSpam') {
       items.value = items.value.filter((m) => !idSet.has(m.id));
+      for (const id of ids) {
+        invalidateDetail(id);
+      }
       if (latestOtp.value && idSet.has(latestOtp.value.messageId)) {
         latestOtp.value = null;
       }
@@ -289,10 +405,22 @@ export const useMessagesStore = defineStore('messages', () => {
     } else {
       for (const m of items.value) {
         if (!idSet.has(m.id)) continue;
-        if (action === 'markRead') m.flags.seen = true;
-        if (action === 'markUnread') m.flags.seen = false;
-        if (action === 'star') m.flags.flagged = true;
-        if (action === 'unstar') m.flags.flagged = false;
+        if (action === 'markRead') {
+          m.flags.seen = true;
+          updateCachedDetail(m.id, { flags: { seen: true } });
+        }
+        if (action === 'markUnread') {
+          m.flags.seen = false;
+          updateCachedDetail(m.id, { flags: { seen: false } });
+        }
+        if (action === 'star') {
+          m.flags.flagged = true;
+          updateCachedDetail(m.id, { flags: { flagged: true } });
+        }
+        if (action === 'unstar') {
+          m.flags.flagged = false;
+          updateCachedDetail(m.id, { flags: { flagged: false } });
+        }
       }
     }
 
@@ -344,5 +472,9 @@ export const useMessagesStore = defineStore('messages', () => {
     clearPendingNew,
     fetchLatestOtp,
     dismissLatestOtp,
+    getCachedDetail,
+    setCachedDetail,
+    invalidateDetail,
+    prefetchAdjacent,
   };
 });

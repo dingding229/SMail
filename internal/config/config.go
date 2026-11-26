@@ -33,6 +33,7 @@ type Config struct {
 	SyncInterval                             time.Duration
 	SyncInitialLimit                         int
 	IMAPWorkConnections                      int
+	DisableBodyPrefetch                      bool
 	IMAPTrace                                bool
 	AttachmentCacheBytes                     int64
 	UploadMaxBytes, SendMaxBytes             int64
@@ -134,6 +135,13 @@ func load(env func(string) string) (Config, error) {
 	c.IMAPWorkConnections, err = strconv.Atoi(get("SMAIL_IMAP_WORK_CONNECTIONS", "2"))
 	if err != nil || c.IMAPWorkConnections < 1 || c.IMAPWorkConnections > 2 {
 		return c, errors.New("SMAIL_IMAP_WORK_CONNECTIONS 必须为 1 或 2")
+	}
+	switch env("SMAIL_BODY_PREFETCH") {
+	case "", "1":
+	case "0":
+		c.DisableBodyPrefetch = true
+	default:
+		return c, errors.New("SMAIL_BODY_PREFETCH 必须为 0 或 1")
 	}
 	c.SyncInitialLimit, err = strconv.Atoi(get("SMAIL_SYNC_INITIAL_LIMIT", "500"))
 	if err != nil || c.SyncInitialLimit < 1 || c.SyncInitialLimit > 100000 {

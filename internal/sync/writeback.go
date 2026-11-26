@@ -224,7 +224,7 @@ func (m *Manager) relocate(ctx context.Context, id, destinationID string, remove
 	if err := perform(); err != nil {
 		restore, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		restoreErr := m.repo.SaveMessageBody(restore, item, attachments)
+		restoreErr := m.repo.RestoreMessage(restore, item, attachments)
 		if restoreErr == nil {
 			m.publish(restore, Event{Kind: MessageRestored, AccountID: item.AccountID, FolderID: source.ID, MessageID: id})
 			restoreErr = m.counts(restore, &source)

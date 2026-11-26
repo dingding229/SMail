@@ -39,9 +39,13 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 		if err != nil {
 			return synced, err
 		}
-		c, release, err := m.borrow(w.ctx, w, *a)
+		syncCtx, c, release, err := m.borrowBackground(w.ctx, w, *a, syncWork, true)
 		if err != nil {
 			unlock()
+			if errors.Is(err, errSyncYield) {
+				full = true
+				continue
+			}
 			return synced, err
 		}
 		if !c.Caps().Has(imap.CapIdle) {
@@ -49,7 +53,7 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 		}
 		if full {
 			var folders []store.Folder
-			folders, err = m.listFolders(w.ctx, *a, c)
+			folders, err = m.listFolders(syncCtx, *a, c)
 			if err == nil {
 				inbox = store.Folder{}
 				for _, f := range folders {
@@ -57,7 +61,7 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 						continue
 					}
 					var current mailboxSnapshot
-					current, err = m.syncFolder(w.ctx, c, &f)
+					current, err = m.syncFolder(syncCtx, c, &f)
 					if err != nil && mailboxGone(err) {
 						// LIST 后文件夹可能被另一个客户端移动或删除；下一轮 LIST 校对。
 						err = nil
@@ -74,10 +78,10 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 			nextOther = time.Now().Add(m.otherInterval(w.ctx))
 		} else if inbox.ID != "" {
 			var fresh store.Folder
-			fresh, err = m.repo.Folder(w.ctx, inbox.ID)
+			fresh, err = m.repo.Folder(syncCtx, inbox.ID)
 			if err == nil {
 				inbox = fresh
-				observed, err = m.syncFolder(w.ctx, c, &inbox)
+				observed, err = m.syncFolder(syncCtx, c, &inbox)
 			}
 			if mailboxGone(err) || errors.Is(err, store.ErrNotFound) {
 				release()
@@ -90,11 +94,16 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 		if err == nil {
 			m.mark(w, a, "ok", "", true)
 		}
+		yielded := context.Cause(syncCtx) == errSyncYield
 		if err != nil {
 			_ = c.Close()
 		}
 		release()
 		unlock()
+		if yielded {
+			full = true
+			continue
+		}
 		if err != nil {
 			return synced, err
 		}

@@ -102,3 +102,23 @@ func TestOutlookTenant(t *testing.T) {
 		}
 	}
 }
+
+func TestBodyPrefetchConfig(t *testing.T) {
+	for _, c := range []struct {
+		raw      string
+		off, bad bool
+	}{{"", false, false}, {"1", false, false}, {"0", true, false}, {"true", false, true}} {
+		cfg, err := load(func(key string) string {
+			switch key {
+			case "SMAIL_SECRET_KEY":
+				return strings.Repeat("01", 32)
+			case "SMAIL_BODY_PREFETCH":
+				return c.raw
+			}
+			return ""
+		})
+		if (err != nil) != c.bad || !c.bad && cfg.DisableBodyPrefetch != c.off {
+			t.Fatalf("配置 %q：预取开关解析错误", c.raw)
+		}
+	}
+}

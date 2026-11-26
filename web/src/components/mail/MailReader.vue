@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ApiError,
@@ -73,16 +73,29 @@ const recipientsExpanded = ref(false);
 const moveDialogOpen = ref(false);
 const previewAttachment = ref<Attachment | null>(null);
 
+let activeController: AbortController | null = null;
+let requestSeq = 0;
+
+const summary = computed<MessageSummary | null>(() =>
+  props.messageId ? (messagesStore.items.find((m) => m.id === props.messageId) ?? null) : null,
+);
+
+const headerSource = computed<MessageDetail | MessageSummary | null>(
+  () => detail.value ?? summary.value,
+);
+
 const account = computed(() =>
-  detail.value ? accountsStore.byId.get(detail.value.accountId) : undefined,
+  headerSource.value ? accountsStore.byId.get(headerSource.value.accountId) : undefined,
 );
 
 const accountFolders = computed(() =>
-  detail.value ? (foldersStore.byAccount.get(detail.value.accountId) ?? []) : [],
+  headerSource.value ? (foldersStore.byAccount.get(headerSource.value.accountId) ?? []) : [],
 );
 
 const currentFolder = computed(() =>
-  detail.value ? foldersStore.items.find((f) => f.id === detail.value?.folderId) : undefined,
+  headerSource.value
+    ? foldersStore.items.find((f) => f.id === headerSource.value?.folderId)
+    : undefined,
 );
 
 const isSentMessage = computed(() => currentFolder.value?.role === 'sent');
@@ -95,16 +108,18 @@ const htmlDarkOriginal = computed(
   () => isDarkTheme.value && preferencesStore.htmlDarkMode === 'original',
 );
 
-const senderInitial = computed(() => (detail.value ? getSenderInitial(detail.value.from) : '?'));
+const senderInitial = computed(() =>
+  headerSource.value ? getSenderInitial(headerSource.value.from) : '?',
+);
 const senderTone = computed(() =>
-  detail.value
-    ? getSenderAvatarTone(detail.value.from.address, false)
+  headerSource.value
+    ? getSenderAvatarTone(headerSource.value.from.address, false)
     : { bg: 'var(--color-bg-hover)', fg: 'var(--color-text-secondary)' },
 );
 
 const recipientSummary = computed(() =>
-  detail.value
-    ? formatRecipientSummary(detail.value.to, detail.value.cc, account.value?.email)
+  headerSource.value
+    ? formatRecipientSummary(headerSource.value.to, detail.value?.cc, account.value?.email)
     : '',
 );
 
@@ -138,21 +153,56 @@ function composeToAddress(addr: Address): void {
     query: {
       to: addr.address,
       toName: addr.name || undefined,
-      accountId: detail.value?.accountId,
+      accountId: headerSource.value?.accountId,
     },
   });
 }
 
 async function loadMessage(id: string | null, allowRemoteImages = false): Promise<void> {
+  const seq = ++requestSeq;
+  if (activeController) {
+    activeController.abort();
+    activeController = null;
+  }
+
   if (!id) {
     detail.value = null;
     threadItems.value = [];
+    loading.value = false;
+    error.value = null;
     return;
   }
+
+  const cached = messagesStore.getCachedDetail(id, allowRemoteImages);
+  if (cached) {
+    detail.value = cached;
+    loading.value = false;
+    error.value = null;
+    if (preferencesStore.markReadOnOpen && !cached.flags.seen) {
+      cached.flags.seen = true;
+      void messagesStore.patchOptimistic(cached.id, { seen: true });
+    }
+    if (props.standalone) {
+      void loadThread(id);
+    }
+    messagesStore.prefetchAdjacent(id, allowRemoteImages);
+    return;
+  }
+
+  // 立即清空上一封正文，使头部改用新邮件摘要渲染、正文区显示骨架屏
+  detail.value = null;
   loading.value = true;
   error.value = null;
+
+  const controller = new AbortController();
+  activeController = controller;
+
   try {
-    const data = await messagesApi.get(id, allowRemoteImages);
+    const data = await messagesApi.get(id, allowRemoteImages, controller.signal);
+    if (seq !== requestSeq || controller.signal.aborted) {
+      return;
+    }
+    messagesStore.setCachedDetail(data, allowRemoteImages);
     detail.value = data;
     if (preferencesStore.markReadOnOpen && !data.flags.seen) {
       data.flags.seen = true;
@@ -161,12 +211,32 @@ async function loadMessage(id: string | null, allowRemoteImages = false): Promis
     if (props.standalone) {
       void loadThread(id);
     }
+    messagesStore.prefetchAdjacent(id, allowRemoteImages);
   } catch (err) {
+    if (
+      seq !== requestSeq ||
+      controller.signal.aborted ||
+      (err instanceof ApiError && err.code === 'aborted') ||
+      (err instanceof Error && err.name === 'AbortError')
+    ) {
+      return;
+    }
     error.value = err instanceof ApiError ? err.message : messages.common.unknownError;
   } finally {
-    loading.value = false;
+    if (seq === requestSeq) {
+      loading.value = false;
+      if (activeController === controller) {
+        activeController = null;
+      }
+    }
   }
 }
+
+onBeforeUnmount(() => {
+  requestSeq += 1;
+  activeController?.abort();
+  activeController = null;
+});
 
 async function loadThread(id: string): Promise<void> {
   try {
@@ -191,30 +261,34 @@ watch(
 );
 
 function goCompose(mode: 'reply' | 'replyAll' | 'forward'): void {
-  if (!detail.value) return;
+  const cur = headerSource.value;
+  if (!cur) return;
   void router.push({
     path: '/compose',
-    query: { mode, replyToId: detail.value.id, accountId: detail.value.accountId },
+    query: { mode, replyToId: cur.id, accountId: cur.accountId },
   });
 }
 
 async function toggleStar(): Promise<void> {
-  if (!detail.value) return;
-  const next = !detail.value.flags.flagged;
-  detail.value.flags.flagged = next;
-  await messagesStore.patchOptimistic(detail.value.id, { flagged: next });
+  const cur = headerSource.value;
+  if (!cur) return;
+  const next = !cur.flags.flagged;
+  cur.flags.flagged = next;
+  await messagesStore.patchOptimistic(cur.id, { flagged: next });
 }
 
 async function markUnread(): Promise<void> {
-  if (!detail.value) return;
-  detail.value.flags.seen = false;
-  const ok = await messagesStore.patchOptimistic(detail.value.id, { seen: false });
+  const cur = headerSource.value;
+  if (!cur) return;
+  cur.flags.seen = false;
+  const ok = await messagesStore.patchOptimistic(cur.id, { seen: false });
   if (ok) toastStore.show('已标为未读', 'info');
 }
 
 async function handleArchive(): Promise<void> {
-  if (!detail.value) return;
-  const id = detail.value.id;
+  const cur = headerSource.value;
+  if (!cur) return;
+  const id = cur.id;
   const ok = await messagesStore.batchOptimistic([id], 'archive');
   if (ok) {
     toastStore.show('已归档邮件', 'success');
@@ -223,8 +297,9 @@ async function handleArchive(): Promise<void> {
 }
 
 async function handleDelete(): Promise<void> {
-  if (!detail.value) return;
-  const id = detail.value.id;
+  const cur = headerSource.value;
+  if (!cur) return;
+  const id = cur.id;
   const ok = await messagesStore.batchOptimistic([id], 'delete');
   if (ok) {
     toastStore.show('已移至回收站', 'info');
@@ -233,8 +308,9 @@ async function handleDelete(): Promise<void> {
 }
 
 async function handleMove(folderId: string): Promise<void> {
-  if (!detail.value) return;
-  const id = detail.value.id;
+  const cur = headerSource.value;
+  if (!cur) return;
+  const id = cur.id;
   moveDialogOpen.value = false;
   const ok = await messagesStore.patchOptimistic(id, { folderId });
   if (ok) {
@@ -254,22 +330,23 @@ const moreMenuItems = computed(() => {
     { id: 'viewRaw', label: '查看原文' },
     { id: 'print', label: '打印' },
   ];
-  if (!props.standalone && detail.value) {
+  if (!props.standalone && headerSource.value) {
     list.push({ id: 'viewThread', label: messages.reader.viewThread });
   }
   return list;
 });
 
 function onMoreAction(id: string): void {
-  if (!detail.value) return;
+  const cur = headerSource.value;
+  if (!cur) return;
   if (id === 'markUnread') void markUnread();
   else if (id === 'move') moveDialogOpen.value = true;
   else if (id === 'viewRaw') {
-    window.open(messagesApi.rawUrl(detail.value.id), '_blank', 'noopener,noreferrer');
+    window.open(messagesApi.rawUrl(cur.id), '_blank', 'noopener,noreferrer');
   } else if (id === 'print') {
     window.print();
   } else if (id === 'viewThread') {
-    void router.push(`/message/${encodeURIComponent(detail.value.id)}`);
+    void router.push(`/message/${encodeURIComponent(cur.id)}`);
   }
 }
 </script>
@@ -284,13 +361,13 @@ function onMoreAction(id: string): void {
       />
     </div>
 
-    <div v-else-if="loading && !detail" class="reader-loading">
+    <div v-else-if="loading && !headerSource" class="reader-loading">
       <SSkeleton height="28px" width="70%" />
       <SSkeleton height="44px" width="100%" />
       <SSkeleton height="220px" width="100%" radius="var(--radius-md)" />
     </div>
 
-    <div v-else-if="error" class="reader-empty">
+    <div v-else-if="error && !headerSource" class="reader-empty">
       <SEmptyState icon="alert" :title="messages.inbox.errorTitle" :description="error">
         <template #action>
           <SButton variant="secondary" @click="loadMessage(messageId, false)">
@@ -300,7 +377,7 @@ function onMoreAction(id: string): void {
       </SEmptyState>
     </div>
 
-    <div v-else-if="detail" class="reader-content-col">
+    <div v-else-if="headerSource" class="reader-content-col">
       <!-- 桌面/平板顶部操作栏，手机端下沉为底部操作栏 -->
       <div class="reader-toolbar" role="toolbar" aria-label="邮件操作">
         <div class="toolbar-group toolbar-group--primary">
@@ -338,7 +415,7 @@ function onMoreAction(id: string): void {
 
         <div class="toolbar-group toolbar-group--secondary">
           <button
-            v-if="isDarkTheme && detail.html"
+            v-if="isDarkTheme && detail?.html"
             type="button"
             :class="[
               'dark-body-toggle',
@@ -365,7 +442,7 @@ function onMoreAction(id: string): void {
           </SIconButton>
           <SIconButton
             :label="messages.reader.star"
-            :active="Boolean(detail.flags.flagged)"
+            :active="Boolean(headerSource.flags.flagged)"
             @click="toggleStar"
           >
             <SIcon name="star" :size="17" />
@@ -377,9 +454,9 @@ function onMoreAction(id: string): void {
       <!-- 统一滚动阅读区 -->
       <div class="reader-scroll">
         <div class="reader-inner">
-          <!-- 邮件头部 -->
-          <header class="reader-header">
-            <h2 class="subject-title">{{ detail.subject || messages.reader.noSubject }}</h2>
+          <!-- 邮件头部（切换邮件时立即用列表摘要渲染，不等正文请求） -->
+          <header class="reader-header" data-testid="reader-header">
+            <h2 class="subject-title">{{ headerSource.subject || messages.reader.noSubject }}</h2>
 
             <div class="sender-row">
               <div class="sender-left">
@@ -392,14 +469,16 @@ function onMoreAction(id: string): void {
                 </div>
                 <div class="sender-info">
                   <div class="sender-line">
-                    <span class="sender-name">{{ detail.from.name || detail.from.address }}</span>
+                    <span class="sender-name">{{
+                      headerSource.from.name || headerSource.from.address
+                    }}</span>
                     <button
                       type="button"
                       class="addr-link mono"
-                      :title="`写信给 ${detail.from.address}`"
-                      @click="composeToAddress(detail.from)"
+                      :title="`写信给 ${headerSource.from.address}`"
+                      @click="composeToAddress(headerSource.from)"
                     >
-                      &lt;{{ detail.from.address }}&gt;
+                      &lt;{{ headerSource.from.address }}&gt;
                     </button>
                   </div>
 
@@ -421,13 +500,13 @@ function onMoreAction(id: string): void {
               <div class="sender-right">
                 <time
                   class="meta-date tnum"
-                  :datetime="detail.date"
-                  :title="formatFullDateTime(detail.date)"
+                  :datetime="headerSource.date"
+                  :title="formatFullDateTime(headerSource.date)"
                 >
-                  {{ formatMailDate(detail.date) }}
+                  {{ formatMailDate(headerSource.date) }}
                 </time>
                 <SBadge variant="account" :dot-color="account?.color || 'var(--acc-cobalt)'">
-                  {{ account?.label || account?.email || detail.accountId }}
+                  {{ account?.label || account?.email || headerSource.accountId }}
                 </SBadge>
               </div>
             </div>
@@ -441,20 +520,24 @@ function onMoreAction(id: string): void {
               <div class="detail-row">
                 <dt>发件人</dt>
                 <dd>
-                  <button type="button" class="addr-chip" @click="composeToAddress(detail.from)">
-                    <span>{{ detail.from.name || detail.from.address }}</span>
-                    <span v-if="detail.from.name" class="mono addr-chip__email">
-                      &lt;{{ detail.from.address }}&gt;
+                  <button
+                    type="button"
+                    class="addr-chip"
+                    @click="composeToAddress(headerSource.from)"
+                  >
+                    <span>{{ headerSource.from.name || headerSource.from.address }}</span>
+                    <span v-if="headerSource.from.name" class="mono addr-chip__email">
+                      &lt;{{ headerSource.from.address }}&gt;
                     </span>
                   </button>
                 </dd>
               </div>
 
-              <div v-if="detail.to?.length" class="detail-row">
+              <div v-if="headerSource.to?.length" class="detail-row">
                 <dt>收件人</dt>
                 <dd class="addr-chip-list">
                   <button
-                    v-for="(addr, idx) in detail.to"
+                    v-for="(addr, idx) in headerSource.to"
                     :key="`to-${idx}-${addr.address}`"
                     type="button"
                     class="addr-chip"
@@ -466,7 +549,7 @@ function onMoreAction(id: string): void {
                 </dd>
               </div>
 
-              <div v-if="detail.cc?.length" class="detail-row">
+              <div v-if="detail?.cc?.length" class="detail-row">
                 <dt>抄送</dt>
                 <dd class="addr-chip-list">
                   <button
@@ -482,7 +565,7 @@ function onMoreAction(id: string): void {
                 </dd>
               </div>
 
-              <div v-if="isSentMessage && detail.bcc?.length" class="detail-row">
+              <div v-if="isSentMessage && detail?.bcc?.length" class="detail-row">
                 <dt>密送</dt>
                 <dd class="addr-chip-list">
                   <button
@@ -516,16 +599,19 @@ function onMoreAction(id: string): void {
 
               <div class="detail-row">
                 <dt>日期</dt>
-                <dd class="mono">{{ formatFullDateTime(detail.date) }}</dd>
+                <dd class="mono">{{ formatFullDateTime(headerSource.date) }}</dd>
               </div>
             </dl>
           </header>
 
           <!-- 验证码卡片（T-36，正文上方独立展示） -->
-          <OtpCard v-if="preferencesStore.otpExtraction && detail.otp" :otp="detail.otp" />
+          <OtpCard
+            v-if="preferencesStore.otpExtraction && headerSource.otp"
+            :otp="headerSource.otp"
+          />
 
           <!-- 外部图片拦截提示条 -->
-          <div v-if="detail.hasRemoteImages" class="remote-banner" role="status">
+          <div v-if="detail?.hasRemoteImages" class="remote-banner" role="status">
             <div class="remote-banner__text">
               <SIcon name="shield" :size="16" />
               <span>{{ messages.reader.blockedImages }}</span>
@@ -535,19 +621,48 @@ function onMoreAction(id: string): void {
             </SButton>
           </div>
 
-          <!-- 正文：无灰框，直接对齐阅读区 -->
+          <!-- 正文：加载中显示骨架屏，加载完成无灰框直接对齐阅读区 -->
           <div class="reader-body">
-            <SafeHtmlFrame
-              v-if="detail.html"
-              :html="detail.html"
-              :dark-smart="htmlDarkSmart"
-              :dark-original="htmlDarkOriginal"
-            />
-            <PlainTextBody v-else :text="detail.text || ''" />
+            <div
+              v-if="loading && !detail"
+              class="reader-body-skeleton"
+              data-testid="reader-body-skeleton"
+              aria-busy="true"
+              aria-label="正在加载邮件正文"
+            >
+              <SSkeleton height="16px" width="92%" />
+              <SSkeleton height="16px" width="84%" />
+              <SSkeleton height="16px" width="96%" />
+              <SSkeleton height="16px" width="68%" />
+              <SSkeleton height="120px" width="100%" radius="var(--radius-md)" />
+            </div>
+
+            <SEmptyState
+              v-else-if="error && !detail"
+              icon="alert"
+              :title="messages.inbox.errorTitle"
+              :description="error"
+            >
+              <template #action>
+                <SButton variant="secondary" @click="loadMessage(messageId, false)">
+                  {{ messages.inbox.retry }}
+                </SButton>
+              </template>
+            </SEmptyState>
+
+            <template v-else-if="detail">
+              <SafeHtmlFrame
+                v-if="detail.html"
+                :html="detail.html"
+                :dark-smart="htmlDarkSmart"
+                :dark-original="htmlDarkOriginal"
+              />
+              <PlainTextBody v-else :text="detail.text || ''" />
+            </template>
           </div>
 
           <!-- 附件列表（正文下方） -->
-          <section v-if="detail.attachments && detail.attachments.length > 0" class="attach-box">
+          <section v-if="detail?.attachments && detail.attachments.length > 0" class="attach-box">
             <h3 class="attach-heading">
               {{ messages.reader.attachmentsTitle(detail.attachments.length) }}
             </h3>
@@ -984,6 +1099,13 @@ function onMoreAction(id: string): void {
 .reader-body {
   width: 100%;
   min-width: 0;
+}
+
+.reader-body-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
 }
 
 .attach-box {

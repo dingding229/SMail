@@ -119,7 +119,7 @@ func run() error {
 		notifier.Notify(ctx, mailsync.Event{Kind: mailsync.AccountStatusChanged, AccountID: a.ID, Status: a.Status, LastError: a.LastError})
 	})
 	manager := mailsync.New(ctx, repo, accounts.OpenIMAP, mailsync.Config{
-		InitialLimit: cfg.SyncInitialLimit, WorkConnections: cfg.IMAPWorkConnections, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, ProviderID: accounts.ProviderID, Notifier: notifier,
+		InitialLimit: cfg.SyncInitialLimit, WorkConnections: cfg.IMAPWorkConnections, DisableBodyPrefetch: cfg.DisableBodyPrefetch, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, ProviderID: accounts.ProviderID, Notifier: notifier,
 	}, logger)
 	accounts.SetSyncControl(manager)
 	if err := manager.Start(); err != nil {

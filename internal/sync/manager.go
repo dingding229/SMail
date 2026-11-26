@@ -27,12 +27,13 @@ type Repository interface {
 type Connector func(context.Context, store.Account, func()) (*imapclient.Client, error)
 
 type Config struct {
-	InitialLimit    int
-	WorkConnections int
-	InboxInterval   time.Duration
-	Notifier        Notifier
-	HasQuirk        func(store.Account, string) bool
-	ProviderID      func(store.Account) string
+	InitialLimit        int
+	WorkConnections     int
+	DisableBodyPrefetch bool
+	InboxInterval       time.Duration
+	Notifier            Notifier
+	HasQuirk            func(store.Account, string) bool
+	ProviderID          func(store.Account) string
 }
 
 type Manager struct {

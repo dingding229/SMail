@@ -107,7 +107,7 @@ func TestQQFetchReplay(t *testing.T) {
 	connect := func(ctx context.Context, a store.Account, notify func()) (*imapclient.Client, error) {
 		return mailimap.Open(ctx, transport.Dialer{AllowLoopback: true}, a.IMAP, transport.Credentials{Username: "fixture", Password: "fixture-only"}, mailimap.Options{OnUpdate: notify})
 	}
-	m := New(ctx, db, connect, Config{}, testLogger())
+	m := New(ctx, db, connect, Config{DisableBodyPrefetch: true}, testLogger())
 	must(t, m.Start())
 	t.Cleanup(func() { _ = m.Stop(context.Background()) })
 	waitUntil(t, 2*time.Second, func() bool { fresh, err := db.Account(ctx, a.ID); return err == nil && fresh.Status == "ok" })

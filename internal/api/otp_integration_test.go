@@ -63,7 +63,7 @@ func TestOTPPreviewIntegration(t *testing.T) {
 	dep := composeDependencies(t, db)
 	bus := events.New()
 	t.Cleanup(bus.Close)
-	manager := mailsync.New(ctx, db, dep.accounts.OpenIMAP, mailsync.Config{Notifier: events.NewNotifier(bus, db)}, dep.logger)
+	manager := mailsync.New(ctx, db, dep.accounts.OpenIMAP, mailsync.Config{Notifier: events.NewNotifier(bus, db), DisableBodyPrefetch: true}, dep.logger)
 	mustMail(t, manager.Start())
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

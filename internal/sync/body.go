@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
@@ -63,57 +64,107 @@ func (m *Manager) FetchBody(ctx context.Context, messageID string) (store.Messag
 	return m.joinBody(ctx, messageID)
 }
 
-func (m *Manager) fetchBody(ctx context.Context, messageID string) (store.Message, error) {
+type bodyTiming struct {
+	gate, slot, pool, connect, selectMailbox, fetch, decode, save time.Duration
+	connection                                                    string
+}
+
+func (m *Manager) fetchBody(ctx context.Context, messageID string) (out store.Message, err error) {
+	began := time.Now()
+	tm := bodyTiming{connection: "none"}
+	defer func() {
+		outcome := "ok"
+		if err != nil {
+			outcome = "failed"
+		}
+		m.log.DebugContext(ctx, "邮件正文拉取分段耗时", "result", outcome, "total", time.Since(began), "gate_wait", tm.gate, "gate_used", false,
+			"slot_wait", tm.slot, "pool_lookup", tm.pool, "connection", tm.connection, "connect_login", tm.connect, "select", tm.selectMailbox,
+			"fetch", tm.fetch, "decode", tm.decode, "save", tm.save)
+	}()
 	item, err := m.repo.Message(ctx, messageID)
 	if err != nil || item.BodyFetched {
-		return item, err
+		return item, bodyStale(err)
 	}
-	ctx, finish, err := m.foreground(ctx, item.AccountID)
+	// IMAP PEEK 不改旗标；持久化阶段以同一邮件的 UID 身份做原子条件更新。
+	ctx, finish, err := m.foregroundMode(ctx, item.AccountID, false)
 	if err != nil {
 		return store.Message{}, err
 	}
 	defer finish()
-	item, err = m.repo.Message(ctx, messageID)
-	if err != nil || item.BodyFetched {
-		return item, err
-	}
 	if item.Size > maxBodySize {
 		return store.Message{}, ErrBodyTooLarge
 	}
-	c, _, closeClient, err := m.openMessage(ctx, item, true)
+	c, _, release, err := m.openMessageTimed(ctx, item, true, &tm)
 	if err != nil {
-		return store.Message{}, err
+		return store.Message{}, bodyStale(err)
 	}
-	defer closeClient()
-	section := &imap.FetchItemBodySection{Peek: true, Partial: &imap.SectionPartial{Size: maxBodySize + 1}}
-	found, err := c.Fetch(imap.UIDSetNum(imap.UID(item.UID)), &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{section}}).Collect()
+	start := time.Now()
+	bodies, err := readBodyBatch(c, []imap.UID{imap.UID(item.UID)}, maxBodySize)
+	tm.fetch = time.Since(start)
+	release()
 	if err != nil {
-		return store.Message{}, err
+		return store.Message{}, bodyStale(err)
 	}
-	if len(found) != 1 {
+	raw, ok := bodies[imap.UID(item.UID)]
+	if !ok {
 		return store.Message{}, ErrStale
 	}
-	raw := found[0].FindBodySection(section)
-	if len(raw) == 0 {
-		return store.Message{}, ErrStale
-	}
-	if len(raw) > maxBodySize {
+	if raw == nil {
 		return store.Message{}, ErrBodyTooLarge
 	}
+	prefs, prefsErr := settings.Read(ctx, m.repo)
+	start = time.Now()
 	attachments, err := decodeBody(&item, raw)
+	if err == nil {
+		extractPreviewOTP(&item, item.Text, prefsErr == nil && prefs.OTPExtraction)
+	}
+	tm.decode = time.Since(start)
 	if err != nil {
 		return store.Message{}, err
 	}
-	values, readErr := settings.Read(ctx, m.repo)
-	setPreview(&item, item.Text, readErr == nil && values.OTPExtraction)
-	if err := m.repo.SaveMessageBody(ctx, item, attachments); err != nil {
+	start = time.Now()
+	err = m.saveFetchedBody(ctx, item, attachments)
+	tm.save = time.Since(start)
+	if err != nil {
 		return store.Message{}, err
 	}
-	m.publish(ctx, Event{Kind: PreviewChanged, AccountID: item.AccountID, FolderID: item.FolderID, MessageID: item.ID, Snippet: item.Snippet, OTP: item.OTP})
-	return item, nil
+	// 合并返回同期 PATCH 更新的 Flags，或另一个任务已经保存的正文。
+	current, err := m.repo.Message(ctx, messageID)
+	if err == nil && (current.UIDValidity != item.UIDValidity || current.UID != item.UID || current.FolderID != item.FolderID) {
+		err = ErrStale
+	}
+	return current, bodyStale(err)
+}
+
+func (m *Manager) saveFetchedBody(ctx context.Context, item store.Message, attachments []store.Attachment) error {
+	saved, err := m.repo.SaveMessageBody(ctx, item, attachments)
+	if err != nil {
+		return bodyStale(err)
+	}
+	if saved {
+		if item.OTP != nil {
+			folder, lookupErr := m.repo.Folder(ctx, item.FolderID)
+			if lookupErr != nil || folder.Role != store.RoleInbox && folder.Role != store.RoleSpam {
+				item.OTP = nil
+			}
+		}
+		m.publish(ctx, Event{Kind: PreviewChanged, AccountID: item.AccountID, FolderID: item.FolderID, MessageID: item.ID, Snippet: item.Snippet, OTP: item.OTP})
+	}
+	return nil
+}
+
+func bodyStale(err error) error {
+	if errors.Is(err, store.ErrNotFound) || mailboxGone(err) {
+		return ErrStale
+	}
+	return err
 }
 
 func (m *Manager) openMessage(ctx context.Context, item store.Message, readonly bool) (*imapclient.Client, store.Folder, func(), error) {
+	return m.openMessageTimed(ctx, item, readonly, nil)
+}
+
+func (m *Manager) openMessageTimed(ctx context.Context, item store.Message, readonly bool, tm *bodyTiming) (*imapclient.Client, store.Folder, func(), error) {
 	a, err := m.repo.Account(ctx, item.AccountID)
 	if err != nil {
 		return nil, store.Folder{}, nil, err
@@ -125,19 +176,28 @@ func (m *Manager) openMessage(ctx context.Context, item store.Message, readonly 
 	if !a.Enabled {
 		return nil, folder, nil, ErrInactive
 	}
-	c, closeClient, err := m.borrowForeground(ctx, a)
+	if folder.UIDValidity != 0 && folder.UIDValidity != item.UIDValidity {
+		return nil, folder, nil, ErrStale
+	}
+	w, _ := ctx.Value(workerKey{}).(*worker)
+	c, release, err := m.borrowTimed(ctx, w, a, tm)
 	if err != nil {
 		return nil, folder, nil, err
 	}
+	// 复用已登录连接，但每次重新 EXAMINE/SELECT，核对远端邮箱代际。
+	start := time.Now()
 	sel, err := c.Select(folder.Path, &imap.SelectOptions{ReadOnly: readonly}).Wait()
+	if tm != nil {
+		tm.selectMailbox = time.Since(start)
+	}
 	if err == nil && sel.UIDValidity != item.UIDValidity {
 		err = ErrStale
 	}
 	if err != nil {
-		closeClient()
+		release()
 		return nil, folder, nil, err
 	}
-	return c, folder, closeClient, nil
+	return c, folder, release, nil
 }
 
 func decodeBody(item *store.Message, raw []byte) ([]store.Attachment, error) {

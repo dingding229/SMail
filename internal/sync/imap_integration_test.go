@@ -50,7 +50,7 @@ func TestIMAPSyncIntegration(t *testing.T) {
 	db := testDB(t)
 	must(t, db.SaveAccount(ctx, a))
 	record := &Recorder{}
-	m := New(ctx, db, connect, Config{InitialLimit: 500, InboxInterval: 5 * time.Minute, Notifier: record}, testLogger())
+	m := New(ctx, db, connect, Config{DisableBodyPrefetch: true, InitialLimit: 500, InboxInterval: 5 * time.Minute, Notifier: record}, testLogger())
 	trashPath := ""
 	ownTrash := false
 	t.Cleanup(func() {

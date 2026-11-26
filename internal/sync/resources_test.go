@@ -122,11 +122,11 @@ func TestPreviewYieldsToForegroundOnLastSlot(t *testing.T) {
 	defer cancel()
 	preview, interrupt := context.WithCancelCause(ctx)
 	defer interrupt(nil)
-	release, err := p.workSlot(preview, interrupt)
+	release, err := p.claimWork(preview, summaryWork, interrupt, false)
 	must(t, err)
 	opened := make(chan error, 1)
 	go func() {
-		free, err := p.workSlot(ctx, nil)
+		free, err := p.claimWork(ctx, foregroundWork, nil, true)
 		if err == nil {
 			free()
 		}

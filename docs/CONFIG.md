@@ -18,6 +18,7 @@
 | `SMAIL_ALLOW_LOOPBACK_MAIL` | `false` | 在隔离测试环境设为 `true`，允许 IMAP/SMTP 拨号到 IPv4/IPv6 环回地址；不放开链路本地地址或云元数据地址。 |
 | `SMAIL_SYNC_INITIAL_LIMIT` | `500` | 每个文件夹首次同步或 UIDVALIDITY 重建时，最多拉取最近的 N 封邮件头部；允许 `1`–`100000`。 |
 | `SMAIL_IMAP_WORK_CONNECTIONS` | `2` | 每账户同步、正文、原文、附件及写回共用的 IMAP 工作连接上限，可设为 `1` 或 `2`。支持 IDLE 的账户另使用一条专用连接；空闲工作连接 2 分钟后关闭。 |
+| `SMAIL_BODY_PREFETCH` | `1` | 后台正文预取开关，设 `0` 只关闭完整正文预取，不影响列表摘要或按需读取。 |
 | `SMAIL_SYNC_INTERVAL` | `2m` | 不支持 IMAP IDLE 时的 INBOX 轮询间隔，最短 `1s`。 |
 | `SMAIL_ATTACHMENT_CACHE_MIB` | `256` | `$SMAIL_DATA_DIR/attachments/` 的附件 LRU 缓存上限，范围 1–16384 MiB。单附件上限 32 MiB；单文件超过配置容量时可下载但不入缓存。 |
 | `SMAIL_UPLOAD_MAX_MIB` | `25` | 单个临时上传附件的大小上限，范围 1–256 MiB。 |
@@ -142,3 +143,15 @@ OAuth 客户端可由已登录管理员通过设置保存。某服务商的环�
 后台优先提交邮件头，再按文件夹分批补摘要：取列表前 200 封与最近 30 天收到的邮件的并集，每批至多 50 封。只用 `BODY.PEEK` 拉取第一段合适的纯文本（无纯文本则取 HTML）的前 4 KiB，不改变已读状态；已缓存正文直接复用。升级前已归档邮件缺少服务器收信时间时用邮件日期回填。已处理的摘要不会仅因重新开启验证码提取而全部重扫；后续同步或新增的按需正文读取仍会提取。
 
 共享测试邮局验证沿用上面的 Go 容器命令，执行 `go test -tags=integration -run '^TestOTPPreviewIntegration$' -count=1 -v ./internal/api`。测试仅投递并清理自己的三封邮件；过期断言通过测试时钟推进，不修改共享服务器时间。
+
+### 首次打开邮件与后台正文预取
+
+按收信时间取收件箱最新 50 封，只预取已补摘要的邮件，跳过超过 7 天、超过 2 MiB 或正文已缓存的邮件。后台每次用 `BODY.PEEK[]` 批量读取最多 10 封；解析后写入正文和附件元数据，不额外保存附件内容。已预取完成的邮件首次打开直接读缓存；邮件未预取或超出范围时仍按需拉取。
+
+正文读取不等待账户写锁。IMAP 工作槽按前台请求、主同步、摘要、正文预取的顺序分配；槽位全部占用时，较高优先级可中止较低优先级的后台连接。读正文时复用已登录连接，但每次仍校验远端文件夹的 UIDVALIDITY。前台写回不会被这些任务中止。
+
+设置 `SMAIL_LOG_LEVEL=debug` 即可看到「邮件正文拉取分段耗时」，不必开启 IMAP 协议追踪。`gate_used=false` 表示绕过账户写锁；`slot_wait` 是工作槽排队，`pool_lookup` 是池内查找，`connection` 区分新建和复用，另有 `connect_login`、`select`、`fetch`、`decode`、`save`。日志不含邮件内容、地址或凭据。用合成邮件复现：
+
+```sh
+scripts/remote.sh go 'go test -count=1 -v -run "^(TestBodyPhaseTimingsColdAndReused|TestForegroundBodyPreemptsBackground|TestFirstMessageGETUsesPrefetchedBody)$" ./internal/sync ./internal/api'
+```

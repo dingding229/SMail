@@ -95,7 +95,7 @@ func (m *Manager) syncFolderWithLive(ctx context.Context, c *imapclient.Client, 
 		return seen, err
 	}
 	for _, id := range removed {
-		m.publish(ctx, Event{Kind: MessageRemoved, AccountID: f.AccountID, FolderID: f.ID, MessageID: id})
+		m.publish(context.WithoutCancel(ctx), Event{Kind: MessageRemoved, AccountID: f.AccountID, FolderID: f.ID, MessageID: id})
 	}
 	if !f.SyncInitialized && len(uids) > m.cfg.InitialLimit {
 		uids = uids[len(uids)-m.cfg.InitialLimit:]
@@ -167,7 +167,7 @@ func (m *Manager) fetchSummaries(ctx context.Context, c *imapclient.Client, f st
 			return err
 		}
 		for _, mail := range batch {
-			m.publish(ctx, Event{Kind: NewMail, AccountID: f.AccountID, FolderID: f.ID, MessageID: mail.ID, LiveInbox: liveInbox})
+			m.publish(context.WithoutCancel(ctx), Event{Kind: NewMail, AccountID: f.AccountID, FolderID: f.ID, MessageID: mail.ID, LiveInbox: liveInbox})
 		}
 		if progress {
 			m.publish(ctx, Event{Kind: SyncProgress, AccountID: f.AccountID, FolderID: f.ID, Done: min(i+batchSize, len(pending)), Total: len(pending)})
@@ -196,7 +196,7 @@ func (m *Manager) fetchFlags(ctx context.Context, c *imapclient.Client, f store.
 			if err := m.repo.SetMessageFlags(ctx, previous.ID, newFlags); err != nil {
 				return err
 			}
-			m.publish(ctx, Event{Kind: FlagsChanged, AccountID: f.AccountID, FolderID: f.ID, MessageID: previous.ID, Flags: newFlags})
+			m.publish(context.WithoutCancel(ctx), Event{Kind: FlagsChanged, AccountID: f.AccountID, FolderID: f.ID, MessageID: previous.ID, Flags: newFlags})
 		}
 	}
 	return nil

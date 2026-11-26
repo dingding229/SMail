@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeRobustFrameHeight,
+  createHeightLoopGuard,
+  createLruCache,
   formatRecipientSummary,
   FRAME_HEIGHT_MSG_TYPE,
   FRAME_MAX_HEIGHT,
@@ -165,6 +168,64 @@ describe('阅读页 v2 工具函数', () => {
       expect(getAttachmentKind('budget.xlsx', 'application/vnd.ms-excel').kind).toBe('sheet');
       expect(getAttachmentKind('logs.tar.gz', 'application/gzip').kind).toBe('archive');
       expect(getAttachmentKind('unknown.bin', 'application/octet-stream').kind).toBe('other');
+    });
+  });
+
+  describe('鲁棒高度测量、防反馈循环与 LRU 缓存（T-38）', () => {
+    it('存在 height:100%+overflow:hidden 裁切容器时取其 rect.top + scrollY + scrollHeight', () => {
+      const h = computeRobustFrameHeight({
+        docScrollHeight: 160,
+        bodyScrollHeight: 160,
+        bodyRectHeight: 160,
+        scrollY: 0,
+        elements: [
+          {
+            overflow: 'hidden',
+            overflowY: 'hidden',
+            clientHeight: 160,
+            scrollHeight: 2040,
+            rectTop: 12,
+          },
+          {
+            overflow: 'visible',
+            overflowY: 'visible',
+            clientHeight: 100,
+            scrollHeight: 5000,
+            rectTop: 0,
+          },
+        ],
+      });
+      expect(h).toBe(2052);
+    });
+
+    it('连续 5 次按固定比例增长（如 vh 反馈循环）时停止继续增长', () => {
+      const guard = createHeightLoopGuard(5, 0.05);
+      // 首次初始化 200 -> 每次翻倍（ratio=1.0）
+      expect(guard.accept(200)).toBe(200);
+      expect(guard.accept(400)).toBe(400); // 1
+      expect(guard.accept(800)).toBe(800); // 2
+      expect(guard.accept(1600)).toBe(1600); // 3
+      expect(guard.accept(3200)).toBe(3200); // 4
+      // 第 5 次固定比例增长触发锁定，返回 null
+      expect(guard.accept(6400)).toBeNull();
+      expect(guard.isLocked()).toBe(true);
+      expect(guard.accept(12800)).toBeNull();
+    });
+
+    it('LRU 缓存超过上限时淘汰最久未访问条目', () => {
+      const cache = createLruCache<string, number>(3);
+      cache.set('a', 1);
+      cache.set('b', 2);
+      cache.set('c', 3);
+      // 访问 a 使其变为最近使用
+      expect(cache.get('a')).toBe(1);
+      // 插入 d 应淘汰 b
+      cache.set('d', 4);
+      expect(cache.has('b')).toBe(false);
+      expect(cache.has('a')).toBe(true);
+      expect(cache.has('c')).toBe(true);
+      expect(cache.has('d')).toBe(true);
+      expect(cache.size()).toBe(3);
     });
   });
 });

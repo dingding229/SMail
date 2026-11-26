@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"strings"
 	"time"
@@ -86,7 +87,7 @@ func (d *DB) SetMessageSubject(ctx context.Context, id, old, decoded string) err
 	return changed(d.db.ExecContext(ctx, `UPDATE messages SET subject=?,data=json_set(data,'$.Subject',?) WHERE id=? AND subject=?`, decoded, decoded, id, old))
 }
 
-func (d *DB) SaveMessageBody(ctx context.Context, m store.Message, attachments []store.Attachment) error {
+func (d *DB) RestoreMessage(ctx context.Context, m store.Message, attachments []store.Attachment) error {
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -95,18 +96,65 @@ func (d *DB) SaveMessageBody(ctx context.Context, m store.Message, attachments [
 	if err := saveMessage(ctx, tx, m); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM attachments WHERE message_id=?`, m.ID); err != nil {
+	if err := replaceBodyAttachments(ctx, tx, m.ID, attachments); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (d *DB) SaveMessageBody(ctx context.Context, m store.Message, attachments []store.Attachment) (bool, error) {
+	if !m.BodyFetched {
+		return false, store.ErrInvalid
+	}
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	key := []any{m.ID, m.AccountID, m.FolderID, m.UIDValidity, m.UID}
+	match := `id=? AND account_id=? AND folder_id=? AND uidvalidity=? AND uid=?`
+	code, expires := otpColumns(m)
+	// 不写 Flags、发送者、主题或其他同步字段，也不重新插入已经删除的邮件。
+	args := []any{m.Text, m.HasAttachments, m.Text, m.HTML, m.Snippet, m.HasRemoteImages, m.HasAttachments, code, expires}
+	result, err := tx.ExecContext(ctx, `UPDATE messages SET body=?,has_attachments=?,snippet_ready=1,
+ data=json_set(data,'$.Text',?,'$.HTML',?,'$.Snippet',?,'$.HasRemoteImages',json(CASE WHEN ? THEN 'true' ELSE 'false' END),
+ '$.HasAttachments',json(CASE WHEN ? THEN 'true' ELSE 'false' END),'$.BodyFetched',json('true')),
+ otp_code=CASE WHEN folder_role IN ('inbox','spam') THEN ? END,otp_expires_at=CASE WHEN folder_role IN ('inbox','spam') THEN ? END
+ WHERE `+match+` AND coalesce(json_extract(data,'$.BodyFetched'),0)=0`, append(args, key...)...)
+	if err != nil {
+		return false, mapped(err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if n == 0 {
+		var exists int
+		err = tx.QueryRowContext(ctx, `SELECT 1 FROM messages WHERE `+match, key...).Scan(&exists)
+		return false, mapped(err)
+	}
+	if err := replaceBodyAttachments(ctx, tx, m.ID, attachments); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func replaceBodyAttachments(ctx context.Context, tx *sql.Tx, id string, attachments []store.Attachment) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM attachments WHERE message_id=?`, id); err != nil {
 		return mapped(err)
 	}
 	for _, a := range attachments {
-		if a.MessageID != m.ID {
+		if a.MessageID != id {
 			return store.ErrInvalid
 		}
 		if err := saveAttachment(ctx, tx, a); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 const folderCountsSQL = `SELECT coalesce(sum(seen=0),0),count(*) FROM messages WHERE folder_id=?`

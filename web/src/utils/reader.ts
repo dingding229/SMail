@@ -4,6 +4,140 @@ export const FRAME_HEIGHT_MSG_TYPE = 'smail-frame-height';
 export const FRAME_MIN_HEIGHT = 80;
 export const FRAME_MAX_HEIGHT = 40000;
 
+export interface OverflowElementMetric {
+  overflow: string;
+  overflowY: string;
+  scrollHeight: number;
+  clientHeight: number;
+  rectTop: number;
+}
+
+export interface FrameMeasureSnapshot {
+  docScrollHeight: number;
+  bodyScrollHeight: number;
+  bodyRectHeight: number;
+  scrollY: number;
+  elements: OverflowElementMetric[];
+}
+
+/**
+ * 与 web/public/frame-helper.js 等价的纯函数高度计算：
+ * 取 documentElement.scrollHeight、body.scrollHeight、body.getBoundingClientRect().height
+ * 以及所有 overflow 非 visible 且 scrollHeight > clientHeight 元素的 rect.top + scrollY + scrollHeight 的最大值，
+ * 并约束在 80~40000 之间。
+ */
+export function computeRobustFrameHeight(snapshot: FrameMeasureSnapshot): number {
+  let maxH = Math.max(
+    snapshot.docScrollHeight || 0,
+    snapshot.bodyScrollHeight || 0,
+    Math.ceil(snapshot.bodyRectHeight || 0),
+  );
+
+  const scrollY = snapshot.scrollY || 0;
+  for (const el of snapshot.elements) {
+    const isNonVisible =
+      (el.overflow && el.overflow !== 'visible') || (el.overflowY && el.overflowY !== 'visible');
+    if (isNonVisible && el.scrollHeight > el.clientHeight) {
+      const bottom = el.rectTop + scrollY + el.scrollHeight;
+      if (bottom > maxH) {
+        maxH = bottom;
+      }
+    }
+  }
+
+  return Math.min(Math.max(Math.ceil(maxH), FRAME_MIN_HEIGHT), FRAME_MAX_HEIGHT);
+}
+
+/**
+ * 反馈循环检测器：若连续 5 次上报高度均在增长，且每次增量与上一次高度之比保持近似固定比例
+ * （典型如 100vh / 50vh 导致的反馈撑高），则锁定并停止继续增长。
+ */
+export function createHeightLoopGuard(maxConsecutive = 5, ratioTolerance = 0.05) {
+  let lastHeight = 0;
+  let consecutiveGrowth = 0;
+  let lastRatio: number | null = null;
+  let locked = false;
+
+  return {
+    accept(nextHeight: number): number | null {
+      const clamped = Math.min(Math.max(Math.ceil(nextHeight), FRAME_MIN_HEIGHT), FRAME_MAX_HEIGHT);
+      if (locked && clamped > lastHeight) {
+        return null;
+      }
+      if (clamped === lastHeight) {
+        return null;
+      }
+      if (lastHeight > 0 && clamped > lastHeight) {
+        const ratio = (clamped - lastHeight) / lastHeight;
+        if (lastRatio !== null && Math.abs(ratio - lastRatio) <= ratioTolerance) {
+          consecutiveGrowth += 1;
+        } else {
+          consecutiveGrowth = 1;
+        }
+        lastRatio = ratio;
+        if (consecutiveGrowth >= maxConsecutive) {
+          locked = true;
+          return null;
+        }
+      } else {
+        consecutiveGrowth = 0;
+        lastRatio = null;
+        if (clamped < lastHeight) {
+          locked = false;
+        }
+      }
+      lastHeight = clamped;
+      return clamped;
+    },
+    isLocked(): boolean {
+      return locked;
+    },
+  };
+}
+
+/**
+ * 简单 LRU 缓存（用于邮件详情缓存，默认上限 30 封）
+ */
+export function createLruCache<K, V>(maxSize = 30) {
+  const map = new Map<K, V>();
+
+  return {
+    get(key: K): V | undefined {
+      if (!map.has(key)) return undefined;
+      const val = map.get(key) as V;
+      map.delete(key);
+      map.set(key, val);
+      return val;
+    },
+    set(key: K, value: V): void {
+      if (map.has(key)) {
+        map.delete(key);
+      } else if (map.size >= maxSize) {
+        const oldest = map.keys().next().value;
+        if (oldest !== undefined) {
+          map.delete(oldest);
+        }
+      }
+      map.set(key, value);
+    },
+    has(key: K): boolean {
+      return map.has(key);
+    },
+    delete(key: K): void {
+      map.delete(key);
+    },
+    keys(): K[] {
+      return Array.from(map.keys());
+    },
+    clear(): void {
+      map.clear();
+    },
+    size(): number {
+      return map.size;
+    },
+  };
+}
+
 /**
  * 严格校验来自正文 iframe 的高度上报消息：
  * 必须匹配 event.source === iframe.contentWindow、type、id，并将高度约束在 80~40000。

@@ -84,6 +84,10 @@ func decodePreview(part *store.PreviewPart, raw []byte) string {
 
 func setPreview(item *store.Message, text string, enabled bool) {
 	item.Snippet = snippet(text)
+	extractPreviewOTP(item, text, enabled)
+}
+
+func extractPreviewOTP(item *store.Message, text string, enabled bool) {
 	item.OTP = nil
 	if enabled && (item.FolderRole == store.RoleInbox || item.FolderRole == store.RoleSpam) {
 		item.OTP, _ = otp.Extract(item.Subject, text, item.ReceiptTime())
@@ -139,6 +143,9 @@ func (m *Manager) runPreviews(w *worker) {
 				}
 			}
 			folders = next
+		}
+		if !m.cfg.DisableBodyPrefetch && w.ctx.Err() == nil {
+			m.prefetchInboxBodies(w)
 		}
 	}
 }

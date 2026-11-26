@@ -46,12 +46,21 @@ func testLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard,
 
 func fixtureServer(t *testing.T) (store.ServerConfig, Connector) {
 	t.Helper()
+	return instrumentedFixture(t, nil)
+}
+
+func instrumentedFixture(t *testing.T, wrap func(imapserver.Session) imapserver.Session) (store.ServerConfig, Connector) {
+	t.Helper()
 	mem := imapmemserver.New()
 	mem.AddUser(imapmemserver.NewUser("fixture", "fixture-only"))
 	server := imapserver.New(&imapserver.Options{
 		InsecureAuth: true, Logger: log.New(io.Discard, "", 0),
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
-			return mem.NewSession(), nil, nil
+			session := imapserver.Session(mem.NewSession())
+			if wrap != nil {
+				session = wrap(session)
+			}
+			return session, nil, nil
 		},
 	})
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -406,7 +415,7 @@ func TestSyncRepairsStoredEncodedSubject(t *testing.T) {
 	}
 	// 模拟升级前的缓存，包括已拉取的正文和附件。
 	first.Subject, first.Text, first.BodyFetched = encoded, "cached body", true
-	must(t, db.SaveMessageBody(ctx, first, []store.Attachment{{ID: "cached-part", MessageID: first.ID, Filename: "fixture.txt"}}))
+	must(t, db.RestoreMessage(ctx, first, []store.Attachment{{ID: "cached-part", MessageID: first.ID, Filename: "fixture.txt"}}))
 	_, err = m.syncFolder(ctx, c, &f)
 	must(t, err)
 	repaired, err := db.Message(ctx, first.ID)
