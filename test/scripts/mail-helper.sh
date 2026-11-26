@@ -3,7 +3,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 action=${1:-}; marker=${2:-}; folder=${3:-INBOX}; state=${4:-}
 case "$action" in
- send|send-xss|send-otp-zh|send-otp-en|send-otp-g|send-order|send-long) [ "$#" -eq 1 ] || exit 2; args="$action";;
+ send|send-xss|send-otp-zh|send-otp-en|send-otp-g|send-order|send-long|send-tall-html) [ "$#" -eq 1 ] || exit 2; args="$action";;
  clean|assert)
    case "$marker" in smail-t12-*) hex=${marker#smail-t12-};; *) echo '标记格式错误' >&2; exit 2;; esac
    case "$hex" in *[!0-9a-f]*|'') echo '标记格式错误' >&2; exit 2;; esac

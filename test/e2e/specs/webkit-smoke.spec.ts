@@ -25,4 +25,16 @@ test('WebKit iPhone 登录、列表、阅读、发信与 manifest', async ({ pag
   } finally { await mail('clean',marker,'INBOX'); }
 });
 
+test('WebKit：HTML 正文辅助脚本执行并按实际内容撑开 iframe', async ({ page, server, mailbox }) => {
+  void mailbox; const marker = await mail('send-tall-html');
+  const csp: string[] = []; page.on('console', (m) => { if (/Content Security Policy|Refused/i.test(m.text())) csp.push(m.text()); });
+  try {
+    await expect.poll(async () => { const r=await page.request.get(`${server.url}/api/v1/messages`,{params:{q:marker}}); return r.ok() && (await r.json()).items.some((m:{subject:string})=>m.subject.includes(marker)); }, { timeout: 30_000 }).toBe(true);
+    await page.goto('/inbox'); await page.locator('.mail-wrap').filter({hasText:marker}).locator('[role="option"]').click();
+    const iframe = page.locator('iframe[title="邮件正文"]'); await expect(iframe).toBeVisible();
+    await expect.poll(async () => (await iframe.boundingBox())?.height ?? 0, { timeout: 10_000 }).toBeGreaterThan(2000);
+    expect(csp, 'iframe 内不应出现 CSP 拦截').toEqual([]);
+  } finally { await mail('clean',marker,'INBOX'); }
+});
+
 test.skip('Web Push：需真实 iOS 安装态和系统权限，模拟 WebKit 不验证', async () => {});

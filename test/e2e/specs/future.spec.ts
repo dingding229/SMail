@@ -167,3 +167,14 @@ test('批量选择两封自建邮件并标为已读', async ({ page, server, mai
   } finally { await cleanup(first); if (second) await cleanup(second); }
 });
 
+
+test('HTML 正文 100% 高度加裁切时 iframe 按实际内容撑开', async ({ page, server, mailbox }) => {
+  void mailbox; const marker = await mail('send-tall-html');
+  try {
+    await openMarker(page, server.url, marker);
+    const iframe = page.locator('iframe[title="邮件正文"]'); await expect(iframe).toBeVisible();
+    await expect.poll(async () => (await iframe.boundingBox())?.height ?? 0, { timeout: 10_000 }).toBeGreaterThan(2000);
+    const end = page.frameLocator('iframe[title="邮件正文"]').locator('#tall-end');
+    await end.scrollIntoViewIfNeeded(); await expect(end).toBeVisible();
+  } finally { await cleanup(marker); }
+});

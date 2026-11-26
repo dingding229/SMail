@@ -43,7 +43,7 @@ def find(client, marker):
     return found
 
 def main():
-    if len(sys.argv) == 2 and sys.argv[1] in ("send", "send-xss", "send-otp-zh", "send-otp-en", "send-otp-g", "send-order", "send-long"):
+    if len(sys.argv) == 2 and sys.argv[1] in ("send", "send-xss", "send-otp-zh", "send-otp-en", "send-otp-g", "send-order", "send-long", "send-tall-html"):
         marker = "smail-t12-" + uuid.uuid4().hex
         if sys.argv[1] == "send-xss":
             msg = BytesParser(policy=policy.SMTP).parsebytes((Path(__file__).parent / "xss.eml").read_bytes())
@@ -57,7 +57,15 @@ def main():
         if sys.argv[1] != "send-xss":
             msg["Date"] = formatdate(localtime=False)
             bodies = {"send": "测试消息 " + marker, "send-long": ("测试长正文\n" * 400), "send-otp-zh": "您的登录验证码为 482913，6 分钟内有效。", "send-otp-en": "G-123456 is your Google verification code", "send-otp-g": "G-482913 is your Google verification code", "send-order": "您有一笔订单，订单号 795618。"}
-            msg.set_content(bodies[sys.argv[1]])
+            if sys.argv[1] == "send-tall-html":
+                rows = "".join('<p style="margin:0;height:40px">第 %d 行 TALL-LINE</p>' % i for i in range(60))
+                html = ('<html><head><style>html,body{height:100%!important;margin:0}</style></head><body>'
+                        '<div style="height:100%;overflow:hidden"><table width="100%" height="100%"><tr><td>'
+                        + rows + '<p id="tall-end">TALL-END</p></td></tr></table></div></body></html>')
+                msg.set_content("纯文本备选 " + marker)
+                msg.add_alternative(html, subtype="html")
+            else:
+                msg.set_content(bodies[sys.argv[1]])
         with smtplib.SMTP_SSL(HOST, 465, context=CTX, timeout=10) as smtp:
             smtp.login("bob@test.local", "testpass")
             smtp.send_message(msg)

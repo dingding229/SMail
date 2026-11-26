@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,14 +28,15 @@ func TestSecurityHeadersForStaticAPIAndMedia(t *testing.T) {
 	for name, value := range map[string]string{"index.html": `<script type="module" src="/assets/main.js"></script>`, "sw.js": "// worker", "assets/main.js": "// bundle"} {
 		mustMail(t, os.WriteFile(filepath.Join(dir, name), []byte(value), 0600))
 	}
+	spaWant := strings.Replace(spaCSP, "script-src 'self'", "script-src 'self' http://example.com/frame-helper.js https://example.com/frame-helper.js", 1)
 	for _, secure := range []bool{false, true} {
 		h := New(nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{WebDir: dir, SecureCookie: secure})
 		for _, row := range []struct {
 			path, cache, policy string
 			status              int
 		}{
-			{"/", "no-store", spaCSP, 200}, {"/spa/deep", "no-store", spaCSP, 200}, {"/sw.js", "no-store", spaCSP, 200},
-			{"/assets/main.js", "public, max-age=31536000, immutable", spaCSP, 200},
+			{"/", "no-store", spaWant, 200}, {"/spa/deep", "no-store", spaWant, 200}, {"/sw.js", "no-store", spaWant, 200},
+			{"/assets/main.js", "public, max-age=31536000, immutable", spaWant, 200},
 			{"/api", "no-store", apiCSP, 404}, {"/api/v1/health", "no-store", apiCSP, 200}, {"/api/v1/unknown", "no-store", apiCSP, 404},
 		} {
 			w := httptest.NewRecorder()
@@ -53,6 +55,28 @@ func TestSecurityHeadersForStaticAPIAndMedia(t *testing.T) {
 	for _, directive := range []string{"script-src 'self'", "style-src 'self' 'unsafe-inline'", "object-src 'none'", "frame-src 'self'", "frame-ancestors 'none'", "base-uri 'none'"} {
 		if !strings.Contains(spaCSP, directive+";") && !strings.HasSuffix(spaCSP, directive) {
 			t.Fatalf("缺少 CSP 指令 %s", directive)
+		}
+	}
+	// 辅助脚本完整地址：不可信来源的 X-Forwarded-Host 被忽略，非法 Host 不进入策略。
+	plain := httptest.NewRequest("GET", "/", nil)
+	plain.Host = "mail.test:8443"
+	plain.RemoteAddr = "203.0.113.9:5000"
+	plain.Header.Set("X-Forwarded-Host", "evil.test")
+	if got := spaPolicy(plain, nil); !strings.Contains(got, "script-src 'self' http://mail.test:8443/frame-helper.js https://mail.test:8443/frame-helper.js;") || strings.Contains(got, "evil.test") {
+		t.Fatalf("辅助脚本地址错误：%s", got)
+	}
+	proxied := httptest.NewRequest("GET", "/", nil)
+	proxied.Host = "127.0.0.1:8080"
+	proxied.RemoteAddr = "10.0.0.2:5000"
+	proxied.Header.Set("X-Forwarded-Host", "mail.example.org, other.test")
+	if got := spaPolicy(proxied, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}); !strings.Contains(got, "https://mail.example.org/frame-helper.js") || strings.Contains(got, "other.test") {
+		t.Fatalf("可信代理的 X-Forwarded-Host 未生效：%s", got)
+	}
+	for _, bad := range []string{"a.test; script-src *", "a.test 'unsafe-inline'", "", "a\"b"} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = bad
+		if got := spaPolicy(r, nil); got != spaCSP {
+			t.Fatalf("非法 Host 进入了 CSP：%q → %s", bad, got)
 		}
 	}
 	clock := time.Now()
