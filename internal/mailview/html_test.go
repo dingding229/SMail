@@ -128,17 +128,36 @@ func TestGoogleStyleSecurityAlert(t *testing.T) {
 	got, remote := NewRenderer(NewSigner([32]byte{})).Render("fixture", raw, nil, true, time.Now())
 	t.Logf("净化前：%s", raw)
 	t.Logf("净化后：%s", got)
-	for _, want := range []string{`width="600"`, "padding-top: 32px", "min-width: 200px", "border-bottom: 1px solid #dadce0", "display: inline-block", "padding: 10px 24px", "border-radius: 4px", "background: #1a73e8"} {
+	// 表格排版属性按白名单保留（居中、底色、间距），危险样式仍须去除。
+	for _, want := range []string{`width="600"`, `cellpadding="12"`, `cellspacing="0"`, `bgcolor="#ffffff"`, `align="center"`, `valign="top"`, "padding-top: 32px", "min-width: 200px", "border-bottom: 1px solid #dadce0", "display: inline-block", "padding: 10px 24px", "border-radius: 4px", "background: #1a73e8"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("安全布局未保留：%s", want)
 		}
 	}
-	for _, bad := range []string{"opacity", "position", "var(", "url(", "!important", "bgcolor", "cellpadding", "cellspacing", "align=", "valign="} {
+	for _, bad := range []string{"opacity", "position", "var(", "url(", "!important"} {
 		if strings.Contains(got, bad) {
 			t.Errorf("不允许的样式或旧属性：%s", bad)
 		}
 	}
 	if !remote {
 		t.Fatal("丢弃的背景图片应被识别为远程内容")
+	}
+}
+
+func TestTableLayoutAttributes(t *testing.T) {
+	raw := `<table align="center" width="580" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff">` +
+		`<tr valign="top"><td align="center" width="100%" height="40px" bgcolor="red">x</td></tr></table>` +
+		`<table align="javascript:alert(1)" width="100%;x:y" bgcolor="url(x)" cellpadding="9999" border="1 onload=x"><tr><td valign="expression(1)">y</td></tr></table>` +
+		`<p align="CENTER">z</p><img src="data:image/png;base64,AAAA" align="left" width="10%">`
+	got, _ := NewRenderer(NewSigner([32]byte{})).Render("fixture", raw, nil, true, time.Now())
+	for _, want := range []string{`align="center"`, `width="580"`, `cellpadding="0"`, `cellspacing="0"`, `border="0"`, `bgcolor="#ffffff"`, `valign="top"`, `width="100%"`, `height="40px"`, `bgcolor="red"`, `align="CENTER"`, `align="left"`, `width="10%"`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("应保留排版属性 %s：%s", want, got)
+		}
+	}
+	for _, bad := range []string{"javascript", "100%;x", "url(x)", "9999", "onload", "expression"} {
+		if strings.Contains(got, bad) {
+			t.Fatalf("非法取值 %q 未被过滤：%s", bad, got)
+		}
 	}
 }

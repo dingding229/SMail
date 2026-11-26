@@ -20,6 +20,13 @@ const pixel = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 var sizeDescriptor = regexp.MustCompile(`^(?:[1-9][0-9]{0,4}w|(?:[0-9]+\.)?[0-9]+x)$`)
 var dimension = regexp.MustCompile(`^[0-9]{1,5}$`)
 
+// 表格类老式排版属性：营销与系统通知邮件大量依赖它们居中和排版，只放行安全取值。
+var sizeAttr = regexp.MustCompile(`^[0-9]{1,5}(?:\.[0-9]{1,2})?(?:%|px)?$`)
+var alignValue = regexp.MustCompile(`^(?i:left|right|center|justify)$`)
+var valignValue = regexp.MustCompile(`^(?i:top|middle|bottom|baseline)$`)
+var htmlColor = regexp.MustCompile(`^(?:#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z]{3,20})$`)
+var smallNumber = regexp.MustCompile(`^[0-9]{1,3}$`)
+
 type Renderer struct {
 	signer *Signer
 	policy *bluemonday.Policy
@@ -31,7 +38,12 @@ func NewRenderer(signer *Signer) *Renderer {
 	p.SkipElementsContent("script", "style", "iframe", "object", "form", "svg", "math", "template", "noscript", "video", "audio")
 	p.AllowAttrs("href", "title", "target", "rel").OnElements("a")
 	p.AllowAttrs("src", "srcset", "alt", "title", "referrerpolicy").OnElements("img")
-	p.AllowAttrs("width", "height").Matching(dimension).OnElements("img", "table", "td", "th")
+	p.AllowAttrs("width", "height").Matching(sizeAttr).OnElements("img", "table", "td", "th", "col", "colgroup")
+	p.AllowAttrs("align").Matching(alignValue).OnElements("table", "thead", "tbody", "tfoot", "tr", "td", "th", "col", "colgroup", "caption", "div", "p", "center", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "img")
+	p.AllowAttrs("valign").Matching(valignValue).OnElements("thead", "tbody", "tfoot", "tr", "td", "th", "col", "colgroup")
+	p.AllowAttrs("bgcolor").Matching(htmlColor).OnElements("table", "tr", "td", "th")
+	p.AllowAttrs("cellpadding", "cellspacing").Matching(smallNumber).OnElements("table")
+	p.AllowAttrs("border").Matching(smallNumber).OnElements("table", "img")
 	p.AllowAttrs("colspan", "rowspan").Matching(dimension).OnElements("td", "th")
 	p.AllowAttrs("dir", "lang", "title").Globally()
 	p.AllowAttrs("class", "id").Matching(styleClass).Globally()
