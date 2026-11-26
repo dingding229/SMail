@@ -35,7 +35,10 @@ const cspOrigin = computed(() => {
   return 'http://localhost';
 });
 
-const helperScriptUrl = computed(() => `${cspOrigin.value}/frame-helper.js`);
+const helperScriptPath = computed(() => `${cspOrigin.value}/frame-helper.js`);
+const helperVersion =
+  typeof __FRAME_HELPER_VERSION__ === 'string' ? __FRAME_HELPER_VERSION__ : 'dev';
+const helperScriptUrl = computed(() => `${helperScriptPath.value}?v=${helperVersion}`);
 
 const frameKey = computed(() => `${frameId.value}-${props.darkSmart ? 'dark' : 'light'}`);
 
@@ -50,7 +53,7 @@ watch(
 const srcdoc = computed(() => {
   const scriptUrl = helperScriptUrl.value;
   // script-src 仅允许这一条完整 URL，严禁 'unsafe-inline' 与 'unsafe-hashes'
-  const csp = `default-src 'none'; script-src ${scriptUrl}; img-src ${cspOrigin.value} data:; style-src 'unsafe-inline'`;
+  const csp = `default-src 'none'; script-src ${helperScriptPath.value}; img-src ${cspOrigin.value} data:; style-src 'unsafe-inline'`;
   const darkAttr = props.darkSmart ? '1' : '0';
   const baseBg = props.darkSmart ? '#151A23' : '#ffffff';
   const baseFg = props.darkSmart ? '#E2E8F0' : '#111827';

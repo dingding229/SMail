@@ -69,6 +69,10 @@ func serveStaticFile(w http.ResponseWriter, r *http.Request, root, name string) 
 		w.Header().Set("Cache-Control", "no-store")
 	case strings.HasPrefix(name, "assets/"):
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	default:
+		// frame-helper.js、manifest、图标等文件名不带内容哈希，必须每次向服务器验证，
+		// 否则浏览器启发式缓存会让新版本迟迟不生效。
+		w.Header().Set("Cache-Control", "no-cache")
 	}
 	http.ServeContent(w, r, name, info.ModTime(), file)
 	return true

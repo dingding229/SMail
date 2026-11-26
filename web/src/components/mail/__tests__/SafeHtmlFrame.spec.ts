@@ -26,7 +26,9 @@ describe('SafeHtmlFrame 安全隔离与高度校验', () => {
     expect(srcdoc).toMatch(/script-src https?:\/\/[^\s;]+\/frame-helper\.js;/);
     expect(srcdoc).not.toMatch(/script-src[^;]*'unsafe-inline'/);
     expect(srcdoc).not.toMatch(/script-src[^;]*'unsafe-hashes'/);
-    expect(srcdoc).toMatch(/<script src="https?:\/\/[^"]+\/frame-helper\.js" defer><\/script>/);
+    expect(srcdoc).toMatch(
+      /<script src="https?:\/\/[^"]+\/frame-helper\.js\?v=[0-9a-f]{12}" defer><\/script>/,
+    );
     expect(srcdoc).toMatch(/img-src https?:\/\/[^\s;]+ data:/);
 
     wrapper.unmount();
