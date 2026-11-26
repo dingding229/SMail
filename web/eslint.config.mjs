@@ -22,8 +22,6 @@ export default tseslint.config(
       globals: {
         ...globals.browser,
         ...globals.node,
-        // vite.config.ts 的 define 注入：阅读页辅助脚本的内容哈希
-        __FRAME_HELPER_VERSION__: 'readonly',
       },
     },
     rules: {

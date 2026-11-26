@@ -25,7 +25,7 @@ test('WebKit iPhone 登录、列表、阅读、发信与 manifest', async ({ pag
   } finally { await mail('clean',marker,'INBOX'); }
 });
 
-test('WebKit：HTML 正文辅助脚本执行并按实际内容撑开 iframe', async ({ page, server, mailbox }) => {
+test('WebKit：HTML 正文按实际内容撑开 iframe', async ({ page, server, mailbox }) => {
   void mailbox; const marker = await mail('send-tall-html');
   const csp: string[] = []; page.on('console', (m) => { if (/Content Security Policy|Refused/i.test(m.text())) csp.push(m.text()); });
   try {
@@ -33,10 +33,6 @@ test('WebKit：HTML 正文辅助脚本执行并按实际内容撑开 iframe', as
     await page.goto('/inbox'); await page.locator('.mail-wrap').filter({hasText:marker}).locator('[role="option"]').click();
     const iframe = page.locator('iframe[title="邮件正文"]'); await expect(iframe).toBeVisible();
     await expect.poll(async () => (await iframe.boundingBox())?.height ?? 0, { timeout: 10_000 }).toBeGreaterThan(2000);
-    const src = await page.frameLocator('iframe[title="邮件正文"]').locator('script').first().getAttribute('src');
-    expect(src).toMatch(/\/frame-helper\.js\?v=[0-9a-f]{12}$/);
-    const head = await page.request.get(new URL('/frame-helper.js', server.url).toString());
-    expect(head.headers()['cache-control']).toBe('no-cache');
     expect(csp, 'iframe 内不应出现 CSP 拦截').toEqual([]);
   } finally { await mail('clean',marker,'INBOX'); }
 });

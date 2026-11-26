@@ -1,84 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  applySmartDarkToDocument,
   computeRobustFrameHeight,
-  createHeightLoopGuard,
   createLruCache,
   formatRecipientSummary,
-  FRAME_HEIGHT_MSG_TYPE,
-  FRAME_MAX_HEIGHT,
-  FRAME_MIN_HEIGHT,
   getAttachmentKind,
+  measureFrameDocumentHeight,
   parsePlainTextBlocks,
+  setupQuoteFoldingInDocument,
   tokenizePlainLine,
-  validateFrameHeightMessage,
 } from '@/utils/reader';
 
-describe('阅读页 v2 工具函数', () => {
-  describe('高度消息来源与边界校验', () => {
-    const fakeWin = {} as Window;
-    const otherWin = {} as Window;
-
-    it('拒绝伪造的 source、type、id 与非法高度', () => {
-      expect(
-        validateFrameHeightMessage(
-          { source: otherWin, data: { type: FRAME_HEIGHT_MSG_TYPE, id: 'f1', height: 500 } },
-          fakeWin,
-          'f1',
-        ),
-      ).toBeNull();
-
-      expect(
-        validateFrameHeightMessage(
-          { source: fakeWin, data: { type: 'other-type', id: 'f1', height: 500 } },
-          fakeWin,
-          'f1',
-        ),
-      ).toBeNull();
-
-      expect(
-        validateFrameHeightMessage(
-          { source: fakeWin, data: { type: FRAME_HEIGHT_MSG_TYPE, id: 'wrong', height: 500 } },
-          fakeWin,
-          'f1',
-        ),
-      ).toBeNull();
-
-      expect(
-        validateFrameHeightMessage(
-          { source: fakeWin, data: { type: FRAME_HEIGHT_MSG_TYPE, id: 'f1', height: Number.NaN } },
-          fakeWin,
-          'f1',
-        ),
-      ).toBeNull();
-    });
-
-    it('合法消息返回高度并约束在 80~40000', () => {
-      expect(
-        validateFrameHeightMessage(
-          { source: fakeWin, data: { type: FRAME_HEIGHT_MSG_TYPE, id: 'f1', height: 642.3 } },
-          fakeWin,
-          'f1',
-        ),
-      ).toBe(643);
-
-      expect(
-        validateFrameHeightMessage(
-          { source: fakeWin, data: { type: FRAME_HEIGHT_MSG_TYPE, id: 'f1', height: 20 } },
-          fakeWin,
-          'f1',
-        ),
-      ).toBe(FRAME_MIN_HEIGHT);
-
-      expect(
-        validateFrameHeightMessage(
-          { source: fakeWin, data: { type: FRAME_HEIGHT_MSG_TYPE, id: 'f1', height: 999999 } },
-          fakeWin,
-          'f1',
-        ),
-      ).toBe(FRAME_MAX_HEIGHT);
-    });
-  });
-
+describe('阅读页工具函数', () => {
   describe('纯文本链接自动识别', () => {
     it('转换 http/https/mailto 链接并剥离末尾标点', () => {
       const tokens = tokenizePlainLine(
@@ -171,7 +104,7 @@ describe('阅读页 v2 工具函数', () => {
     });
   });
 
-  describe('鲁棒高度测量、防反馈循环与 LRU 缓存（T-38）', () => {
+  describe('父页面高度测量、智能暗色、HTML 引用折叠与 LRU 缓存（T-39）', () => {
     it('存在 height:100%+overflow:hidden 裁切容器时取其 rect.top + scrollY + scrollHeight', () => {
       const h = computeRobustFrameHeight({
         docScrollHeight: 160,
@@ -198,18 +131,52 @@ describe('阅读页 v2 工具函数', () => {
       expect(h).toBe(2052);
     });
 
-    it('连续 5 次按固定比例增长（如 vh 反馈循环）时停止继续增长', () => {
-      const guard = createHeightLoopGuard(5, 0.05);
-      // 首次初始化 200 -> 每次翻倍（ratio=1.0）
-      expect(guard.accept(200)).toBe(200);
-      expect(guard.accept(400)).toBe(400); // 1
-      expect(guard.accept(800)).toBe(800); // 2
-      expect(guard.accept(1600)).toBe(1600); // 3
-      expect(guard.accept(3200)).toBe(3200); // 4
-      // 第 5 次固定比例增长触发锁定，返回 null
-      expect(guard.accept(6400)).toBeNull();
-      expect(guard.isLocked()).toBe(true);
-      expect(guard.accept(12800)).toBeNull();
+    it('measureFrameDocumentHeight 对短邮件使用下限 120 + 8 = 128', () => {
+      const doc = document.implementation.createHTMLDocument('short');
+      doc.body.innerHTML = '<p>hi</p>';
+      Object.defineProperty(doc.body, 'scrollHeight', { configurable: true, value: 40 });
+      Object.defineProperty(doc.documentElement, 'scrollHeight', { configurable: true, value: 40 });
+      expect(measureFrameDocumentHeight(doc)).toBe(128);
+    });
+
+    it('applySmartDarkToDocument 转换白底黑字并保留品牌色块与图片', () => {
+      const doc = document.implementation.createHTMLDocument('dark');
+      doc.body.innerHTML = `
+        <div id="card" style="background-color: rgb(255, 255, 255); color: rgb(17, 24, 39);">正文</div>
+        <a id="cta" style="background-color: rgb(37, 99, 235); color: rgb(255, 255, 255);">按钮</a>
+        <img id="pic" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+      `;
+      applySmartDarkToDocument(doc);
+
+      expect(doc.documentElement.style.colorScheme).toBe('dark');
+      const card = doc.getElementById('card') as HTMLElement;
+      const cta = doc.getElementById('cta') as HTMLElement;
+      expect(card.style.backgroundColor).toBe('rgb(21, 26, 35)');
+      expect(card.style.color).toBe('rgb(226, 232, 240)');
+      expect(cta.getAttribute('data-smail-brand')).toBe('1');
+      expect(cta.style.backgroundColor).toBe('rgb(37, 99, 235)');
+    });
+
+    it('setupQuoteFoldingInDocument 折叠 .gmail_quote 与 #divRplyFwdMsg，点击展开并触发回调', () => {
+      const doc = document.implementation.createHTMLDocument('quote');
+      doc.body.innerHTML = `
+        <p>主回复内容</p>
+        <div class="gmail_quote">上一封引用内容</div>
+      `;
+      const onToggle = vi.fn();
+      setupQuoteFoldingInDocument(doc, onToggle);
+
+      const toggleBtn = doc.querySelector('.smail-quote-toggle') as HTMLButtonElement | null;
+      const quoteBody = doc.querySelector('.smail-quote-body') as HTMLElement | null;
+      expect(toggleBtn).not.toBeNull();
+      expect(quoteBody).not.toBeNull();
+      expect(toggleBtn?.getAttribute('aria-expanded')).toBe('false');
+      expect(quoteBody?.style.display).toBe('none');
+
+      toggleBtn?.click();
+      expect(toggleBtn?.getAttribute('aria-expanded')).toBe('true');
+      expect(quoteBody?.style.display).toBe('block');
+      expect(onToggle).toHaveBeenCalledTimes(1);
     });
 
     it('LRU 缓存超过上限时淘汰最久未访问条目', () => {
@@ -217,9 +184,7 @@ describe('阅读页 v2 工具函数', () => {
       cache.set('a', 1);
       cache.set('b', 2);
       cache.set('c', 3);
-      // 访问 a 使其变为最近使用
       expect(cache.get('a')).toBe(1);
-      // 插入 d 应淘汰 b
       cache.set('d', 4);
       expect(cache.has('b')).toBe(false);
       expect(cache.has('a')).toBe(true);

@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
@@ -7,16 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
-// 阅读页辅助脚本文件名固定；用内容哈希作为查询参数，确保 SW 与浏览器缓存在脚本变化后失效。
-const frameHelperVersion = createHash('sha256')
-  .update(readFileSync(path.join(rootDir, 'public/frame-helper.js')))
-  .digest('hex')
-  .slice(0, 12);
 
 export default defineConfig({
-  define: {
-    __FRAME_HELPER_VERSION__: JSON.stringify(frameHelperVersion),
-  },
   plugins: [
     vue(),
     VitePWA({

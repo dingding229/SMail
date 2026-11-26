@@ -94,20 +94,17 @@ test('恶意 HTML 在 sandbox 内不执行脚本或事件', async ({ page, serve
   try {
     await openMarker(page, server.url, marker);
     const iframe = page.locator('iframe[title="邮件正文"]'); await expect(iframe).toBeVisible();
-    // T-37 安全边界：允许运行受控辅助脚本，但 iframe 必须保持 opaque origin，
-    // 且 CSP 只放行 /frame-helper.js 这一个完整 URL，邮件内联脚本和事件处理器无法执行。
+    // 安全边界（与 PMail 一致）：iframe 不允许任何脚本运行（无 allow-scripts），因此可以同源以便父页面测量高度；
+    // srcdoc 中没有任何脚本，CSP 也不放行脚本，邮件内联脚本和事件处理器无法执行。
     const sandbox = ((await iframe.getAttribute('sandbox')) || '').split(/\s+/).filter(Boolean).sort();
-    expect(sandbox).toEqual(['allow-popups', 'allow-popups-to-escape-sandbox', 'allow-scripts']);
+    expect(sandbox).toEqual(['allow-popups', 'allow-popups-to-escape-sandbox', 'allow-same-origin']);
+    const srcdoc = (await iframe.getAttribute('srcdoc')) || '';
+    expect(srcdoc).not.toMatch(/<script/i);
     const frame = page.frameLocator('iframe[title="邮件正文"]');
-    const scripts = await frame.locator('script').evaluateAll((els) => els.map((e) => ({ src: (e as HTMLScriptElement).src, inline: (e.textContent || '').trim() })));
-    expect(scripts).toHaveLength(1);
-    expect(new URL(scripts[0].src).pathname).toBe('/frame-helper.js'); expect(scripts[0].inline).toBe('');
+    expect(await frame.locator('script').count()).toBe(0);
     const csp = await frame.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
-    const scriptSrc = (csp || '').split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src')) || '';
-    expect(scriptSrc.split(/\s+/).slice(1).map((s) => new URL(s).pathname)).toEqual(['/frame-helper.js']);
-    expect(scriptSrc).not.toMatch(/unsafe/);
-    const isolated = await frame.locator('body').evaluate(() => { try { return String(window.parent.document.cookie === undefined); } catch { return 'blocked'; } });
-    expect(isolated).toBe('blocked');
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).not.toMatch(/script-src/);
     const unsafe = await frame.locator('body').evaluate((body) => Array.from(body.querySelectorAll('*')).flatMap((el) => Array.from(el.attributes).filter((a) => /^on/i.test(a.name) || /javascript:/i.test(a.value)).map((a) => a.name)));
     expect(unsafe).toEqual([]); await page.waitForTimeout(500); expect(violations).toEqual([]);
   } finally { await cleanup(marker); }
@@ -176,5 +173,16 @@ test('HTML 正文 100% 高度加裁切时 iframe 按实际内容撑开', async (
     await expect.poll(async () => (await iframe.boundingBox())?.height ?? 0, { timeout: 10_000 }).toBeGreaterThan(2000);
     const end = page.frameLocator('iframe[title="邮件正文"]').locator('#tall-end');
     await end.scrollIntoViewIfNeeded(); await expect(end).toBeVisible();
+  } finally { await cleanup(marker); }
+});
+
+test('正文 iframe 不依赖任何脚本：拦截所有 .js 请求后仍按实际内容撑开', async ({ page, server, mailbox }) => {
+  void mailbox; const marker = await mail('send-tall-html');
+  try {
+    await openMarker(page, server.url, marker);
+    const iframe = page.locator('iframe[title="邮件正文"]'); await expect(iframe).toBeVisible();
+    // 模拟广告拦截插件：正文打开后再拦截所有脚本请求，iframe 高度不应受影响
+    await page.route('**/*.js*', (route) => route.abort('blockedbyclient'));
+    await expect.poll(async () => (await iframe.boundingBox())?.height ?? 0, { timeout: 10_000 }).toBeGreaterThan(2000);
   } finally { await cleanup(marker); }
 });

@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"net/netip"
 	"strings"
 )
 
@@ -23,68 +22,8 @@ func (s *server) securityHeaders(next http.Handler) http.Handler {
 			h.Set("Content-Security-Policy", apiCSP)
 			h.Set("Cache-Control", "no-store")
 		} else {
-			h.Set("Content-Security-Policy", spaPolicy(r, s.trustedProxies))
+			h.Set("Content-Security-Policy", spaCSP)
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-// spaPolicy 在 script-src 中额外写明阅读页辅助脚本的完整地址。
-// 邮件正文 iframe 是无 allow-same-origin 的沙箱（opaque origin），会继承本页 CSP；
-// WebKit 在 opaque origin 下不把 'self' 匹配到任何地址，必须用完整 URL 才能放行
-// /frame-helper.js。只增加同源的这一个文件，不放宽其他来源。
-func spaPolicy(r *http.Request, trusted []netip.Prefix) string {
-	hosts := []string{r.Host}
-	if trustedPeer(r, trusted) {
-		for _, v := range r.Header.Values("X-Forwarded-Host") {
-			if first, _, _ := strings.Cut(v, ","); strings.TrimSpace(first) != "" {
-				hosts = append(hosts, strings.TrimSpace(first))
-			}
-		}
-	}
-	var extra []string
-	seen := map[string]bool{}
-	for _, host := range hosts {
-		if !validCSPHost(host) || seen[host] {
-			continue
-		}
-		seen[host] = true
-		extra = append(extra, "http://"+host+frameHelperPath, "https://"+host+frameHelperPath)
-	}
-	if len(extra) == 0 {
-		return spaCSP
-	}
-	return strings.Replace(spaCSP, "script-src 'self'", "script-src 'self' "+strings.Join(extra, " "), 1)
-}
-
-const frameHelperPath = "/frame-helper.js"
-
-func trustedPeer(r *http.Request, trusted []netip.Prefix) bool {
-	port, err := netip.ParseAddrPort(r.RemoteAddr)
-	if err != nil {
-		return false
-	}
-	peer := port.Addr().WithZone("").Unmap()
-	for _, prefix := range trusted {
-		if prefix.Contains(peer) {
-			return true
-		}
-	}
-	return false
-}
-
-// validCSPHost 只接受主机名、IPv4、带方括号的 IPv6 和端口，防止注入分号、空格或引号。
-func validCSPHost(host string) bool {
-	if host == "" || len(host) > 255 {
-		return false
-	}
-	for _, c := range host {
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		case c == '.', c == '-', c == ':', c == '[', c == ']':
-		default:
-			return false
-		}
-	}
-	return true
 }

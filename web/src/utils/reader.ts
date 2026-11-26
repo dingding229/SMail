@@ -1,7 +1,6 @@
 import type { Address } from '@/api/client';
 
-export const FRAME_HEIGHT_MSG_TYPE = 'smail-frame-height';
-export const FRAME_MIN_HEIGHT = 80;
+export const FRAME_MIN_HEIGHT = 120;
 export const FRAME_MAX_HEIGHT = 40000;
 
 export interface OverflowElementMetric {
@@ -21,10 +20,10 @@ export interface FrameMeasureSnapshot {
 }
 
 /**
- * 与 web/public/frame-helper.js 等价的纯函数高度计算：
+ * 鲁棒高度计算纯函数：
  * 取 documentElement.scrollHeight、body.scrollHeight、body.getBoundingClientRect().height
  * 以及所有 overflow 非 visible 且 scrollHeight > clientHeight 元素的 rect.top + scrollY + scrollHeight 的最大值，
- * 并约束在 80~40000 之间。
+ * 并约束在 120~40000 之间。
  */
 export function computeRobustFrameHeight(snapshot: FrameMeasureSnapshot): number {
   let maxH = Math.max(
@@ -49,50 +48,212 @@ export function computeRobustFrameHeight(snapshot: FrameMeasureSnapshot): number
 }
 
 /**
- * 反馈循环检测器：若连续 5 次上报高度均在增长，且每次增量与上一次高度之比保持近似固定比例
- * （典型如 100vh / 50vh 导致的反馈撑高），则锁定并停止继续增长。
+ * 由父页面直接测量同源无脚本 iframe 的 contentDocument 高度：
+ * 取 body.scrollHeight、documentElement.scrollHeight、body rect 与溢出裁切容器的最大值，
+ * 下限 120，再加 8px 安全缓冲，上限 40000。
  */
-export function createHeightLoopGuard(maxConsecutive = 5, ratioTolerance = 0.05) {
-  let lastHeight = 0;
-  let consecutiveGrowth = 0;
-  let lastRatio: number | null = null;
-  let locked = false;
+export function measureFrameDocumentHeight(doc: Document): number {
+  const root = doc.documentElement;
+  const body = doc.body;
+  if (!body) return FRAME_MIN_HEIGHT + 8;
 
-  return {
-    accept(nextHeight: number): number | null {
-      const clamped = Math.min(Math.max(Math.ceil(nextHeight), FRAME_MIN_HEIGHT), FRAME_MAX_HEIGHT);
-      if (locked && clamped > lastHeight) {
-        return null;
+  const view = doc.defaultView ?? (typeof window !== 'undefined' ? window : null);
+  const scrollY = view?.scrollY || root?.scrollTop || 0;
+  const elements: OverflowElementMetric[] = [];
+
+  if (view && typeof view.getComputedStyle === 'function') {
+    const nodes = body.querySelectorAll('*');
+    for (let i = 0; i < nodes.length; i += 1) {
+      const el = nodes[i] as HTMLElement | undefined;
+      if (!el || el.scrollHeight <= el.clientHeight) continue;
+      const cs = view.getComputedStyle(el);
+      if (!cs) continue;
+      const ov = cs.overflow || '';
+      const ovY = cs.overflowY || '';
+      if ((ov && ov !== 'visible') || (ovY && ovY !== 'visible')) {
+        const rect = el.getBoundingClientRect();
+        elements.push({
+          overflow: ov,
+          overflowY: ovY,
+          scrollHeight: el.scrollHeight,
+          clientHeight: el.clientHeight,
+          rectTop: rect.top,
+        });
       }
-      if (clamped === lastHeight) {
-        return null;
+    }
+  }
+
+  const raw = computeRobustFrameHeight({
+    docScrollHeight: root?.scrollHeight ?? 0,
+    bodyScrollHeight: body.scrollHeight ?? 0,
+    bodyRectHeight: body.getBoundingClientRect?.().height ?? 0,
+    scrollY,
+    elements,
+  });
+
+  return Math.min(Math.max(FRAME_MIN_HEIGHT, raw) + 8, FRAME_MAX_HEIGHT);
+}
+
+interface RgbaColor {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+function parseRgba(str: string | null | undefined): RgbaColor | null {
+  if (!str || str === 'transparent') return null;
+  const m = str.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+  if (!m) return null;
+  const r = Number(m[1]);
+  const g = Number(m[2]);
+  const b = Number(m[3]);
+  const a = m[4] !== undefined ? Number(m[4]) : 1;
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b) || !Number.isFinite(a)) {
+    return null;
+  }
+  return { r, g, b, a };
+}
+
+function colorMetrics(c: RgbaColor): { lum: number; sat: number } {
+  const lum = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255;
+  const max = Math.max(c.r, c.g, c.b) / 255;
+  const min = Math.min(c.r, c.g, c.b) / 255;
+  const sat = max === 0 ? 0 : (max - min) / max;
+  return { lum, sat };
+}
+
+const DARK_SKIP_TAGS = new Set([
+  'IMG',
+  'SVG',
+  'PICTURE',
+  'VIDEO',
+  'CANVAS',
+  'IFRAME',
+  'SCRIPT',
+  'STYLE',
+]);
+
+const DARK_CARD_TAGS = new Set(['TABLE', 'TD', 'TH', 'PRE', 'BLOCKQUOTE']);
+
+/**
+ * 父页面直接作用于 iframe contentDocument 的智能暗色转换：
+ * - 浅色背景（亮度 > 0.6）替换为暗色表面；
+ * - 深色文字（亮度 < 0.4）替换为浅色文字；
+ * - 中等亮度高饱和度品牌色块（按钮/头图）与图片/背景图/SVG 保持不变；
+ * - 设置 color-scheme: dark。
+ */
+export function applySmartDarkToDocument(doc: Document): void {
+  const root = doc.documentElement;
+  const body = doc.body;
+  if (!root || !body) return;
+
+  root.style.colorScheme = 'dark';
+  root.style.setProperty('background-color', '#151A23', 'important');
+  body.style.setProperty('background-color', '#151A23', 'important');
+  body.style.setProperty('color', '#E2E8F0', 'important');
+
+  const view = doc.defaultView ?? (typeof window !== 'undefined' ? window : null);
+  if (!view || typeof view.getComputedStyle !== 'function') return;
+
+  const nodes = body.querySelectorAll('*');
+  for (let i = 0; i < nodes.length; i += 1) {
+    const el = nodes[i] as HTMLElement | undefined;
+    if (!el || DARK_SKIP_TAGS.has(el.tagName) || el.closest?.('svg')) continue;
+
+    const cs = view.getComputedStyle(el);
+    if (!cs) continue;
+
+    const hasBgImg = cs.backgroundImage && cs.backgroundImage !== 'none';
+    if (hasBgImg) continue;
+
+    const bg = parseRgba(cs.backgroundColor);
+    let isBrandBlock = false;
+    if (bg && bg.a > 0.05) {
+      const bgm = colorMetrics(bg);
+      if (bgm.sat >= 0.35 && bgm.lum >= 0.18 && bgm.lum <= 0.72) {
+        isBrandBlock = true;
+        el.setAttribute('data-smail-brand', '1');
+      } else if (bgm.lum > 0.6) {
+        const targetBg = DARK_CARD_TAGS.has(el.tagName) ? '#1C2330' : '#151A23';
+        el.style.setProperty('background-color', targetBg, 'important');
       }
-      if (lastHeight > 0 && clamped > lastHeight) {
-        const ratio = (clamped - lastHeight) / lastHeight;
-        if (lastRatio !== null && Math.abs(ratio - lastRatio) <= ratioTolerance) {
-          consecutiveGrowth += 1;
-        } else {
-          consecutiveGrowth = 1;
-        }
-        lastRatio = ratio;
-        if (consecutiveGrowth >= maxConsecutive) {
-          locked = true;
-          return null;
-        }
-      } else {
-        consecutiveGrowth = 0;
-        lastRatio = null;
-        if (clamped < lastHeight) {
-          locked = false;
+    }
+
+    const insideBrand = isBrandBlock || Boolean(el.closest?.('[data-smail-brand="1"]'));
+    if (!insideBrand) {
+      const fg = parseRgba(cs.color);
+      if (fg && fg.a > 0.05) {
+        const fgm = colorMetrics(fg);
+        if (fgm.lum < 0.4) {
+          el.style.setProperty('color', el.tagName === 'A' ? '#60A5FA' : '#E2E8F0', 'important');
         }
       }
-      lastHeight = clamped;
-      return clamped;
-    },
-    isLocked(): boolean {
-      return locked;
-    },
-  };
+    }
+
+    const border = parseRgba(cs.borderTopColor);
+    if (border && border.a > 0.05) {
+      const bm = colorMetrics(border);
+      if (bm.lum > 0.6 && bm.sat < 0.3) {
+        el.style.setProperty('border-color', '#2A3345', 'important');
+      }
+    }
+  }
+}
+
+/**
+ * 父页面直接作用于 iframe contentDocument 的 HTML 引用折叠：
+ * 识别 .gmail_quote、blockquote[type="cite"]、#divRplyFwdMsg 及其后兄弟节点，
+ * 折叠为“…”按钮并通过父页面绑定 onclick（iframe 内无任何脚本），展开后触发回调重测高度。
+ */
+export function setupQuoteFoldingInDocument(doc: Document, onToggle?: () => void): void {
+  const body = doc.body;
+  if (!body) return;
+
+  const candidates = body.querySelectorAll('.gmail_quote, blockquote[type="cite"], #divRplyFwdMsg');
+  for (let i = 0; i < candidates.length; i += 1) {
+    const target = candidates[i] as HTMLElement | undefined;
+    if (!target || !target.parentNode) continue;
+    if (target.closest?.('.smail-quote-body')) continue;
+
+    const wrap = doc.createElement('div');
+    wrap.className = 'smail-quote-wrap';
+
+    const btn = doc.createElement('button');
+    btn.type = 'button';
+    btn.className = 'smail-quote-toggle';
+    btn.textContent = '…';
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-label', '展开或收起引用内容');
+
+    const quoteBody = doc.createElement('div');
+    quoteBody.className = 'smail-quote-body';
+    quoteBody.style.display = 'none';
+
+    const parent = target.parentNode;
+    parent.insertBefore(wrap, target);
+
+    if (target.id === 'divRplyFwdMsg') {
+      let curr: ChildNode | null = target;
+      while (curr) {
+        const next: ChildNode | null = curr.nextSibling;
+        quoteBody.appendChild(curr);
+        curr = next;
+      }
+    } else {
+      quoteBody.appendChild(target);
+    }
+
+    wrap.appendChild(btn);
+    wrap.appendChild(quoteBody);
+
+    btn.onclick = () => {
+      const expanded = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+      quoteBody.style.display = expanded ? 'none' : 'block';
+      onToggle?.();
+    };
+  }
 }
 
 /**
@@ -136,25 +297,6 @@ export function createLruCache<K, V>(maxSize = 30) {
       return map.size;
     },
   };
-}
-
-/**
- * 严格校验来自正文 iframe 的高度上报消息：
- * 必须匹配 event.source === iframe.contentWindow、type、id，并将高度约束在 80~40000。
- */
-export function validateFrameHeightMessage(
-  ev: { source: MessageEventSource | null; data: unknown },
-  expectedSource: Window | null | undefined,
-  expectedId: string,
-): number | null {
-  if (!expectedSource || ev.source !== expectedSource) return null;
-  if (!ev.data || typeof ev.data !== 'object') return null;
-  const payload = ev.data as Record<string, unknown>;
-  if (payload.type !== FRAME_HEIGHT_MSG_TYPE) return null;
-  if (payload.id !== expectedId) return null;
-  if (typeof payload.height !== 'number' || !Number.isFinite(payload.height)) return null;
-  const rounded = Math.ceil(payload.height);
-  return Math.min(Math.max(rounded, FRAME_MIN_HEIGHT), FRAME_MAX_HEIGHT);
 }
 
 export interface PlainTextToken {
