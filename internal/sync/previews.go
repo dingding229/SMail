@@ -16,6 +16,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	mailimap "smail/internal/mail/imap"
+	"smail/internal/mailtext"
 	"smail/internal/otp"
 	"smail/internal/settings"
 	"smail/internal/store"
@@ -77,7 +78,7 @@ func decodePreview(part *store.PreviewPart, raw []byte) string {
 	decoded, _ := io.ReadAll(src)
 	text := mailimap.DecodeCharset(part.Charset, decoded)
 	if part.HTML {
-		text, _ = plainHTML(text)
+		text = mailtext.HTML(text, otp.TextLimit)
 	}
 	return text
 }
@@ -90,7 +91,18 @@ func setPreview(item *store.Message, text string, enabled bool) {
 func extractPreviewOTP(item *store.Message, text string, enabled bool) {
 	item.OTP = nil
 	if enabled && (item.FolderRole == store.RoleInbox || item.FolderRole == store.RoleSpam) {
-		item.OTP, _ = otp.Extract(item.Subject, text, item.ReceiptTime())
+		item.OTP, _ = otp.ExtractParts(item.Subject, text, item.HTML, item.ReceiptTime())
+	}
+}
+
+// 完整正文没有新结果时保留预取值；数据库写入亦保护同期提交的摘要验证码。
+func extractBodyOTP(item *store.Message, enabled bool) {
+	if !enabled || item.FolderRole != store.RoleInbox && item.FolderRole != store.RoleSpam {
+		item.OTP = nil
+		return
+	}
+	if value, ok := otp.ExtractParts(item.Subject, item.PlainBody(), item.HTML, item.ReceiptTime()); ok {
+		item.OTP = value
 	}
 }
 
@@ -188,9 +200,9 @@ func (m *Manager) previewFolderBatch(w *worker, f store.Folder) (bool, error) {
 	for _, item := range items {
 		text := texts[item.UID]
 		if item.BodyFetched {
-			text = otp.Prefix(item.Text)
+			text = otp.Prefix(item.PlainBody())
 			if text == "" && item.HTML != "" {
-				text, _ = plainHTML(otp.Prefix(item.HTML))
+				text = mailtext.HTML(item.HTML, otp.TextLimit)
 			}
 		}
 		setPreview(&item, text, values.OTPExtraction)

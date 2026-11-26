@@ -24,6 +24,102 @@ export interface Otp {
   code: string;
   expiresAt?: string;
   kind?: 'login' | 'reset' | 'other';
+  confidence?: number;
+}
+
+export type TranslationEngine = 'google' | 'bing' | 'mymemory' | 'deepl' | 'ai';
+
+export interface TranslateRequest {
+  targetLang: string;
+  engine?: TranslationEngine;
+}
+
+export interface MailTranslation {
+  subject: string;
+  html?: string;
+  text?: string;
+  engine: TranslationEngine;
+  sourceLang?: string;
+  targetLang: string;
+  cached: boolean;
+  truncated: boolean;
+}
+
+export interface TranslationSettings {
+  enabledEngines: TranslationEngine[];
+  defaultEngine: TranslationEngine;
+  defaultTargetLang: string;
+  deeplTier: 'free' | 'pro';
+  myMemoryEmail: string;
+  maxChars: number;
+  dailyMaxChars: number;
+  timeout: number;
+  deeplKeySet: boolean;
+}
+
+export interface TranslationSettingsUpdate {
+  enabledEngines?: TranslationEngine[];
+  defaultEngine?: TranslationEngine;
+  defaultTargetLang?: string;
+  deeplTier?: 'free' | 'pro';
+  myMemoryEmail?: string;
+  maxChars?: number;
+  dailyMaxChars?: number;
+  timeout?: number;
+  deeplKey?: string;
+}
+
+export interface AISettings {
+  enabled: boolean;
+  baseUrl: string;
+  model: string;
+  allowPrivateNetwork: boolean;
+  timeout: number;
+  apiKeySet: boolean;
+}
+
+export interface AISettingsUpdate {
+  enabled?: boolean;
+  baseUrl?: string;
+  model?: string;
+  allowPrivateNetwork?: boolean;
+  timeout?: number;
+  apiKey?: string;
+}
+
+export interface AITestResult {
+  ok: boolean;
+  model: string;
+  latencyMs: number;
+  error?: {
+    code: string;
+    message: string;
+  };
+}
+
+export interface MailAIRequest {
+  lang?: string;
+  refresh?: boolean;
+}
+
+export interface MailSummaryAI {
+  summary: string;
+  keyPoints: string[];
+  model: string;
+  cached: boolean;
+  truncated: boolean;
+}
+
+export interface MailExtractionAI {
+  actionItems: Array<{ text: string; due?: string }>;
+  dates: Array<{ text: string; iso?: string }>;
+  amounts: Array<{ text: string; value?: number; currency?: string }>;
+  links: Array<{ text: string; url: string }>;
+  codes: Array<{ type: 'verification' | 'tracking' | 'order' | 'other'; value: string }>;
+  contacts: Array<{ name?: string; email?: string; phone?: string }>;
+  model: string;
+  cached: boolean;
+  truncated: boolean;
 }
 
 export interface LatestOtp {
@@ -408,6 +504,39 @@ export const messagesApi = {
       throw err;
     }
   },
+  translate(
+    messageId: string,
+    body: TranslateRequest,
+    signal?: AbortSignal,
+  ): Promise<MailTranslation> {
+    return apiRequest<MailTranslation>(`/messages/${encodeURIComponent(messageId)}/translate`, {
+      method: 'POST',
+      body,
+      signal,
+    });
+  },
+  aiSummary(
+    messageId: string,
+    body: MailAIRequest = {},
+    signal?: AbortSignal,
+  ): Promise<MailSummaryAI> {
+    return apiRequest<MailSummaryAI>(`/messages/${encodeURIComponent(messageId)}/ai/summary`, {
+      method: 'POST',
+      body,
+      signal,
+    });
+  },
+  aiExtract(
+    messageId: string,
+    body: MailAIRequest = {},
+    signal?: AbortSignal,
+  ): Promise<MailExtractionAI> {
+    return apiRequest<MailExtractionAI>(`/messages/${encodeURIComponent(messageId)}/ai/extract`, {
+      method: 'POST',
+      body,
+      signal,
+    });
+  },
 };
 
 export interface UploadResult {
@@ -523,6 +652,35 @@ export const settingsApi = {
   },
   update(patch: Partial<AppSettings>): Promise<AppSettings> {
     return apiRequest<AppSettings>('/settings', { method: 'PUT', body: patch });
+  },
+};
+
+export const translationSettingsApi = {
+  get(): Promise<TranslationSettings> {
+    return apiRequest<TranslationSettings>('/settings/translation');
+  },
+  update(patch: TranslationSettingsUpdate): Promise<TranslationSettings> {
+    return apiRequest<TranslationSettings>('/settings/translation', {
+      method: 'PUT',
+      body: patch,
+    });
+  },
+};
+
+export const aiSettingsApi = {
+  get(): Promise<AISettings> {
+    return apiRequest<AISettings>('/settings/ai');
+  },
+  update(patch: AISettingsUpdate): Promise<AISettings> {
+    return apiRequest<AISettings>('/settings/ai', {
+      method: 'PUT',
+      body: patch,
+    });
+  },
+  test(): Promise<AITestResult> {
+    return apiRequest<AITestResult>('/settings/ai/test', {
+      method: 'POST',
+    });
   },
 };
 

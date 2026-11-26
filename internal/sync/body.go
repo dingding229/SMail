@@ -116,7 +116,7 @@ func (m *Manager) fetchBody(ctx context.Context, messageID string) (out store.Me
 	start = time.Now()
 	attachments, err := decodeBody(&item, raw)
 	if err == nil {
-		extractPreviewOTP(&item, item.Text, prefsErr == nil && prefs.OTPExtraction)
+		extractBodyOTP(&item, prefsErr == nil && prefs.OTPExtraction)
 	}
 	tm.decode = time.Since(start)
 	if err != nil {
@@ -137,18 +137,12 @@ func (m *Manager) fetchBody(ctx context.Context, messageID string) (out store.Me
 }
 
 func (m *Manager) saveFetchedBody(ctx context.Context, item store.Message, attachments []store.Attachment) error {
-	saved, err := m.repo.SaveMessageBody(ctx, item, attachments)
+	saved, storedOTP, err := m.repo.SaveMessageBody(ctx, item, attachments)
 	if err != nil {
 		return bodyStale(err)
 	}
 	if saved {
-		if item.OTP != nil {
-			folder, lookupErr := m.repo.Folder(ctx, item.FolderID)
-			if lookupErr != nil || folder.Role != store.RoleInbox && folder.Role != store.RoleSpam {
-				item.OTP = nil
-			}
-		}
-		m.publish(ctx, Event{Kind: PreviewChanged, AccountID: item.AccountID, FolderID: item.FolderID, MessageID: item.ID, Snippet: item.Snippet, OTP: item.OTP})
+		m.publish(ctx, Event{Kind: PreviewChanged, AccountID: item.AccountID, FolderID: item.FolderID, MessageID: item.ID, Snippet: item.Snippet, OTP: storedOTP})
 	}
 	return nil
 }
@@ -266,7 +260,9 @@ func decodeBody(item *store.Message, raw []byte) ([]store.Attachment, error) {
 	}
 	item.Text, item.HTML = plain.String(), markup.String()
 	htmlText, remote := plainHTML(item.HTML)
-	if strings.TrimSpace(item.Text) == "" {
+	derived := strings.TrimSpace(item.Text) == "" && item.HTML != ""
+	item.HTMLTextDerived = &derived
+	if derived {
 		item.Text = htmlText
 	}
 	item.HasRemoteImages = remote

@@ -5,7 +5,16 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'screenshots/**', 'src/api/schema.d.ts', '**/._*'] },
+  {
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'screenshots/**',
+      'src/api/schema.d.ts',
+      'src/generated/**',
+      '**/._*',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],

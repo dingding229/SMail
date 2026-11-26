@@ -74,8 +74,9 @@ func TestOAuthClientConfig(t *testing.T) {
 }
 
 type otpValue struct {
-	Code      string `json:"code"`
-	ExpiresAt string `json:"expiresAt"`
+	Code       string  `json:"code"`
+	ExpiresAt  string  `json:"expiresAt"`
+	Confidence float64 `json:"confidence"`
 }
 type otpSummary struct {
 	ID      string    `json:"id"`
@@ -101,6 +102,9 @@ func checkOTP(t *testing.T, v *otpValue, code string) {
 	}
 	if len(v.Code) < 4 || len(v.Code) > 10 {
 		t.Error("验证码长度违反契约")
+	}
+	if v.Confidence < .56 || v.Confidence > 1 {
+		t.Error("验证码置信度超出范围")
 	}
 	if _, e := time.Parse(time.RFC3339, v.ExpiresAt); e != nil {
 		t.Error("验证码过期时间格式错误")

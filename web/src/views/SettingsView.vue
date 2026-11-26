@@ -11,6 +11,7 @@ import {
 } from '@/api/client';
 import AppShell from '@/components/layout/AppShell.vue';
 import OAuthClientCard from '@/components/settings/OAuthClientCard.vue';
+import TranslationAISection from '@/components/settings/TranslationAISection.vue';
 import {
   SBadge,
   SButton,
@@ -48,6 +49,12 @@ interface SectionMeta {
 const SECTIONS: SectionMeta[] = [
   { id: 'appearance', label: '外观', desc: '界面主题与显示语言', icon: 'palette' },
   { id: 'reading', label: '阅读', desc: '列表密度、摘要、外链图片与验证码', icon: 'sliders' },
+  {
+    id: 'translation',
+    label: '翻译与 AI',
+    desc: '邮件翻译引擎、AI 总结与密钥配置',
+    icon: 'languages',
+  },
   { id: 'sync', label: '同步', desc: '轮询间隔与各邮箱同步状态', icon: 'refresh' },
   { id: 'notifications', label: '通知', desc: '新邮件推送、验证码提醒与 PWA 安装', icon: 'bell' },
   { id: 'oauth', label: 'OAuth 应用', desc: 'Gmail 与 Outlook OAuth 客户端凭据', icon: 'key' },
@@ -596,6 +603,9 @@ onBeforeUnmount(() => {
             />
           </div>
         </section>
+
+        <!-- 2.5 翻译与 AI -->
+        <TranslationAISection v-else-if="activeSection === 'translation'" />
 
         <!-- 3. 同步 -->
         <section

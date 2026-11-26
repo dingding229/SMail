@@ -1,4 +1,4 @@
-// Package netguard 为必须访问公网的 HTTP 客户端提供固定地址的拨号策略。
+// Package netguard 为出站 HTTP 客户端提供地址验证和固定地址的拨号策略。
 package netguard
 
 import (
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strings"
 	"time"
 )
 
@@ -51,11 +52,16 @@ type Resolver interface {
 }
 
 type Dialer struct {
-	Resolver Resolver
-	Dial     func(context.Context, string, string) (net.Conn, error)
+	Resolver       Resolver
+	AllowPrivate   bool
+	RequirePrivate bool
+	Dial           func(context.Context, string, string) (net.Conn, error)
 }
 
 func (d Dialer) Resolve(ctx context.Context, host string) ([]netip.Addr, error) {
+	if !AllowedHost(host, d.AllowPrivate) {
+		return nil, ErrBlocked
+	}
 	var ips []netip.Addr
 	if addr, err := netip.ParseAddr(host); err == nil {
 		ips = []netip.Addr{addr}
@@ -73,7 +79,7 @@ func (d Dialer) Resolve(ctx context.Context, host string) ([]netip.Addr, error) 
 		return nil, ErrUnavailable
 	}
 	for _, addr := range ips {
-		if !PublicIP(addr) {
+		if !allowedIP(addr, d.AllowPrivate) || d.RequirePrivate && PublicIP(addr) {
 			return nil, ErrBlocked
 		}
 	}
@@ -104,4 +110,45 @@ func (d Dialer) DialContext(ctx context.Context, network, address string) (net.C
 		}
 	}
 	return nil, ErrUnavailable
+}
+
+var localNetworks = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128"), netip.MustParsePrefix("fc00::/7"),
+}
+var metadataAddresses = map[netip.Addr]bool{
+	netip.MustParseAddr("fd00:ec2::254"): true,
+	netip.MustParseAddr("fd20:ce::254"):  true,
+}
+
+// AllowedHost 同时供 URL 校验和拨号校验使用；数字别名仍由解析结果验证。
+func AllowedHost(host string, allowPrivate bool) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	switch host {
+	case "", "metadata", "instance-data", "metadata.google.internal", "metadata.goog", "metadata.azure.internal", "metadata.oraclecloud.com", "instance-data.ec2.internal":
+		return false
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return allowedIP(ip, allowPrivate)
+	}
+	return !strings.ContainsAny(host, "%/\\")
+}
+
+func allowedIP(addr netip.Addr, allowPrivate bool) bool {
+	if PublicIP(addr) {
+		return true
+	}
+	if !allowPrivate || !addr.IsValid() || addr.Zone() != "" {
+		return false
+	}
+	addr = addr.Unmap()
+	if metadataAddresses[addr] {
+		return false
+	}
+	for _, network := range localNetworks {
+		if network.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }

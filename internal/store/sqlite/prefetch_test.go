@@ -61,7 +61,7 @@ func TestSaveBodyPreservesFlagsAndRejectsStaleUID(t *testing.T) {
 	requireOK(t, d.SetMessageFlags(ctx, item.ID, store.Flags{Seen: true, Flagged: true}))
 	item.BodyFetched, item.Text = true, "正文"
 	part := store.Attachment{ID: "part", MessageID: item.ID, Filename: "data.txt"}
-	saved, err := d.SaveMessageBody(ctx, item, []store.Attachment{part})
+	saved, _, err := d.SaveMessageBody(ctx, item, []store.Attachment{part})
 	requireOK(t, err)
 	if !saved {
 		t.Fatal("未提交正文")
@@ -71,7 +71,7 @@ func TestSaveBodyPreservesFlagsAndRejectsStaleUID(t *testing.T) {
 	if !got.Flags.Seen || !got.Flags.Flagged || !got.BodyFetched || got.Subject != "别覆盖" {
 		t.Fatal("正文更新覆盖了同步元数据")
 	}
-	saved, err = d.SaveMessageBody(ctx, item, nil)
+	saved, _, err = d.SaveMessageBody(ctx, item, nil)
 	requireOK(t, err)
 	if saved {
 		t.Fatal("重复填充覆盖了已缓存的正文与附件")
@@ -85,15 +85,15 @@ func TestSaveBodyPreservesFlagsAndRejectsStaleUID(t *testing.T) {
 	replacement.UIDValidity = folder.UIDValidity
 	replacement.BodyFetched = false
 	requireOK(t, d.SaveMessage(ctx, replacement))
-	if _, err = d.SaveMessageBody(ctx, item, nil); !errors.Is(err, store.ErrNotFound) {
+	if _, _, err = d.SaveMessageBody(ctx, item, nil); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("旧 UIDVALIDITY 不得写入新邮箱")
 	}
 	requireOK(t, d.DeleteMessage(ctx, item.ID))
-	if _, err = d.SaveMessageBody(ctx, replacement, nil); !errors.Is(err, store.ErrInvalid) {
+	if _, _, err = d.SaveMessageBody(ctx, replacement, nil); !errors.Is(err, store.ErrInvalid) {
 		t.Fatal("拒绝无效正文写入")
 	}
 	replacement.BodyFetched = true
-	if _, err = d.SaveMessageBody(ctx, replacement, nil); !errors.Is(err, store.ErrNotFound) {
+	if _, _, err = d.SaveMessageBody(ctx, replacement, nil); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("后台正文写入重新插入了已删除邮件")
 	}
 }

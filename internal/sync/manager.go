@@ -37,18 +37,19 @@ type Config struct {
 }
 
 type Manager struct {
-	repo        Repository
-	open        Connector
-	cfg         Config
-	log         *slog.Logger
-	ctx         context.Context
-	cancel      context.CancelFunc
-	mu          sync.Mutex
-	workers     map[string]*worker
-	bodyFlights map[string]*bodyFlight
-	wg          sync.WaitGroup
-	stopped     bool
-	done        chan struct{}
+	repo               Repository
+	open               Connector
+	cfg                Config
+	log                *slog.Logger
+	ctx                context.Context
+	cancel             context.CancelFunc
+	mu                 sync.Mutex
+	workers            map[string]*worker
+	bodyFlights        map[string]*bodyFlight
+	wg                 sync.WaitGroup
+	stopped            bool
+	otpBackfillStarted bool
+	done               chan struct{}
 }
 
 type worker struct {
@@ -96,6 +97,11 @@ func (m *Manager) Start() error {
 	}
 	for _, a := range accounts {
 		m.reconcile(a)
+	}
+	if repo, ok := m.repo.(store.OTPBackfillRepository); ok && !m.otpBackfillStarted && !m.stopped {
+		m.otpBackfillStarted = true
+		m.wg.Add(1)
+		go func() { defer m.wg.Done(); m.runOTPBackfill(repo) }()
 	}
 	return nil
 }

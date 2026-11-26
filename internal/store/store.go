@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
+	"smail/internal/mailtext"
 	"smail/internal/otp"
 )
 
@@ -136,6 +138,7 @@ type Message struct {
 	SnippetReady                                                                                                 bool       `json:"-"`
 	ReceivedAt                                                                                                   time.Time
 	PreviewPart                                                                                                  *PreviewPart `json:",omitempty"`
+	HTMLTextDerived                                                                                              *bool        `json:",omitempty"`
 	ID, AccountID, FolderID, ThreadID, Subject, Snippet, Text, HTML, MessageIDHeader, InReplyTo, ListUnsubscribe string
 	UIDValidity, UID                                                                                             uint32
 	From                                                                                                         Address
@@ -155,6 +158,24 @@ type PreviewPart struct {
 	HTML              bool
 }
 
+// PlainBody 排除详情展示所需的 HTML 派生文本，否则引用内容会绕过 HTML 转文本规则。
+func (m Message) PlainBody() string {
+	if m.HTMLTextDerived != nil {
+		if *m.HTMLTextDerived {
+			return ""
+		}
+	} else if m.Text != "" && m.HTML != "" {
+		// 旧摘要回填只读有限前缀，因此优先比较完整短文本，否则比较共同前缀。
+		const budget = 2048
+		sample := mailtext.BytePrefix(m.Text, budget)
+		legacy := mailtext.LegacyHTMLText(mailtext.BytePrefix(m.HTML, 384<<10), budget)
+		if sample == legacy || len(sample) >= budget-3 && strings.HasPrefix(legacy, sample) {
+			return ""
+		}
+	}
+	return m.Text
+}
+
 func (m Message) ReceiptTime() time.Time {
 	if m.ReceivedAt.IsZero() {
 		return m.Date
@@ -162,6 +183,7 @@ func (m Message) ReceiptTime() time.Time {
 	return m.ReceivedAt
 }
 
+// VisibleOTP 的有效期只用于展示；最新验证码接口另行按有效期过滤。
 func (m Message) VisibleOTP(enabled bool) *otp.Otp {
 	if enabled && (m.FolderRole == RoleInbox || m.FolderRole == RoleSpam) {
 		return m.OTP
@@ -242,8 +264,8 @@ type SyncRepository interface {
 	RemoveMessageUIDs(context.Context, string, []uint32) error
 	SetMessageFlags(context.Context, string, Flags) error
 	SetMessageSubject(context.Context, string, string, string) error
-	// SaveMessageBody 只更新仍存在的相同 UID 实例；恰已缓存时返回 false。
-	SaveMessageBody(context.Context, Message, []Attachment) (bool, error)
+	// SaveMessageBody 只更新相同 UID 实例，并返回原子提交后实际保存的验证码；若正文已缓存则返回 false。
+	SaveMessageBody(context.Context, Message, []Attachment) (bool, *otp.Otp, error)
 	// RestoreMessage 只供写回失败回滚显式恢复本地快照。
 	RestoreMessage(context.Context, Message, []Attachment) error
 }
@@ -256,6 +278,7 @@ type MessageUID struct {
 }
 
 type Repository interface {
+	LanguageRepository
 	ContactRepository
 	SyncRepository
 	AuthRepository
@@ -268,4 +291,19 @@ type Repository interface {
 	PushSubscriptionRepository
 	UploadRepository
 	Close() error
+}
+
+// OTPBackfillRepository 仅访问本地缓存，不触发邮件正文下载。
+type OTPBackfillRepository interface {
+	OTPBackfillBatch(context.Context, time.Time, time.Time, string, int) ([]Message, error)
+	SaveBackfillOTP(context.Context, Message, *otp.Otp) error
+}
+
+// LanguageCacheKey 区分邮件、操作、引擎、语言和对应输入版本。
+type LanguageCacheKey struct{ MessageID, Operation, Engine, Target, BodyHash string }
+
+type LanguageRepository interface {
+	LoadLanguageResult(context.Context, LanguageCacheKey) ([]byte, error)
+	SaveLanguageResult(context.Context, LanguageCacheKey, []byte) error
+	ReserveTranslation(context.Context, string, int, int) (bool, error)
 }

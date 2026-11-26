@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Otp } from '@/api/client';
 import { SButton, SIcon } from '@/components/ui';
 import { useToastStore } from '@/stores/toast';
-import { copyOtpCode, formatOtpForCopy, getOtpCountdown } from '@/utils/otp';
+import { copyOtpCode, formatOtpForCopy, getOtpCountdown, isLowConfidenceOtp } from '@/utils/otp';
 
 const props = defineProps<{
   otp: Otp;
@@ -17,12 +17,13 @@ let timer: number | null = null;
 
 const countdown = computed(() => getOtpCountdown(props.otp.expiresAt, nowMs.value));
 const copyValue = computed(() => formatOtpForCopy(props.otp.code));
+const lowConfidence = computed(() => isLowConfidenceOtp(props.otp.confidence));
 
 watch(
   () => countdown.value.expired,
   (isExpired, wasExpired) => {
     if (isExpired && wasExpired === false) {
-      expiredAnnouncement.value = '验证码已过期';
+      expiredAnnouncement.value = '验证码可能已过期';
     }
   },
 );
@@ -69,6 +70,9 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <div ref="codeRef" class="otp-card__code mono">{{ otp.code }}</div>
+      <div v-if="lowConfidence" class="otp-card__low-conf" data-testid="otp-low-confidence">
+        识别置信度较低，请核对
+      </div>
     </div>
 
     <div class="otp-card__actions">
@@ -137,6 +141,12 @@ onBeforeUnmount(() => {
 .otp-card.is-expired .otp-card__code {
   color: var(--color-text-tertiary);
   text-decoration: line-through;
+}
+
+.otp-card__low-conf {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  line-height: 1.3;
 }
 
 .otp-card__actions {

@@ -31,7 +31,7 @@ describe('验证码复制规则、倒计时与关闭记忆', () => {
     expect(getOtpCountdown('2026-11-26T09:59:59Z', now)).toEqual({
       expired: true,
       remainingSeconds: 0,
-      label: '已过期',
+      label: '可能已过期',
     });
     expect(getOtpCountdown(undefined, now)).toEqual({
       expired: false,

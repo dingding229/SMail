@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth';
 export const SETTINGS_SECTIONS = [
   'appearance',
   'reading',
+  'translation',
   'sync',
   'notifications',
   'oauth',

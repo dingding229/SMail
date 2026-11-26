@@ -95,7 +95,7 @@ func TestOTPPreviewIntegration(t *testing.T) {
 		html                      bool
 	}
 	fixtures := []sample{
-		{"en", "Sign-in notice", "<p>Verification code: <b>635819</b>. Valid for 5 minutes.</p>", "635819", true},
+		{"en", "你的临时 ChatGPT 登录代码", "<p>输入此临时验证码以继续：</p><p><b>635819</b></p><p>5 分钟内有效。</p>", "635819", true},
 		{"order", "订单通知", "您有一笔订单，订单号 795618。", "", false},
 		{"zh", "设备验证", "您的登录验证码为 482913，6 分钟内有效。", "482913", false},
 	}
@@ -185,6 +185,14 @@ func TestOTPPreviewIntegration(t *testing.T) {
 
 	future.Store(true)
 	latest(204)
+	expired := f.call(t, "GET", "/api/v1/messages/"+english.ID, "", true, 200)
+	if !strings.Contains(expired.Body.String(), `"code":"635819"`) {
+		t.Fatal("过期验证码必须继续出现在详情中")
+	}
+	expiredList := f.call(t, "GET", "/api/v1/messages?role=inbox", "", true, 200)
+	if !strings.Contains(expiredList.Body.String(), `"code":"635819"`) {
+		t.Fatal("过期验证码必须继续出现在列表中")
+	}
 	future.Store(false)
 	f.call(t, "PUT", "/api/v1/settings", `{"otpExtraction":false}`, true, 200)
 	latest(204)

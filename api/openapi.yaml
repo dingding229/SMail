@@ -8,7 +8,7 @@ info:
     - 所有接口前缀 /api/v1；JSON 使用 camelCase；时间为 RFC3339 UTC 字符串。
     - 认证：登录后下发 HttpOnly Cookie `smail_session`（Path=/api/v1）；已登录的非 GET 请求须带请求头 `X-CSRF-Token`（值取自登录/会话响应中的 csrfToken）。
       未登录的 POST /setup 与 POST /auth/login 不要求 CSRF 令牌，但必须是 application/json，且拒绝 Sec-Fetch-Site: cross-site。
-    - 错误统一返回 Error 结构，HTTP 状态码语义化（400/401/403/404/409/422/429/500/502）。
+    - 错误统一返回 Error 结构，HTTP 状态码语义化（400/401/403/404/409/413/422/429/500/502/504）。
     - 分页使用游标：响应带 nextCursor，为空表示没有更多。
 servers:
   - url: /api/v1
@@ -558,6 +558,195 @@ paths:
       responses:
         '204': { description: No Content }
 
+  /messages/{messageId}/translate:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    post:
+      tags: [messages]
+      summary: 翻译邮件主题和正文
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranslateRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailTranslation' }
+        '400':
+          description: 'invalid_input：参数无效；upstream_blocked：目标地址不允许访问'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: 'unauthorized：需要登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'not_found：邮件不存在或已移动'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: 'ai_busy：AI 请求正在运行；translation_quota_exceeded：达到每日字符上限；upstream_rate_limited：上游限流或额度不足'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: 'upstream_auth_failed：上游鉴权失败；upstream_connection_failed：上游连接或服务失败；upstream_format_error：上游响应无效；upstream_error：无法读取上游邮件'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504':
+          description: 'upstream_timeout：上游请求超时'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /messages/{messageId}/ai/summary:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    post:
+      tags: [messages]
+      summary: 生成邮件摘要
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MailAIRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailSummaryAI' }
+        '400':
+          description: 'invalid_input：参数无效；upstream_blocked：目标地址不允许访问'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: 'unauthorized：需要登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'not_found：邮件不存在或已移动'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: 'ai_busy：AI 请求正在运行；translation_quota_exceeded：达到每日字符上限；upstream_rate_limited：上游限流或额度不足'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: 'upstream_auth_failed：上游鉴权失败；upstream_connection_failed：上游连接或服务失败；upstream_format_error：上游响应无效；upstream_error：无法读取上游邮件'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504':
+          description: 'upstream_timeout：上游请求超时'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /messages/{messageId}/ai/extract:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    post:
+      tags: [messages]
+      summary: 提取邮件结构化信息
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MailAIRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailExtractionAI' }
+        '400':
+          description: 'invalid_input：参数无效；upstream_blocked：目标地址不允许访问'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: 'unauthorized：需要登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'not_found：邮件不存在或已移动'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: 'ai_busy：AI 请求正在运行；translation_quota_exceeded：达到每日字符上限；upstream_rate_limited：上游限流或额度不足'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: 'upstream_auth_failed：上游鉴权失败；upstream_connection_failed：上游连接或服务失败；upstream_format_error：上游响应无效；upstream_error：无法读取上游邮件'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504':
+          description: 'upstream_timeout：上游请求超时'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /messages/{messageId}/raw:
     get:
       tags: [messages]
@@ -856,6 +1045,162 @@ paths:
               schema: { $ref: '#/components/schemas/Settings' }
         '400': { $ref: '#/components/responses/Error' }
 
+  /settings/translation:
+    get:
+      tags: [system]
+      summary: 读取邮件翻译设置
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranslationSettings' }
+        '401':
+          description: 'unauthorized：需要登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      tags: [system]
+      summary: 更新邮件翻译设置（仅更新提交字段）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranslationSettingsUpdate' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranslationSettings' }
+        '400':
+          description: 'invalid_input：参数无效；upstream_blocked：目标地址不允许访问'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: 'unauthorized：需要登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /settings/ai:
+    get:
+      tags: [system]
+      summary: 读取邮件 AI设置
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AISettings' }
+        '401':
+          description: 'unauthorized：需要登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      tags: [system]
+      summary: 更新邮件 AI设置（仅更新提交字段）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AISettingsUpdate' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AISettings' }
+        '400':
+          description: 'invalid_input：参数无效；upstream_blocked：目标地址不允许访问'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: 'unauthorized：需要登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /settings/ai/test:
+    post:
+      tags: [system]
+      summary: 测试 AI 配置；上游失败在 HTTP 200 的 error 字段返回
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AITestResult' }
+        '401':
+          description: 'unauthorized：需要登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求体过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: 'ai_busy：AI 请求正在运行；translation_quota_exceeded：达到每日字符上限；upstream_rate_limited：上游限流或额度不足'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1062,17 +1407,192 @@ components:
         hasAttachments: { type: boolean }
         size: { type: integer }
         otp:
-          description: 从主题或正文提取的验证码；未识别、已关闭提取或邮件不在收件箱/垃圾箱时为 null
+          description: 从主题或正文提取的验证码；即使过期仍返回，由 expiresAt 决定展示状态。未识别、已关闭提取或邮件不在收件箱/垃圾箱时为 null
           oneOf:
             - $ref: '#/components/schemas/Otp'
             - type: 'null'
 
+    TranslationEngine:
+      type: string
+      enum: [google, bing, mymemory, deepl, ai]
+    TranslationLanguage:
+      type: string
+      minLength: 2
+      maxLength: 35
+      pattern: '^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$'
+      description: 'BCP 47 语言标签；auto 使用配置中的默认值，设置中的 auto 表示跟随界面语言'
+    TranslateRequest:
+      type: object
+      additionalProperties: false
+      required: [targetLang]
+      properties:
+        targetLang: { $ref: '#/components/schemas/TranslationLanguage' }
+        engine: { $ref: '#/components/schemas/TranslationEngine' }
+    MailTranslation:
+      type: object
+      additionalProperties: false
+      required: [subject, engine, targetLang, cached, truncated]
+      properties:
+        subject: { type: string, description: '纯文本主题' }
+        html: { type: string, description: 'HTML 邮件译文，经同一套邮件 HTML 过滤' }
+        text: { type: string, description: '纯文本邮件译文，保留行分隔符' }
+        engine: { $ref: '#/components/schemas/TranslationEngine' }
+        sourceLang: { type: string, description: '上游提供或本地推断时返回' }
+        targetLang: { $ref: '#/components/schemas/TranslationLanguage' }
+        cached: { type: boolean }
+        truncated: { type: boolean, description: '已达到单次字符或执行预算，结果可能含原文或只保留正文前缀' }
+    TranslationSettings:
+      type: object
+      additionalProperties: false
+      required: [enabledEngines, defaultEngine, defaultTargetLang, deeplTier, myMemoryEmail, maxChars, dailyMaxChars, timeout, deeplKeySet]
+      properties:
+        enabledEngines: { type: array, uniqueItems: true, maxItems: 5, items: { $ref: '#/components/schemas/TranslationEngine' } }
+        defaultEngine: { $ref: '#/components/schemas/TranslationEngine' }
+        defaultTargetLang: { $ref: '#/components/schemas/TranslationLanguage' }
+        deeplTier: { type: string, enum: [free, pro], default: free }
+        myMemoryEmail: { type: string, maxLength: 254, description: '可选；为空时不发送邮箱' }
+        maxChars: { type: integer, minimum: 1, maximum: 100000, default: 20000 }
+        dailyMaxChars: { type: integer, minimum: 1, maximum: 10000000, default: 200000 }
+        timeout: { type: integer, minimum: 1, maximum: 120, default: 30, description: '上游总超时，单位秒' }
+        deeplKeySet: { type: boolean }
+    TranslationSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        enabledEngines: { type: array, uniqueItems: true, maxItems: 5, items: { $ref: '#/components/schemas/TranslationEngine' } }
+        defaultEngine: { $ref: '#/components/schemas/TranslationEngine' }
+        defaultTargetLang: { $ref: '#/components/schemas/TranslationLanguage' }
+        deeplTier: { type: string, enum: [free, pro], default: free }
+        myMemoryEmail: { type: string, maxLength: 254, description: '可选；为空时不发送邮箱' }
+        maxChars: { type: integer, minimum: 1, maximum: 100000, default: 20000 }
+        dailyMaxChars: { type: integer, minimum: 1, maximum: 10000000, default: 200000 }
+        timeout: { type: integer, minimum: 1, maximum: 120, default: 30, description: '上游总超时，单位秒' }
+        deeplKey: { type: string, maxLength: 4096, writeOnly: true, description: '省略保留，空字符串清除' }
+    AISettings:
+      type: object
+      additionalProperties: false
+      required: [enabled, baseUrl, model, allowPrivateNetwork, timeout, apiKeySet]
+      properties:
+        enabled: { type: boolean, default: false }
+        baseUrl: { type: string, maxLength: 2048, description: '绝对地址；回显规范化的 /chat/completions 地址。默认仅允许 HTTPS 公网' }
+        model: { type: string, maxLength: 256 }
+        allowPrivateNetwork: { type: boolean, default: false, description: '显式开启才允许私网；HTTP 仅限允许的私网地址，始终禁止云元数据地址' }
+        timeout: { type: integer, minimum: 1, maximum: 120, default: 30, description: '上游总超时，单位秒' }
+        apiKeySet: { type: boolean }
+    AISettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean, default: false }
+        baseUrl: { type: string, maxLength: 2048, description: '绝对地址；回显规范化的 /chat/completions 地址。默认仅允许 HTTPS 公网' }
+        model: { type: string, maxLength: 256 }
+        allowPrivateNetwork: { type: boolean, default: false, description: '显式开启才允许私网；HTTP 仅限允许的私网地址，始终禁止云元数据地址' }
+        timeout: { type: integer, minimum: 1, maximum: 120, default: 30, description: '上游总超时，单位秒' }
+        apiKey: { type: string, maxLength: 4096, writeOnly: true, description: '省略保留，空字符串清除' }
+    AITestResult:
+      type: object
+      additionalProperties: false
+      required: [ok, model, latencyMs]
+      properties:
+        ok: { type: boolean }
+        model: { type: string }
+        latencyMs: { type: integer, minimum: 0 }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [ai_disabled, upstream_blocked, upstream_rate_limited, upstream_auth_failed, upstream_connection_failed, upstream_format_error, upstream_timeout]
+            message: { type: string }
+    MailAIRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        lang: { type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$', description: 'BCP 47 标签；省略时跟随界面语言' }
+        refresh: { type: boolean, default: false, description: '绕过现有缓存并更新结果' }
+    MailSummaryAI:
+      type: object
+      additionalProperties: false
+      required: [summary, keyPoints, model, cached, truncated]
+      properties:
+        summary: { type: string, description: '3 至 5 句纯文本' }
+        keyPoints: { type: array, maxItems: 6, items: { type: string } }
+        model: { type: string }
+        cached: { type: boolean }
+        truncated: { type: boolean, description: '邮件输入已截断' }
+    MailExtractionAI:
+      type: object
+      additionalProperties: false
+      required: [actionItems, dates, amounts, links, codes, contacts, model, cached, truncated]
+      properties:
+        actionItems:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [text]
+            properties:
+              text: { type: string }
+              due: { type: string, description: 'ISO 日期或 RFC3339 时间' }
+        dates:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [text]
+            properties:
+              text: { type: string }
+              iso: { type: string, description: 'ISO 日期或 RFC3339 时间' }
+        amounts:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [text]
+            properties:
+              text: { type: string }
+              value: { type: number }
+              currency: { type: string }
+        links:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [text, url]
+            properties:
+              text: { type: string }
+              url: { type: string, description: '必须出现在原文中的 HTTP(S) URL；不由服务端访问' }
+        codes:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [type, value]
+            properties:
+              type: { type: string, enum: [verification, tracking, order, other] }
+              value: { type: string, description: '必须原样出现在原文中' }
+        contacts:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            minProperties: 1
+            properties:
+              name: { type: string }
+              email: { type: string }
+              phone: { type: string }
+        model: { type: string }
+        cached: { type: boolean }
+        truncated: { type: boolean, description: '邮件输入已截断' }
+
     Otp:
       type: object
-      required: [code, expiresAt]
+      required: [code, expiresAt, confidence]
       properties:
         code: { type: string, minLength: 4, maxLength: 10, description: '原样展示的验证码，仅含字母、数字和连字符' }
         expiresAt: { type: string, format: date-time, description: '正文写明有效期时按其计算，否则为收信时间 + 10 分钟' }
+        confidence: { type: number, minimum: 0, maximum: 1, description: 'v2 最低接受 0.56；未回填的历史验证码为 0' }
 
     Attachment:
       type: object

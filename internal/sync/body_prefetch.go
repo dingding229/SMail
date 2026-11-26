@@ -81,7 +81,7 @@ func (m *Manager) prefetchBodyBatch(w *worker, f store.Folder, items []store.Mes
 		if err != nil {
 			continue
 		}
-		extractPreviewOTP(&item, item.Text, prefsErr == nil && prefs.OTPExtraction)
+		extractBodyOTP(&item, prefsErr == nil && prefs.OTPExtraction)
 		if err := m.saveFetchedBody(ctx, item, attachments); err != nil && !errors.Is(err, ErrStale) {
 			return err
 		}

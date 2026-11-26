@@ -22,6 +22,7 @@ import (
 	"smail/internal/crypto"
 	"smail/internal/events"
 	"smail/internal/mail/transport"
+	"smail/internal/mailintel"
 	"smail/internal/mailview"
 	"smail/internal/oauth"
 	"smail/internal/push"
@@ -166,6 +167,7 @@ func run() error {
 		BaseContext: func(net.Listener) context.Context { return requestCtx },
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
 			Contacts:     repo,
+			Language:     mailintel.New(settings.NewLanguage(repo, cipher), repo),
 			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts, OAuth: oauthService, Version: version,
 			Realtime: &api.RealtimeOptions{Bus: bus, Push: pushService, Settings: preferences},
 			Compose:  composer,

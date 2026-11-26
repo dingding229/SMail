@@ -137,10 +137,12 @@ OAuth 客户端可由已登录管理员通过设置保存。某服务商的环�
 |---|---|---|
 | `listDensity` | `comfortable` | 列表密度，可改为 `compact`。 |
 | `showSnippet` | `true` | 控制前端是否显示列表摘要；关闭不影响后台预取或搜索。 |
-| `otpExtraction` | `true` | 在收件箱和垃圾邮件中从主题和正文前 4 KiB 提取验证码。关闭后不再提取，API 和 SSE 的 `otp` 字段为 `null`，最新验证码接口返回 `204`。 |
+| `otpExtraction` | `true` | 在收件箱和垃圾邮件中从主题、纯文本和 HTML 转出的正文前缀提取验证码。关闭后不再提取，API 和 SSE 的 `otp` 字段为 `null`，最新验证码接口返回 `204`。 |
 | `otpInNotifications` | `true` | 允许向 Web Push 正文及 `data.otp` 发送尚未过期的验证码；锁屏上可能被他人看到。关闭时正文为普通通知，并遮盖通知元数据中的疑似验证码。 |
 
 后台优先提交邮件头，再按文件夹分批补摘要：取列表前 200 封与最近 30 天收到的邮件的并集，每批至多 50 封。只用 `BODY.PEEK` 拉取第一段合适的纯文本（无纯文本则取 HTML）的前 4 KiB，不改变已读状态；已缓存正文直接复用。升级前已归档邮件缺少服务器收信时间时用邮件日期回填。已处理的摘要不会仅因重新开启验证码提取而全部重扫；后续同步或新增的按需正文读取仍会提取。
+
+验证码过期后仍保留在列表、详情和摘要更新中。界面使用 `otp.expiresAt` 判断是否置灰；`GET /messages/otp/latest` 只返回收件箱中尚未过期的最新验证码，无结果时返回 `204`。`otp.confidence` 为 0–1，v2 的最低接受值为 0.56；还未回填的历史值为 0。升级后仅扫描收件箱和垃圾邮件最近 30 天的本地数据：优先完整缓存正文，否则用现有摘要。不重新下载邮件。提取开关关闭时回填延后，完成后标记版本。
 
 共享测试邮局验证沿用上面的 Go 容器命令，执行 `go test -tags=integration -run '^TestOTPPreviewIntegration$' -count=1 -v ./internal/api`。测试仅投递并清理自己的三封邮件；过期断言通过测试时钟推进，不修改共享服务器时间。
 
@@ -155,3 +157,14 @@ OAuth 客户端可由已登录管理员通过设置保存。某服务商的环�
 ```sh
 scripts/remote.sh go 'go test -count=1 -v -run "^(TestBodyPhaseTimingsColdAndReused|TestForegroundBodyPreemptsBackground|TestFirstMessageGETUsesPrefetchedBody)$" ./internal/sync ./internal/api'
 ```
+
+
+### 邮件翻译和 AI
+
+功能默认关闭。管理员启用后，只有主动调用对应接口才会将邮件内容发送给所选引擎；后台预取和验证码回填不会触发外发。公网免费翻译接口依赖上游网页协议及配额，有可能限流或改变，SMail 不会静默切换到其他引擎。MyMemory 需要明确源语言，SMail 在本机估算，结果可能有误；配置邮箱后会随请求发送给该引擎。
+
+- **翻译设置**：`GET/PUT /api/v1/settings/translation`。可选引擎 `google`、`bing`、`mymemory`、`deepl`、`ai`；有启用项时默认引擎必须在启用列表中。`deeplTier` 为 `free` 或 `pro`。默认上限为每次 20,000 字符、每日 200,000 字符（UTC 日界线）；默认上游超时 30 秒。未命中缓存的翻译先预留额度；上游报错不退还已预留额度。`defaultTargetLang: "auto"` 跟随界面语言。
+- **AI 设置**：`GET/PUT /api/v1/settings/ai`。支持 OpenAI 兼容 API，`baseUrl` 可填 `/v1` 或完整 `/chat/completions`；接口回显规范化后的完整地址。默认只允许 HTTPS 公网；`allowPrivateNetwork` 应仅为可信自建服务打开，HTTP 只允许在受控私网内使用。云元数据地址和跳转始终禁止。默认超时 30 秒；`POST /api/v1/settings/ai/test` 可在正式启用前探测，不发送邮件。连接失败通过 HTTP 200 的 `ok: false` 和 `error.code` 返回；已有 AI 请求时返回 `429 ai_busy`。
+- **密钥**：两个设置的 `PUT` 均只更新提交的字段。`deeplKey` / `apiKey` 只写，省略保留，显式空字符串清除。使用服务端 AES-GCM 加密，响应只含 `deeplKeySet` / `apiKeySet` 状态。
+- **结果**：邮件接口返回 `cached` 和 `truncated`。翻译达到预算时可能保留未翻译原文；极大 HTML 只处理安全前缀。摘要与提取支持 `refresh: true`；AI 翻译、探测、摘要、提取共用单并发限制。翻译 HTML 在每次返回前按当前邮件过滤和图片策略重建；AI 摘要、要点和提取项按纯文本渲染。
+- **缓存**：按邮件、操作、引擎、语言与输入哈希区分；配置变化影响结果时也参与缓存键。最多 128 条、每条最多 512 KiB，较大的结果不落缓存，邮件删除时级联清理。缓存命中不消耗翻译额度。新接口和错误码详见 `api/openapi.yaml`。

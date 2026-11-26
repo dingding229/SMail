@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ApiError,
   messagesApi,
   type Address,
   type Attachment,
+  type MailTranslation,
   type MessageDetail,
   type MessageSummary,
 } from '@/api/client';
@@ -21,14 +22,15 @@ import {
   SSkeleton,
 } from '@/components/ui';
 import type { IconName } from '@/components/ui/SIcon.vue';
+import SenderAvatar from '@/components/ui/SenderAvatar.vue';
 import { messages } from '@/i18n/zh-CN';
 import { useAccountsStore } from '@/stores/accounts';
+import { useAITranslationStore } from '@/stores/aiTranslation';
 import { useFoldersStore } from '@/stores/folders';
 import { useMessagesStore } from '@/stores/messages';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useThemeStore } from '@/stores/theme';
 import { useToastStore } from '@/stores/toast';
-import { getSenderAvatarTone, getSenderInitial } from '@/utils/avatar';
 import { formatFileSize, formatFullDateTime, formatMailDate } from '@/utils/date';
 import {
   formatAddressDisplay,
@@ -37,6 +39,8 @@ import {
   isSameAddress,
   type AttachmentKind,
 } from '@/utils/reader';
+import MailAIPanel from './MailAIPanel.vue';
+import MailTranslationCard from './MailTranslationCard.vue';
 import OtpCard from './OtpCard.vue';
 import PlainTextBody from './PlainTextBody.vue';
 import SafeHtmlFrame from './SafeHtmlFrame.vue';
@@ -57,6 +61,7 @@ const emit = defineEmits<{
 
 const router = useRouter();
 const accountsStore = useAccountsStore();
+const aiTranslationStore = useAITranslationStore();
 const foldersStore = useFoldersStore();
 const messagesStore = useMessagesStore();
 const preferencesStore = usePreferencesStore();
@@ -72,6 +77,14 @@ const expandedThreadIds = ref<Record<string, boolean>>({});
 const recipientsExpanded = ref(false);
 const moveDialogOpen = ref(false);
 const previewAttachment = ref<Attachment | null>(null);
+const translateOpen = ref(false);
+const translationResult = ref<MailTranslation | null>(null);
+const translationShowOriginal = ref(false);
+const aiPanelOpen = ref(false);
+
+const showingTranslatedBody = computed(
+  () => translateOpen.value && Boolean(translationResult.value) && !translationShowOriginal.value,
+);
 
 let activeController: AbortController | null = null;
 let requestSeq = 0;
@@ -106,15 +119,6 @@ const htmlDarkSmart = computed(
 );
 const htmlDarkOriginal = computed(
   () => isDarkTheme.value && preferencesStore.htmlDarkMode === 'original',
-);
-
-const senderInitial = computed(() =>
-  headerSource.value ? getSenderInitial(headerSource.value.from) : '?',
-);
-const senderTone = computed(() =>
-  headerSource.value
-    ? getSenderAvatarTone(headerSource.value.from.address, false)
-    : { bg: 'var(--color-bg-hover)', fg: 'var(--color-text-secondary)' },
 );
 
 const recipientSummary = computed(() =>
@@ -232,6 +236,15 @@ async function loadMessage(id: string | null, allowRemoteImages = false): Promis
   }
 }
 
+onMounted(() => {
+  if (!aiTranslationStore.translationLoaded) {
+    void aiTranslationStore.fetchTranslationSettings();
+  }
+  if (!aiTranslationStore.aiLoaded) {
+    void aiTranslationStore.fetchAISettings();
+  }
+});
+
 onBeforeUnmount(() => {
   requestSeq += 1;
   activeController?.abort();
@@ -255,6 +268,10 @@ watch(
     threadOpen.value = false;
     expandedThreadIds.value = {};
     recipientsExpanded.value = false;
+    translateOpen.value = false;
+    translationResult.value = null;
+    translationShowOriginal.value = false;
+    aiPanelOpen.value = false;
     void loadMessage(id, !preferencesStore.blockRemoteImages);
   },
   { immediate: true },
@@ -324,12 +341,16 @@ function toggleThreadItem(id: string): void {
 }
 
 const moreMenuItems = computed(() => {
-  const list: { id: string; label: string }[] = [
+  const list: { id: string; label: string }[] = [{ id: 'translate', label: '翻译' }];
+  if (aiTranslationStore.aiAvailable) {
+    list.push({ id: 'aiSummary', label: 'AI 总结' });
+  }
+  list.push(
     { id: 'move', label: messages.reader.move },
     { id: 'markUnread', label: messages.reader.markUnread },
     { id: 'viewRaw', label: '查看原文' },
     { id: 'print', label: '打印' },
-  ];
+  );
   if (!props.standalone && headerSource.value) {
     list.push({ id: 'viewThread', label: messages.reader.viewThread });
   }
@@ -339,7 +360,11 @@ const moreMenuItems = computed(() => {
 function onMoreAction(id: string): void {
   const cur = headerSource.value;
   if (!cur) return;
-  if (id === 'markUnread') void markUnread();
+  if (id === 'translate') {
+    translateOpen.value = !translateOpen.value;
+  } else if (id === 'aiSummary') {
+    aiPanelOpen.value = !aiPanelOpen.value;
+  } else if (id === 'markUnread') void markUnread();
   else if (id === 'move') moveDialogOpen.value = true;
   else if (id === 'viewRaw') {
     window.open(messagesApi.rawUrl(cur.id), '_blank', 'noopener,noreferrer');
@@ -415,6 +440,31 @@ function onMoreAction(id: string): void {
 
         <div class="toolbar-group toolbar-group--secondary">
           <button
+            type="button"
+            :class="['reader-tool-btn', 'toolbar-desktop-only', { 'is-active': translateOpen }]"
+            :aria-pressed="translateOpen"
+            aria-label="翻译邮件"
+            data-testid="reader-translate-btn"
+            @click="translateOpen = !translateOpen"
+          >
+            <SIcon name="languages" :size="15" />
+            <span class="toolbar-btn-label">翻译</span>
+          </button>
+
+          <button
+            v-if="aiTranslationStore.aiAvailable"
+            type="button"
+            :class="['reader-tool-btn', 'toolbar-desktop-only', { 'is-active': aiPanelOpen }]"
+            :aria-pressed="aiPanelOpen"
+            aria-label="AI 总结"
+            data-testid="reader-ai-btn"
+            @click="aiPanelOpen = !aiPanelOpen"
+          >
+            <SIcon name="sparkles" :size="15" />
+            <span class="toolbar-btn-label">AI 总结</span>
+          </button>
+
+          <button
             v-if="isDarkTheme && detail?.html"
             type="button"
             :class="[
@@ -460,13 +510,12 @@ function onMoreAction(id: string): void {
 
             <div class="sender-row">
               <div class="sender-left">
-                <div
-                  class="reader-avatar"
-                  :style="{ background: senderTone.bg, color: senderTone.fg }"
-                  aria-hidden="true"
-                >
-                  {{ senderInitial }}
-                </div>
+                <SenderAvatar
+                  class="reader-avatar-slot"
+                  :from="headerSource.from"
+                  :seen="false"
+                  :size="36"
+                />
                 <div class="sender-info">
                   <div class="sender-line">
                     <span class="sender-name">{{
@@ -610,6 +659,23 @@ function onMoreAction(id: string): void {
             :otp="headerSource.otp"
           />
 
+          <!-- AI 总结与信息提取面板（T-41） -->
+          <MailAIPanel
+            v-if="aiPanelOpen && messageId"
+            :message-id="messageId"
+            :account-id="headerSource.accountId"
+            @close="aiPanelOpen = false"
+          />
+
+          <!-- 邮件翻译卡片（T-41） -->
+          <MailTranslationCard
+            v-if="translateOpen && messageId"
+            :message-id="messageId"
+            @update:result="translationResult = $event"
+            @update:show-original="translationShowOriginal = $event"
+            @close="translateOpen = false"
+          />
+
           <!-- 外部图片拦截提示条 -->
           <div v-if="detail?.hasRemoteImages" class="remote-banner" role="status">
             <div class="remote-banner__text">
@@ -651,13 +717,24 @@ function onMoreAction(id: string): void {
             </SEmptyState>
 
             <template v-else-if="detail">
-              <SafeHtmlFrame
-                v-if="detail.html"
-                :html="detail.html"
-                :dark-smart="htmlDarkSmart"
-                :dark-original="htmlDarkOriginal"
-              />
-              <PlainTextBody v-else :text="detail.text || ''" />
+              <template v-if="showingTranslatedBody && translationResult">
+                <SafeHtmlFrame
+                  v-if="translationResult.html"
+                  :html="translationResult.html"
+                  :dark-smart="htmlDarkSmart"
+                  :dark-original="htmlDarkOriginal"
+                />
+                <PlainTextBody v-else :text="translationResult.text || ''" />
+              </template>
+              <template v-else>
+                <SafeHtmlFrame
+                  v-if="detail.html"
+                  :html="detail.html"
+                  :dark-smart="htmlDarkSmart"
+                  :dark-original="htmlDarkOriginal"
+                />
+                <PlainTextBody v-else :text="detail.text || ''" />
+              </template>
             </template>
           </div>
 
@@ -843,7 +920,8 @@ function onMoreAction(id: string): void {
   min-width: 0;
 }
 
-.dark-body-toggle {
+.dark-body-toggle,
+.reader-tool-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -859,12 +937,14 @@ function onMoreAction(id: string): void {
   cursor: pointer;
 }
 
-.dark-body-toggle:hover {
+.dark-body-toggle:hover,
+.reader-tool-btn:hover {
   background: var(--color-bg-hover);
   color: var(--color-text-primary);
 }
 
-.dark-body-toggle.is-active {
+.dark-body-toggle.is-active,
+.reader-tool-btn.is-active {
   background: var(--color-brand-soft);
   border-color: var(--color-brand-border);
   color: var(--color-brand-text);
@@ -934,16 +1014,7 @@ function onMoreAction(id: string): void {
   flex: 1;
 }
 
-.reader-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: var(--weight-semibold);
-  flex-shrink: 0;
+.reader-avatar-slot {
   margin-top: 2px;
 }
 
@@ -1342,6 +1413,10 @@ function onMoreAction(id: string): void {
 
 /* 手机端：阅读页底部操作栏，触控区 >= 44px */
 @media (max-width: 767px) {
+  .toolbar-desktop-only {
+    display: none;
+  }
+
   .reader-toolbar {
     order: 2;
     border-bottom: none;

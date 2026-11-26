@@ -17,6 +17,7 @@ import (
 	"smail/internal/account"
 	"smail/internal/auth"
 	"smail/internal/compose"
+	"smail/internal/mailintel"
 	"smail/internal/oauth"
 	"smail/internal/store"
 )
@@ -38,6 +39,7 @@ type Options struct {
 	Mail           *MailOptions
 	Compose        *compose.Service
 	Realtime       *RealtimeOptions
+	Language       *mailintel.Service
 }
 
 type server struct {
@@ -49,6 +51,7 @@ type server struct {
 	mail           *mailEndpoints
 	compose        *compose.Service
 	realtime       *RealtimeOptions
+	language       *mailintel.Service
 	logger         *slog.Logger
 	secure         bool
 	trustedProxies []netip.Prefix
@@ -56,7 +59,7 @@ type server struct {
 }
 
 func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger, opts Options) http.Handler {
-	s := &server{contacts: opts.Contacts, auth: service, providers: providers, accounts: opts.Accounts, oauth: opts.OAuth, compose: opts.Compose, realtime: opts.Realtime, logger: logger, secure: opts.SecureCookie,
+	s := &server{contacts: opts.Contacts, auth: service, providers: providers, accounts: opts.Accounts, oauth: opts.OAuth, compose: opts.Compose, realtime: opts.Realtime, language: opts.Language, logger: logger, secure: opts.SecureCookie,
 		trustedProxies: append([]netip.Prefix(nil), opts.TrustedProxies...),
 		limiter:        loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
 	r := chi.NewRouter()
@@ -87,6 +90,9 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 			}
 			if opts.Mail != nil {
 				s.mountMail(r, opts.Mail)
+			}
+			if s.language != nil {
+				s.mountLanguage(r)
 			}
 			r.Get("/health", health(opts.Version))
 			r.Get("/setup", s.setupStatus)
@@ -132,12 +138,19 @@ func apiHeaderLimits(uploadLimit int64) func(http.Handler) http.Handler {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return readJSONMode(w, r, dst, false)
+}
+
+func readJSONMode(w http.ResponseWriter, r *http.Request, dst any, strict bool) bool {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		writeError(w, http.StatusBadRequest, "invalid_input", "请求体必须使用 application/json")
 		return false
 	}
 	d := json.NewDecoder(r.Body)
+	if strict {
+		d.DisallowUnknownFields()
+	}
 	err = d.Decode(dst)
 	if err == nil {
 		var extra json.RawMessage

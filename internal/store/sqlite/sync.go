@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
+	"smail/internal/otp"
 	"smail/internal/store"
 )
 
@@ -102,44 +104,55 @@ func (d *DB) RestoreMessage(ctx context.Context, m store.Message, attachments []
 	return tx.Commit()
 }
 
-func (d *DB) SaveMessageBody(ctx context.Context, m store.Message, attachments []store.Attachment) (bool, error) {
+func (d *DB) SaveMessageBody(ctx context.Context, m store.Message, attachments []store.Attachment) (bool, *otp.Otp, error) {
 	if !m.BodyFetched {
-		return false, store.ErrInvalid
+		return false, nil, store.ErrInvalid
 	}
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	defer tx.Rollback()
 	key := []any{m.ID, m.AccountID, m.FolderID, m.UIDValidity, m.UID}
 	match := `id=? AND account_id=? AND folder_id=? AND uidvalidity=? AND uid=?`
-	code, expires := otpColumns(m)
+	code, expires, confidence := otpColumns(m)
 	// 不写 Flags、发送者、主题或其他同步字段，也不重新插入已经删除的邮件。
-	args := []any{m.Text, m.HasAttachments, m.Text, m.HTML, m.Snippet, m.HasRemoteImages, m.HasAttachments, code, expires}
-	result, err := tx.ExecContext(ctx, `UPDATE messages SET body=?,has_attachments=?,snippet_ready=1,
- data=json_set(data,'$.Text',?,'$.HTML',?,'$.Snippet',?,'$.HasRemoteImages',json(CASE WHEN ? THEN 'true' ELSE 'false' END),
+	args := []any{m.Text, m.HasAttachments, m.Text, m.HTML, derivedTextJSON(m), m.Snippet, m.HasRemoteImages, m.HasAttachments, code, expires, confidence}
+	var storedCode sql.NullString
+	var storedExpiry sql.NullInt64
+	var storedConfidence sql.NullFloat64
+	err = tx.QueryRowContext(ctx, `UPDATE messages SET body=?,has_attachments=?,snippet_ready=1,
+ data=json_set(data,'$.Text',?,'$.HTML',?,'$.HTMLTextDerived',json(?),'$.Snippet',?,'$.HasRemoteImages',json(CASE WHEN ? THEN 'true' ELSE 'false' END),
  '$.HasAttachments',json(CASE WHEN ? THEN 'true' ELSE 'false' END),'$.BodyFetched',json('true')),
- otp_code=CASE WHEN folder_role IN ('inbox','spam') THEN ? END,otp_expires_at=CASE WHEN folder_role IN ('inbox','spam') THEN ? END
- WHERE `+match+` AND coalesce(json_extract(data,'$.BodyFetched'),0)=0`, append(args, key...)...)
-	if err != nil {
-		return false, mapped(err)
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	if n == 0 {
+ otp_code=CASE WHEN folder_role IN ('inbox','spam') THEN coalesce(?,otp_code) END,
+ otp_expires_at=CASE WHEN folder_role IN ('inbox','spam') THEN coalesce(?,otp_expires_at) END,
+ otp_confidence=CASE WHEN folder_role IN ('inbox','spam') THEN coalesce(?,otp_confidence) END
+ WHERE `+match+` AND coalesce(json_extract(data,'$.BodyFetched'),0)=0 RETURNING otp_code,otp_expires_at,otp_confidence`, append(args, key...)...).Scan(&storedCode, &storedExpiry, &storedConfidence)
+	if errors.Is(err, sql.ErrNoRows) {
 		var exists int
 		err = tx.QueryRowContext(ctx, `SELECT 1 FROM messages WHERE `+match, key...).Scan(&exists)
-		return false, mapped(err)
+		return false, nil, mapped(err)
+	}
+	if err != nil {
+		return false, nil, mapped(err)
 	}
 	if err := replaceBodyAttachments(ctx, tx, m.ID, attachments); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, err
+		return false, nil, err
 	}
-	return true, nil
+	return true, storedOTP(storedCode, storedExpiry, storedConfidence), nil
+}
+
+func derivedTextJSON(m store.Message) string {
+	if m.HTMLTextDerived == nil {
+		return "null"
+	}
+	if *m.HTMLTextDerived {
+		return "true"
+	}
+	return "false"
 }
 
 func replaceBodyAttachments(ctx context.Context, tx *sql.Tx, id string, attachments []store.Attachment) error {

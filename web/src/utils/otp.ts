@@ -52,17 +52,21 @@ export interface OtpCountdown {
   label: string;
 }
 
+export function isLowConfidenceOtp(confidence?: number): boolean {
+  return typeof confidence === 'number' && confidence < 0.6;
+}
+
 export function getOtpCountdown(expiresAt?: string, nowMs = Date.now()): OtpCountdown {
   if (!expiresAt) {
     return { expired: false, remainingSeconds: 0, label: '' };
   }
   const expMs = Date.parse(expiresAt);
   if (!Number.isFinite(expMs)) {
-    return { expired: true, remainingSeconds: 0, label: '已过期' };
+    return { expired: true, remainingSeconds: 0, label: '可能已过期' };
   }
   const diffSec = Math.floor((expMs - nowMs) / 1000);
   if (diffSec <= 0) {
-    return { expired: true, remainingSeconds: 0, label: '已过期' };
+    return { expired: true, remainingSeconds: 0, label: '可能已过期' };
   }
   if (diffSec < 60) {
     return { expired: false, remainingSeconds: diffSec, label: `${diffSec} 秒后过期` };

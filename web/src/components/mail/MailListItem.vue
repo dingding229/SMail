@@ -2,11 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Account, ListDensity, MessageSummary } from '@/api/client';
 import { SIcon } from '@/components/ui';
+import SenderAvatar from '@/components/ui/SenderAvatar.vue';
 import { messages } from '@/i18n/zh-CN';
 import { useToastStore } from '@/stores/toast';
-import { getSenderAvatarTone, getSenderInitial } from '@/utils/avatar';
 import { formatMailDate } from '@/utils/date';
-import { copyOtpCode, formatOtpForCopy, getOtpCountdown } from '@/utils/otp';
+import { copyOtpCode, formatOtpForCopy, getOtpCountdown, isLowConfidenceOtp } from '@/utils/otp';
 
 const props = withDefaults(
   defineProps<{
@@ -51,10 +51,6 @@ let otpTimer: number | null = null;
 const isCompact = computed(() => props.density === 'compact');
 const isUnread = computed(() => !props.item.flags.seen);
 const senderLabel = computed(() => props.item.from.name || props.item.from.address);
-const avatarInitial = computed(() => getSenderInitial(props.item.from));
-const avatarTone = computed(() =>
-  getSenderAvatarTone(props.item.from.address, Boolean(props.item.flags.seen)),
-);
 const accountShortName = computed(
   () => props.account?.label || props.account?.email || props.item.accountId,
 );
@@ -66,6 +62,7 @@ const otpCountdown = computed(() =>
   props.item.otp ? getOtpCountdown(props.item.otp.expiresAt, nowMs.value) : null,
 );
 const otpCopyValue = computed(() => (props.item.otp ? formatOtpForCopy(props.item.otp.code) : ''));
+const otpLowConfidence = computed(() => isLowConfidenceOtp(props.item.otp?.confidence));
 const showSnippetRow = computed(
   () => !isCompact.value && !showOtpRow.value && props.showSnippet && Boolean(props.item.snippet),
 );
@@ -186,8 +183,6 @@ onBeforeUnmount(() => {
       ]"
       :style="{
         '--item-acc': account?.color || 'var(--acc-cobalt)',
-        '--av-bg': avatarTone.bg,
-        '--av-fg': avatarTone.fg,
       }"
     >
       <input
@@ -198,9 +193,13 @@ onBeforeUnmount(() => {
         aria-label="选择邮件"
         @click.stop="emit('toggleSelect', item.id)"
       />
-      <div v-else :class="['sender-avatar', { 'is-unread': isUnread }]" aria-hidden="true">
-        {{ avatarInitial }}
-      </div>
+      <SenderAvatar
+        v-else
+        class="mail-avatar-slot"
+        :from="item.from"
+        :seen="Boolean(item.flags.seen)"
+        :size="isCompact ? 24 : 32"
+      />
 
       <div class="mail-content-col">
         <div
@@ -255,11 +254,12 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 验证码行放在 [role="option"] 外部作为兄弟节点，避免嵌套交互控件 -->
+        <!-- 验证码行放在 [role="option"] 外部作为兄弟节点，避免嵌套交互控件；点击整个徽章只复制不打开邮件 -->
         <div
           v-if="showOtpRow && item.otp"
           :class="['mail-otp-row', { 'is-expired': otpCountdown?.expired }]"
           data-testid="list-otp-badge"
+          @click.stop="handleCopyOtp"
         >
           <span class="mail-otp-row__info">
             <SIcon name="shield" :size="13" />
@@ -267,6 +267,13 @@ onBeforeUnmount(() => {
             <span ref="otpCodeRef" class="mail-otp-row__code mono">{{ item.otp.code }}</span>
             <span v-if="otpCountdown?.label" class="mail-otp-row__timer tnum" aria-live="off">
               {{ otpCountdown.label }}
+            </span>
+            <span
+              v-if="otpLowConfidence"
+              class="mail-otp-row__low-conf"
+              data-testid="list-otp-low-confidence"
+            >
+              识别置信度较低，请核对
             </span>
           </span>
           <button
@@ -397,25 +404,11 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-.sender-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: var(--weight-semibold);
-  flex-shrink: 0;
+.mail-avatar-slot {
   margin-top: 2px;
-  background: var(--av-bg, var(--color-bg-hover));
-  color: var(--av-fg, var(--color-text-secondary));
 }
 
-.mail-item.is-compact .sender-avatar {
-  width: 24px;
-  height: 24px;
-  font-size: 11px;
+.mail-item.is-compact .mail-avatar-slot {
   margin-top: 0;
 }
 
@@ -606,6 +599,11 @@ onBeforeUnmount(() => {
 .mail-otp-row__timer {
   font-size: 11px;
   opacity: 0.9;
+}
+
+.mail-otp-row__low-conf {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
 }
 
 .mail-otp-row__copy {

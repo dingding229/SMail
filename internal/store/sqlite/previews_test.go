@@ -88,7 +88,7 @@ func TestPreviewDoesNotOverwriteFetchedBody(t *testing.T) {
 	m.BodyFetched = true
 	m.Text = "完整正文"
 	m.Snippet = m.Text
-	_, err = d.SaveMessageBody(ctx, m, nil)
+	_, _, err = d.SaveMessageBody(ctx, m, nil)
 	requireOK(t, err)
 	stale.Snippet = "过期摘要"
 	saved, err := d.SavePreview(ctx, stale)
