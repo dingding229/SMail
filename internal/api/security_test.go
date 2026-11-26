@@ -94,6 +94,7 @@ func TestLogsDoNotExposeRequestAndUpstreamSecrets(t *testing.T) {
 	const sig = "fixture-private-signature"
 	const body = "fixture-private-mail-body"
 	const key = "fixture-private-secret-key"
+	const fixtureOTP = "482913"
 	const clientSecret = "fixture-private-client-secret"
 	call := func(h http.Handler, method, path, text string, status int) {
 		t.Helper()
@@ -122,13 +123,13 @@ func TestLogsDoNotExposeRequestAndUpstreamSecrets(t *testing.T) {
 	call(r, "POST", "/api/v1/test/"+key+"?sig="+sig, body, 500)
 	call(r, "POST", "/api/v1/panic/"+token, body, 500)
 	r.Post("/api/v1/upstream/{id}", func(w http.ResponseWriter, r *http.Request) {
-		s.mailError(w, r, &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCode("AUTHENTICATIONFAILED"), Text: pass + token + cookie + sig + body + key + clientSecret})
+		s.mailError(w, r, &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCode("AUTHENTICATIONFAILED"), Text: pass + token + cookie + sig + body + key + clientSecret + fixtureOTP})
 	})
 	call(r, "POST", "/api/v1/upstream/"+token, body, 502)
 	if !strings.Contains(logs.String(), "AUTHENTICATIONFAILED") {
 		t.Fatal("需要记录脱敏的上游状态码")
 	}
-	for _, secret := range []string{pass, token, cookie, sig, body, key, clientSecret} {
+	for _, secret := range []string{pass, token, cookie, sig, body, key, clientSecret, fixtureOTP} {
 		if strings.Contains(logs.String(), secret) {
 			t.Fatal("日志输出了请求或上游敏感信息")
 		}

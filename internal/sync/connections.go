@@ -16,6 +16,8 @@ const connectionIdleTTL = 2 * time.Minute
 type accountConnections struct {
 	work, idleWatcher chan struct{}
 	mu                sync.Mutex
+	priority          sync.Mutex
+	cancelPreview     context.CancelCauseFunc
 	available         []*pooledIMAP
 }
 type pooledIMAP struct {
@@ -58,8 +60,64 @@ func (m *Manager) borrow(ctx context.Context, w *worker, a store.Account) (*imap
 	if w == nil || w.account.ID != a.ID || w.account.Revision != a.Revision {
 		return nil, nil, ErrInactive
 	}
+	return m.borrowWork(ctx, w, a, nil)
+}
+
+func (m *Manager) tryBorrowPreview(ctx context.Context, w *worker) (context.Context, *imapclient.Client, func(), error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	c, release, err := m.borrowWork(ctx, w, w.account, cancel)
+	if err != nil {
+		if cause := context.Cause(ctx); cause == errPreviewYield {
+			err = cause
+		}
+		cancel(nil)
+		return ctx, nil, nil, err
+	}
+	return ctx, c, func() { release(); cancel(nil) }, nil
+}
+
+func (p *accountConnections) workSlot(ctx context.Context, preview context.CancelCauseFunc) (func(), error) {
+	p.priority.Lock()
+	if preview != nil && p.cancelPreview != nil {
+		p.priority.Unlock()
+		return nil, errPreviewYield
+	}
+	select {
+	case p.work <- struct{}{}:
+		if preview != nil {
+			p.cancelPreview = preview
+		}
+		p.priority.Unlock()
+		release := func() {
+			p.priority.Lock()
+			if preview != nil {
+				p.cancelPreview = nil
+			}
+			<-p.work
+			p.priority.Unlock()
+		}
+		if err := ctx.Err(); err != nil {
+			release()
+			return nil, err
+		}
+		return release, nil
+	default:
+		if preview != nil {
+			p.priority.Unlock()
+			return nil, errPreviewYield
+		}
+		// 主同步和前台可抢占正在使用最后一个槽位的摘要 FETCH。
+		if p.cancelPreview != nil {
+			p.cancelPreview(errPreviewYield)
+		}
+		p.priority.Unlock()
+		return grab(ctx, p.work)
+	}
+}
+
+func (m *Manager) borrowWork(ctx context.Context, w *worker, a store.Account, preview context.CancelCauseFunc) (*imapclient.Client, func(), error) {
 	p := w.connections
-	unlock, err := grab(ctx, p.work)
+	unlock, err := p.workSlot(ctx, preview)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -23,6 +23,7 @@ import (
 
 	"smail/internal/crypto"
 	"smail/internal/netguard"
+	"smail/internal/otp"
 	"smail/internal/settings"
 	"smail/internal/store"
 	mailsync "smail/internal/sync"
@@ -110,6 +111,7 @@ type Service struct {
 
 type group struct {
 	account, message string
+	recent           []string
 	count            int
 	due              time.Time
 	generation       uint64
@@ -224,6 +226,13 @@ func (s *Service) queue(event mailsync.Event, now time.Time) {
 	}
 	g.count++
 	g.message = event.MessageID
+	// 只保留合并窗口末尾有界的候选，防止邮件突发耗尽内存。
+	const keep = 32
+	if len(g.recent) == keep {
+		copy(g.recent, g.recent[1:])
+		g.recent = g.recent[:keep-1]
+	}
+	g.recent = append(g.recent, event.MessageID)
 	s.pending[event.AccountID] = g
 }
 
@@ -298,27 +307,21 @@ func clipped(value string, n int) string {
 }
 
 type payload struct {
-	Title        string `json:"title"`
-	Body         string `json:"body"`
-	AccountLabel string `json:"accountLabel"`
-	From         string `json:"from"`
-	Subject      string `json:"subject"`
-	MessageID    string `json:"messageId"`
-	Count        int    `json:"count"`
+	Title        string       `json:"title"`
+	Body         string       `json:"body"`
+	AccountLabel string       `json:"accountLabel"`
+	From         string       `json:"from"`
+	Subject      string       `json:"subject"`
+	MessageID    string       `json:"messageId"`
+	Count        int          `json:"count"`
+	Data         *payloadData `json:"data,omitempty"`
 }
 
-func (s *Service) deliver(ctx context.Context, g group) {
-	if !s.current(g) || !s.enabled(ctx) {
-		return
-	}
-	a, err := s.repo.Account(ctx, g.account)
-	if err != nil || !a.Enabled {
-		return
-	}
-	m, err := s.repo.Message(ctx, g.message)
-	if err != nil || m.AccountID != g.account {
-		return
-	}
+type payloadData struct {
+	OTP *otp.Otp `json:"otp"`
+}
+
+func notificationPayload(a store.Account, m store.Message, count int, displayOTP bool, now time.Time) payload {
 	label := a.Label
 	if label == "" {
 		label = a.Email
@@ -327,14 +330,31 @@ func (s *Service) deliver(ctx context.Context, g group) {
 	if from == "" {
 		from = m.From.Address
 	}
-	p := payload{AccountLabel: clipped(label, 80), From: clipped(from, 120), Subject: clipped(m.Subject, 80), MessageID: m.ID, Count: g.count}
+	subject := m.Subject
+	// 外发元数据总是遮盖类似验证码的片段。只在显式授权时走正文和 data.otp 的例外。
+	p := payload{AccountLabel: clipped(otp.Redact(label), 80), From: clipped(otp.Redact(from), 120), Subject: clipped(otp.Redact(subject), 80), MessageID: m.ID, Count: count}
 	p.Title = p.AccountLabel
 	p.Body = p.From + "：" + p.Subject
-	if g.count > 1 {
-		p.Body = strconv.Itoa(g.count) + " 封新邮件"
+	if count > 1 {
+		p.Body = strconv.Itoa(count) + " 封新邮件"
 	}
-	raw, err := json.Marshal(p)
-	if err != nil {
+	if displayOTP && m.FolderRole == store.RoleInbox && m.OTP != nil && m.OTP.ExpiresAt.After(now) {
+		p.Body = "验证码 " + m.OTP.Code + " · " + p.From
+		p.Data = &payloadData{OTP: m.OTP}
+	}
+	return p
+}
+
+func (s *Service) deliver(ctx context.Context, g group) {
+	if !s.current(g) {
+		return
+	}
+	a, err := s.repo.Account(ctx, g.account)
+	if err != nil || !a.Enabled {
+		return
+	}
+	m, err := s.repo.Message(ctx, g.message)
+	if err != nil || m.AccountID != g.account {
 		return
 	}
 	subs, err := s.repo.PushSubscriptions(ctx)
@@ -346,11 +366,11 @@ func (s *Service) deliver(ctx context.Context, g group) {
 		if ctx.Err() != nil {
 			return
 		}
-		s.send(ctx, g, sub, raw)
+		s.send(ctx, g, sub, a, m)
 	}
 }
 
-func (s *Service) send(ctx context.Context, g group, sub store.PushSubscription, raw []byte) {
+func (s *Service) send(ctx context.Context, g group, sub store.PushSubscription, a store.Account, m store.Message) {
 	if _, err := endpoint(sub.Endpoint); err != nil {
 		return
 	}
@@ -359,7 +379,18 @@ func (s *Service) send(ctx context.Context, g group, sub store.PushSubscription,
 	}
 	request := webpush.Subscription{Endpoint: sub.Endpoint, Keys: webpush.Keys{P256dh: sub.P256DH, Auth: sub.Auth}}
 	for attempt := 0; attempt <= 3; attempt++ {
-		if !s.current(g) || !s.enabled(ctx) {
+		prefs, err := settings.Read(ctx, s.repo)
+		if err != nil || !prefs.Notifications || !s.current(g) {
+			return
+		}
+		displayOTP := prefs.OTPExtraction && prefs.OTPInNotifications
+		now := time.Now()
+		candidate := m
+		if displayOTP {
+			candidate = s.notificationMessage(ctx, g, m, now)
+		}
+		raw, err := json.Marshal(notificationPayload(a, candidate, g.count, displayOTP, now))
+		if err != nil {
 			return
 		}
 		response, err := webpush.SendNotificationWithContext(ctx, raw, &request, &webpush.Options{HTTPClient: s.client, Subscriber: s.subject,
@@ -413,4 +444,24 @@ func ValidateSubject(value string) bool {
 	value = strings.TrimPrefix(value, "mailto:")
 	before, after, ok := strings.Cut(value, "@")
 	return ok && before != "" && after != "" && !strings.ContainsAny(value, " <>\r\n\t,/?#:") && !strings.Contains(after, "@") && net.ParseIP(after) == nil
+}
+
+func (s *Service) notificationMessage(ctx context.Context, g group, last store.Message, now time.Time) store.Message {
+	valid := func(m store.Message) bool {
+		return m.AccountID == g.account && m.FolderRole == store.RoleInbox && m.OTP != nil && m.OTP.ExpiresAt.After(now)
+	}
+	if valid(last) {
+		return last
+	}
+	for i := len(g.recent) - 1; i >= 0; i-- {
+		id := g.recent[i]
+		if id == last.ID {
+			continue
+		}
+		item, err := s.repo.Message(ctx, id)
+		if err == nil && valid(item) {
+			return item
+		}
+	}
+	return last
 }

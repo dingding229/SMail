@@ -1,5 +1,52 @@
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import {
+  createRouter,
+  createWebHistory,
+  type RouteLocationNormalized,
+  type RouteLocationRaw,
+  type RouteRecordRaw,
+} from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+
+export const SETTINGS_SECTIONS = [
+  'appearance',
+  'reading',
+  'sync',
+  'notifications',
+  'oauth',
+  'security',
+  'about',
+] as const;
+
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+export function isSettingsSection(value: unknown): value is SettingsSection {
+  return typeof value === 'string' && (SETTINGS_SECTIONS as readonly string[]).includes(value);
+}
+
+export function resolveSettingsRedirect(
+  to: Pick<RouteLocationNormalized, 'path' | 'params' | 'query' | 'hash'>,
+  isMobile: boolean,
+): RouteLocationRaw | null {
+  if (to.path === '/settings') {
+    const provider = typeof to.query.provider === 'string' ? to.query.provider : '';
+    if (to.hash === '#oauth' || provider === 'gmail' || provider === 'outlook') {
+      return { path: '/settings/oauth', query: { ...to.query } };
+    }
+    if (!isMobile) {
+      return { path: '/settings/appearance', query: { ...to.query } };
+    }
+    return null;
+  }
+
+  if (to.path.startsWith('/settings/')) {
+    const rawSection = Array.isArray(to.params.section) ? to.params.section[0] : to.params.section;
+    if (!isSettingsSection(rawSection)) {
+      return { path: isMobile ? '/settings' : '/settings/appearance' };
+    }
+  }
+
+  return null;
+}
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/inbox' },
@@ -40,6 +87,11 @@ const routes: RouteRecordRaw[] = [
     name: 'settings',
     component: () => import('@/views/SettingsView.vue'),
   },
+  {
+    path: '/settings/:section',
+    name: 'settings-section',
+    component: () => import('@/views/SettingsView.vue'),
+  },
   { path: '/:pathMatch(.*)*', redirect: '/inbox' },
 ];
 
@@ -73,6 +125,12 @@ router.beforeEach(async (to) => {
 
   if (!auth.authenticated) {
     return { path: '/login' };
+  }
+
+  const isMobile = typeof window !== 'undefined' ? window.innerWidth < 768 : false;
+  const settingsRedirect = resolveSettingsRedirect(to, isMobile);
+  if (settingsRedirect) {
+    return settingsRedirect;
   }
 
   return true;

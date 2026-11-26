@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"smail/internal/otp"
 )
 
 var (
@@ -129,6 +131,11 @@ type ContactRepository interface {
 
 type Flags struct{ Seen, Flagged, Answered, Draft bool }
 type Message struct {
+	OTP                                                                                                          *otp.Otp   `json:"-"`
+	FolderRole                                                                                                   FolderRole `json:"-"`
+	SnippetReady                                                                                                 bool       `json:"-"`
+	ReceivedAt                                                                                                   time.Time
+	PreviewPart                                                                                                  *PreviewPart `json:",omitempty"`
 	ID, AccountID, FolderID, ThreadID, Subject, Snippet, Text, HTML, MessageIDHeader, InReplyTo, ListUnsubscribe string
 	UIDValidity, UID                                                                                             uint32
 	From                                                                                                         Address
@@ -140,6 +147,28 @@ type Message struct {
 	BodyFetched                                                                                                  bool
 	Size                                                                                                         int64
 }
+
+// PreviewPart 描述正文摘要所需的 MIME 部件，不包含任何原文。
+type PreviewPart struct {
+	Part              []int
+	Encoding, Charset string
+	HTML              bool
+}
+
+func (m Message) ReceiptTime() time.Time {
+	if m.ReceivedAt.IsZero() {
+		return m.Date
+	}
+	return m.ReceivedAt
+}
+
+func (m Message) VisibleOTP(enabled bool) *otp.Otp {
+	if enabled && (m.FolderRole == RoleInbox || m.FolderRole == RoleSpam) {
+		return m.OTP
+	}
+	return nil
+}
+
 type MessageFilter struct {
 	AccountID, FolderID, Cursor          string
 	OnlyEnabled, SummaryOnly, AllStarred bool
@@ -153,6 +182,7 @@ type MessagePage struct {
 }
 type MessageRepository interface {
 	Message(context.Context, string) (Message, error)
+	LatestOTP(context.Context, time.Time) (Message, error)
 	Messages(context.Context, MessageFilter) (MessagePage, error)
 	ThreadMessages(context.Context, string, string, string) ([]Message, error)
 	SaveMessage(context.Context, Message) error
@@ -199,6 +229,8 @@ type UploadRepository interface {
 
 // SyncRepository 提供同步所需的轻量查询及原子写入。
 type SyncRepository interface {
+	PendingPreviews(context.Context, string, time.Time, int) ([]Message, error)
+	SavePreview(context.Context, Message) (bool, error)
 	// SaveMessages 在一个短事务中提交同步头部和联系人索引。
 	SaveMessages(context.Context, []Message) error
 	CountFolderMessages(context.Context, string) (unread, total int, err error)

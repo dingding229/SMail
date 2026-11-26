@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"unicode"
+
+	"smail/internal/otp"
 )
 
 type wireTrace struct {
@@ -18,6 +20,7 @@ type wireTrace struct {
 }
 
 func (t *wireTrace) write(direction, line string) {
+	line = otp.Redact(line)
 	line = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
@@ -37,7 +40,7 @@ func (t *wireTrace) received(line []byte, n int64, lit, continuation bool) {
 	v := strings.TrimRight(string(line), "\r\n")
 	// 状态说明和 SASL challenge 均不可信，可能回显凭据。
 	upper := strings.ToUpper(v)
-	if t.auth.Load() || continuation || statusLine(line) || strings.Contains(upper, "BODY[") || strings.Contains(upper, "BINARY[") || strings.Contains(upper, "RFC822 ") || strings.Contains(upper, "RFC822.TEXT") || strings.Contains(upper, "RFC822.HEADER") {
+	if t.auth.Load() || continuation || statusLine(line) || strings.Contains(upper, "ENVELOPE") || strings.Contains(upper, "BODY[") || strings.Contains(upper, "BINARY[") || strings.Contains(upper, "RFC822 ") || strings.Contains(upper, "RFC822.TEXT") || strings.Contains(upper, "RFC822.HEADER") {
 		v = "[REDACTED]"
 	}
 	t.write("receive", v)

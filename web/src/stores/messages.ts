@@ -4,13 +4,14 @@ import {
   ApiError,
   messagesApi,
   type BatchAction,
-  type Flags,
   type FolderRole,
+  type LatestOtp,
   type MessageListParams,
   type MessageSummary,
 } from '@/api/client';
 import { messages as i18n } from '@/i18n/zh-CN';
-import { matchesListParams } from '@/utils/sse';
+import { createOtpDismissTracker, getOtpCountdown } from '@/utils/otp';
+import { matchesListParams, type SseMessageUpdatedEvent } from '@/utils/sse';
 import { useAccountsStore } from './accounts';
 import { useFoldersStore } from './folders';
 import { usePreferencesStore } from './preferences';
@@ -27,6 +28,52 @@ export const useMessagesStore = defineStore('messages', () => {
   const lastParams = ref<MessageListParams>({});
   const pendingNewCount = ref(0);
   const isScrolledDown = ref(false);
+  const latestOtp = ref<LatestOtp | null>(null);
+  const otpDismiss = createOtpDismissTracker();
+
+  function syncLatestOtpFromMessage(msg: MessageSummary): void {
+    const prefs = usePreferencesStore();
+    if (!prefs.otpExtraction || !msg.otp) return;
+    if (otpDismiss.isDismissed(msg.id)) return;
+    if (getOtpCountdown(msg.otp.expiresAt).expired) return;
+    latestOtp.value = {
+      messageId: msg.id,
+      accountId: msg.accountId,
+      from: msg.from,
+      subject: msg.subject,
+      otp: msg.otp,
+      receivedAt: msg.date,
+    };
+  }
+
+  async function fetchLatestOtp(): Promise<void> {
+    const prefs = usePreferencesStore();
+    if (!prefs.otpExtraction) {
+      latestOtp.value = null;
+      return;
+    }
+    try {
+      const res = await messagesApi.getLatestOtp();
+      if (
+        !res ||
+        otpDismiss.isDismissed(res.messageId) ||
+        getOtpCountdown(res.otp.expiresAt).expired
+      ) {
+        latestOtp.value = null;
+        return;
+      }
+      latestOtp.value = res;
+    } catch {
+      // 非关键轮询，静默降级
+    }
+  }
+
+  function dismissLatestOtp(): void {
+    if (latestOtp.value) {
+      otpDismiss.dismiss(latestOtp.value.messageId);
+      latestOtp.value = null;
+    }
+  }
 
   function snapshot(): MessageSummary[] {
     return items.value.map((m) => ({ ...m, flags: { ...m.flags } }));
@@ -80,6 +127,7 @@ export const useMessagesStore = defineStore('messages', () => {
   }
 
   function applyNewMessage(msg: MessageSummary, folderRole?: FolderRole): void {
+    syncLatestOtpFromMessage(msg);
     if (!matchesListParams(msg, lastParams.value, folderRole)) return;
     if (items.value.some((m) => m.id === msg.id)) return;
     items.value = [msg, ...items.value];
@@ -91,14 +139,28 @@ export const useMessagesStore = defineStore('messages', () => {
     }
   }
 
-  function applyMessageUpdated(id: string, flags: Flags): void {
-    const target = items.value.find((m) => m.id === id);
+  function applyMessageUpdated(payload: SseMessageUpdatedEvent): void {
+    const target = items.value.find((m) => m.id === payload.id);
     if (target) {
-      target.flags = { ...target.flags, ...flags };
+      if (payload.flags) {
+        target.flags = { ...target.flags, ...payload.flags };
+      }
+      if (payload.snippet !== undefined) {
+        target.snippet = payload.snippet;
+      }
+      if (payload.otp !== undefined) {
+        target.otp = payload.otp;
+        if (payload.otp) {
+          syncLatestOtpFromMessage(target);
+        }
+      }
     }
   }
 
   function applyMessageDeleted(id: string): void {
+    if (latestOtp.value?.messageId === id) {
+      latestOtp.value = null;
+    }
     if (!items.value.some((m) => m.id === id)) return;
     items.value = items.value.filter((m) => m.id !== id);
     selectedIds.value = selectedIds.value.filter((x) => x !== id);
@@ -218,6 +280,9 @@ export const useMessagesStore = defineStore('messages', () => {
 
     if (action === 'delete' || action === 'archive' || action === 'move' || action === 'markSpam') {
       items.value = items.value.filter((m) => !idSet.has(m.id));
+      if (latestOtp.value && idSet.has(latestOtp.value.messageId)) {
+        latestOtp.value = null;
+      }
       if (activeId.value && idSet.has(activeId.value)) {
         activeId.value = items.value[0]?.id ?? null;
       }
@@ -265,6 +330,7 @@ export const useMessagesStore = defineStore('messages', () => {
     lastParams,
     pendingNewCount,
     isScrolledDown,
+    latestOtp,
     fetchList,
     refreshCurrent,
     loadMore,
@@ -276,5 +342,7 @@ export const useMessagesStore = defineStore('messages', () => {
     applyMessageUpdated,
     applyMessageDeleted,
     clearPendingNew,
+    fetchLatestOtp,
+    dismissLatestOtp,
   };
 });

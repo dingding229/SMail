@@ -61,3 +61,19 @@ func charsetReader(label string, src io.Reader) (io.Reader, error) {
 	slog.Warn("邮件声明了未知字符集，已回退解码", "encoding", "UTF-8")
 	return bytes.NewReader(bytes.ToValidUTF8(raw, []byte("�"))), nil
 }
+
+// DecodeCharset 解码已经完成 MIME 传输解码的有界预览字节。
+func DecodeCharset(label string, raw []byte) string {
+	if strings.TrimSpace(label) == "" && utf8.Valid(raw) {
+		return string(raw)
+	}
+	reader, err := charsetReader(label, bytes.NewReader(raw))
+	if err == nil {
+		var decoded []byte
+		decoded, err = io.ReadAll(reader)
+		if err == nil {
+			return strings.ToValidUTF8(string(decoded), "�")
+		}
+	}
+	return strings.ToValidUTF8(string(raw), "�")
+}

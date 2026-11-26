@@ -5,7 +5,15 @@ import type {
   FolderRole,
   MessageListParams,
   MessageSummary,
+  Otp,
 } from '@/api/client';
+
+export interface SseMessageUpdatedEvent {
+  id: string;
+  flags?: Flags;
+  snippet?: string;
+  otp?: Otp | null;
+}
 
 export interface SseAccountStatusEvent {
   id: string;
@@ -22,7 +30,7 @@ export interface SseSyncProgressEvent {
 
 export interface SseHandlers {
   onMessageNew: (msg: MessageSummary) => void;
-  onMessageUpdated: (payload: { id: string; flags: Flags }) => void;
+  onMessageUpdated: (payload: SseMessageUpdatedEvent) => void;
   onMessageDeleted: (payload: { id: string }) => void;
   onFolderUpdated: (folder: Folder) => void;
   onAccountStatus: (payload: SseAccountStatusEvent) => void;
@@ -105,7 +113,7 @@ export function createSseManager(
       if (data) handlers.onMessageNew(data);
     });
     es.addEventListener('message.updated', (ev) => {
-      const data = parseJson<{ id: string; flags: Flags }>(ev.data);
+      const data = parseJson<SseMessageUpdatedEvent>(ev.data);
       if (data) handlers.onMessageUpdated(data);
     });
     es.addEventListener('message.deleted', (ev) => {

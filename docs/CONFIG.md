@@ -13,7 +13,7 @@
 | `SMAIL_WEB_DIR` | `/app/web` | 前端构建产物目录。不存在或没有 `index.html` 时，无法匹配的非 API 页面显示占位页。 |
 | `SMAIL_SESSION_TTL` | `720h` | 固定会话有效期，不随访问续期。使用 Go 时长格式，最短 `1s`。 |
 | `SMAIL_LOG_LEVEL` | `info` | `debug`、`info`、`warn` 或 `error`。 |
-| `SMAIL_IMAP_TRACE` | `0` | 仅用于排查。设 `1` 并同时设置 `SMAIL_LOG_LEVEL=debug` 记录 IMAP 协议；认证参数、SASL 续行和 literal 内容脱敏，literal 仅记长度，每行最多 300 字符。仍可能记录邮件地址、主题、文件夹等元数据，请限制日志访问并在排查后关闭。 |
+| `SMAIL_IMAP_TRACE` | `0` | 仅用于排查。设 `1` 并同时设置 `SMAIL_LOG_LEVEL=debug` 记录 IMAP 协议；认证参数、SASL 续行和 literal 内容脱敏，literal 仅记长度，每行最多 300 字符。隐藏 ENVELOPE 和疑似验证码；其他协议行仍可能含邮件地址、文件夹等元数据，请限制日志访问并在排查后关闭。 |
 | `SMAIL_TRUSTED_PROXIES` | 空 | 逗号分隔的可信反向代理 CIDR，例如 `192.0.2.7/32,2001:db8::7/128`。仅这些代理能影响登录限流使用的客户端 IP。 |
 | `SMAIL_ALLOW_LOOPBACK_MAIL` | `false` | 在隔离测试环境设为 `true`，允许 IMAP/SMTP 拨号到 IPv4/IPv6 环回地址；不放开链路本地地址或云元数据地址。 |
 | `SMAIL_SYNC_INITIAL_LIMIT` | `500` | 每个文件夹首次同步或 UIDVALIDITY 重建时，最多拉取最近的 N 封邮件头部；允许 `1`–`100000`。 |
@@ -129,3 +129,16 @@ scripts/remote.sh go 'go test -run "^TestMessageQueryPlans$" -v ./internal/store
 ```
 
 OAuth 客户端可由已登录管理员通过设置保存。某服务商的环境变量配置始终优先并只读，另一服务商仍可在线配置。保存立即生效；Client Secret 加密保存且不会返回，编辑时留空表示沿用已有 Secret。删除客户端配置不会删除已授权邮箱；当它需要刷新令牌时，会提示配置客户端并重新授权。
+
+### 阅读设置与验证码
+
+| 设置 | 默认值 | 行为 |
+|---|---|---|
+| `listDensity` | `comfortable` | 列表密度，可改为 `compact`。 |
+| `showSnippet` | `true` | 控制前端是否显示列表摘要；关闭不影响后台预取或搜索。 |
+| `otpExtraction` | `true` | 在收件箱和垃圾邮件中从主题和正文前 4 KiB 提取验证码。关闭后不再提取，API 和 SSE 的 `otp` 字段为 `null`，最新验证码接口返回 `204`。 |
+| `otpInNotifications` | `true` | 允许向 Web Push 正文及 `data.otp` 发送尚未过期的验证码；锁屏上可能被他人看到。关闭时正文为普通通知，并遮盖通知元数据中的疑似验证码。 |
+
+后台优先提交邮件头，再按文件夹分批补摘要：取列表前 200 封与最近 30 天收到的邮件的并集，每批至多 50 封。只用 `BODY.PEEK` 拉取第一段合适的纯文本（无纯文本则取 HTML）的前 4 KiB，不改变已读状态；已缓存正文直接复用。升级前已归档邮件缺少服务器收信时间时用邮件日期回填。已处理的摘要不会仅因重新开启验证码提取而全部重扫；后续同步或新增的按需正文读取仍会提取。
+
+共享测试邮局验证沿用上面的 Go 容器命令，执行 `go test -tags=integration -run '^TestOTPPreviewIntegration$' -count=1 -v ./internal/api`。测试仅投递并清理自己的三封邮件；过期断言通过测试时钟推进，不修改共享服务器时间。

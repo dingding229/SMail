@@ -5,6 +5,7 @@ import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
+import { createServer as createHttpServer, request as httpRequest } from 'node:http';
 
 export const INITIAL_PASSWORD = 'Smail-E2E-Initial-2026';
 export const NEXT_PASSWORD = 'Smail-E2E-Changed-2026';
@@ -55,12 +56,27 @@ export const test = base.extend<Fixtures>({
     const prefix = process.env.SMAIL_IMAGE_PREFIX;
     if (prefix) {
       const index = Number(await readFile('/work/slot', 'utf8'));
-      if (!Number.isInteger(index) || index < 0 || index >= 24) throw new Error('正式镜像测试后端槽位不足');
+      if (!Number.isInteger(index) || index < 0 || index >= 40) throw new Error('正式镜像测试后端槽位不足');
       await writeFile('/work/slot', String(index + 1));
       const secret = Buffer.from((await readFile(`/work/keys/${index}`, 'utf8')).trim(), 'hex');
       const url = `http://${prefix}-${index}:8080`;
       await expect.poll(async () => { try { return (await fetch(`${url}/api/v1/health`)).status; } catch { return 0; } }, { timeout: 30_000 }).toBe(200);
-      await use({ url, secret });
+      // 浏览器经同容器 loopback 代理访问真实镜像；localhost 为浏览器可信上下文，
+      // 可验证真实剪贴板，无需模拟或暴露宿主机端口。
+      const proxy = createHttpServer((incoming, outgoing) => {
+        const upstream = httpRequest(url + (incoming.url || '/'), { method: incoming.method, headers: incoming.headers }, (response) => {
+          outgoing.writeHead(response.statusCode || 502, response.headers);
+          response.pipe(outgoing);
+        });
+        upstream.on('error', () => { if (!outgoing.headersSent) outgoing.writeHead(502); outgoing.end(); });
+        incoming.pipe(upstream);
+        outgoing.on('close', () => upstream.destroy());
+      });
+      await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+      const address = proxy.address();
+      if (!address || typeof address === 'string') throw new Error('无法启动本地镜像代理');
+      try { await use({ url: `http://127.0.0.1:${address.port}`, secret }); }
+      finally { proxy.closeAllConnections(); await new Promise<void>((resolve) => proxy.close(() => resolve())); }
       return;
     }
     const binary = process.env.SMAIL_BINARY;

@@ -24,10 +24,11 @@ done
 [ "$ready" = 1 ] || { echo '临时邮局未就绪' >&2; exit 1; }
 # 仅在专用临时邮局创建回收站，不更改共享测试邮局。
 docker exec "$MAIL" python3 -c 'import imaplib,ssl; c=imaplib.IMAP4_SSL("127.0.0.1",993,ssl_context=ssl._create_unverified_context()); c.login("alice@test.local","testpass"); exec("for name in (\"Trash\", \"Drafts\", \"Sent\"):\n status,_=c.create(name)\n assert status==\"OK\", name"); c.logout()'
+docker exec "$MAIL" python3 -c 'import imaplib,ssl; c=imaplib.IMAP4_SSL("127.0.0.1",993,ssl_context=ssl._create_unverified_context()); c.login("bob@test.local","testpass"); exec("for name in (\"Sent\", \"Drafts\"):\n status,_=c.create(name)\n assert status==\"OK\", name"); c.logout()'
 docker exec "$MAIL" python3 /test/seed/seed.py
 echo '=== 执行契约测试 ==='
 docker run --rm --name "$TEST" --network smail-test-net \
   -v "$ROOT:/src" -w /src -v smail-gomod:/go/pkg/mod -v smail-gocache:/root/.cache/go-build \
   -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org,direct \
   -e SMAIL_T54_MAIL_HOST="$MAIL" golang:1.25-bookworm \
-  bash -c 'cd /src/test/contract && go test -v -count=1 -timeout=8m ./...'
+  bash -c 'cd /src/test/contract; set +e; go test -v -count=1 -timeout=8m ./...; status=$?; echo "=== 隔离邮局清理后计数 ==="; python3 /src/test/contract/mail_counts.py || status=1; exit $status'

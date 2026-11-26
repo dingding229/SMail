@@ -89,7 +89,7 @@ describe('SSE 实时事件与可见性管理', () => {
           const f = foldersStore.items.find((x) => x.id === msg.folderId);
           messagesStore.applyNewMessage(msg, f?.role);
         },
-        onMessageUpdated: ({ id, flags }) => messagesStore.applyMessageUpdated(id, flags),
+        onMessageUpdated: (payload) => messagesStore.applyMessageUpdated(payload),
         onMessageDeleted: ({ id }) => messagesStore.applyMessageDeleted(id),
         onFolderUpdated: (folder) => foldersStore.upsertFolder(folder),
         onAccountStatus: ({ id, status, lastError }) =>

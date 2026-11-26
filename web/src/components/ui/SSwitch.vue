@@ -21,8 +21,16 @@ function onChange(event: Event): void {
 </script>
 
 <template>
-  <label class="s-switch" :aria-label="label">
-    <input type="checkbox" :checked="modelValue" :disabled="disabled" @change="onChange" />
+  <label class="s-switch">
+    <input
+      type="checkbox"
+      role="switch"
+      :aria-label="label"
+      :aria-checked="modelValue ? 'true' : 'false'"
+      :checked="modelValue"
+      :disabled="disabled"
+      @change="onChange"
+    />
     <span class="s-switch__track" />
   </label>
 </template>

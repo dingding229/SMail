@@ -501,6 +501,28 @@ paths:
                   nextCursor: { type: [string, 'null'] }
         '400': { $ref: '#/components/responses/Error' }
 
+  /messages/otp/latest:
+    get:
+      tags: [messages]
+      summary: 所有账户收件箱中最新一条未过期的验证码（供收件箱顶部浮条使用）
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messageId, accountId, from, receivedAt, otp]
+                properties:
+                  messageId: { type: string }
+                  accountId: { type: string }
+                  from: { $ref: '#/components/schemas/Address' }
+                  subject: { type: string }
+                  receivedAt: { type: string, format: date-time }
+                  otp: { $ref: '#/components/schemas/Otp' }
+        '204': { description: 没有未过期的验证码，或已关闭验证码提取 }
+        '401': { $ref: '#/components/responses/Error' }
+
   /messages/{messageId}:
     parameters:
       - $ref: '#/components/parameters/MessageId'
@@ -745,8 +767,8 @@ paths:
       tags: [events]
       summary: |
         SSE 事件流（text/event-stream）。事件类型（event 字段）：
-        - message.new      data: MessageSummary
-        - message.updated  data: { id, flags: Flags }
+        - message.new      data: MessageSummary（含 otp，可直接更新顶部浮条）
+        - message.updated  data: { id, flags?: Flags, snippet?: string, otp?: Otp|null }（后台补取摘要或识别出验证码后也会发送）
         - message.deleted  data: { id }
         - folder.updated   data: Folder（未读数变化）
         - account.status   data: { id, status, lastError }
@@ -832,6 +854,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Settings' }
+        '400': { $ref: '#/components/responses/Error' }
 
 components:
   securitySchemes:
@@ -1038,6 +1061,18 @@ components:
         flags: { $ref: '#/components/schemas/Flags' }
         hasAttachments: { type: boolean }
         size: { type: integer }
+        otp:
+          description: 从主题或正文提取的验证码；未识别、已关闭提取或邮件不在收件箱/垃圾箱时为 null
+          oneOf:
+            - $ref: '#/components/schemas/Otp'
+            - type: 'null'
+
+    Otp:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code: { type: string, minLength: 4, maxLength: 10, description: '原样展示的验证码，仅含字母、数字和连字符' }
+        expiresAt: { type: string, format: date-time, description: '正文写明有效期时按其计算，否则为收信时间 + 10 分钟' }
 
     Attachment:
       type: object
@@ -1128,3 +1163,8 @@ components:
         pageSize: { type: integer, default: 50 }
         syncIntervalMinutes: { type: integer, default: 5, minimum: 1 }
         notifications: { type: boolean, default: true }
+        listDensity: { type: string, enum: [comfortable, compact], default: comfortable }
+        showSnippet: { type: boolean, default: true }
+        otpExtraction: { type: boolean, default: true, description: '关闭后 MessageSummary.otp 恒为 null，且不再计算' }
+        otpInNotifications: { type: boolean, default: true, description: '推送通知正文中显示验证码；锁屏状态下可能被他人看到' }
+        htmlDarkMode: { type: string, enum: [smart, original], default: smart, description: '暗色主题下 HTML 邮件的显示方式：smart 自动转暗色，original 保留原样白纸' }

@@ -20,8 +20,27 @@ export type FlagPatch = components['schemas']['FlagPatch'];
 export type Flags = components['schemas']['Flags'];
 export type Folder = components['schemas']['Folder'];
 export type FolderRole = components['schemas']['FolderRole'];
-export type MessageDetail = components['schemas']['MessageDetail'];
-export type MessageSummary = components['schemas']['MessageSummary'];
+export interface Otp {
+  code: string;
+  expiresAt?: string;
+  kind?: 'login' | 'reset' | 'other';
+}
+
+export interface LatestOtp {
+  messageId: string;
+  accountId: string;
+  from: Address;
+  subject?: string;
+  otp: Otp;
+  receivedAt: string;
+}
+
+export type MessageDetail = components['schemas']['MessageDetail'] & {
+  otp?: Otp | null;
+};
+export type MessageSummary = components['schemas']['MessageSummary'] & {
+  otp?: Otp | null;
+};
 export type Provider = components['schemas']['Provider'];
 export type Security = components['schemas']['Security'];
 export type ServerConfig = components['schemas']['ServerConfig'];
@@ -366,6 +385,20 @@ export const messagesApi = {
       attachmentId,
     )}${inline ? '?inline=true' : ''}`;
   },
+  async getLatestOtp(): Promise<LatestOtp | null> {
+    if (import.meta.env.VITE_MOCK === '1') {
+      return null;
+    }
+    try {
+      const res = await apiRequest<LatestOtp | undefined>('/messages/otp/latest');
+      return res ?? null;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  },
 };
 
 export interface UploadResult {
@@ -451,6 +484,9 @@ export const composeApi = {
   },
 };
 
+export type ListDensity = 'comfortable' | 'compact';
+export type HtmlDarkMode = 'smart' | 'original';
+
 export interface AppSettings {
   theme: 'system' | 'light' | 'dark';
   language: 'zh-CN' | 'en';
@@ -459,7 +495,18 @@ export interface AppSettings {
   pageSize: number;
   syncIntervalMinutes: number;
   notifications: boolean;
+  listDensity?: ListDensity;
+  showSnippet?: boolean;
+  otpExtraction?: boolean;
+  otpInNotifications?: boolean;
+  htmlDarkMode?: HtmlDarkMode;
 }
+
+export const healthApi = {
+  get(): Promise<{ status: string; version?: string }> {
+    return apiRequest<{ status: string; version?: string }>('/health', { skipAuthRedirect: true });
+  },
+};
 
 export const settingsApi = {
   get(): Promise<AppSettings> {

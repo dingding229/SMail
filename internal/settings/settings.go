@@ -24,9 +24,16 @@ type Values struct {
 	PageSize            int    `json:"pageSize"`
 	SyncIntervalMinutes int    `json:"syncIntervalMinutes"`
 	Notifications       bool   `json:"notifications"`
+	ListDensity         string `json:"listDensity"`
+	ShowSnippet         bool   `json:"showSnippet"`
+	OTPExtraction       bool   `json:"otpExtraction"`
+	OTPInNotifications  bool   `json:"otpInNotifications"`
+	HTMLDarkMode        string `json:"htmlDarkMode"`
 }
 
-func Defaults() Values { return Values{"system", "zh-CN", true, true, 50, 5, true} }
+func Defaults() Values {
+	return Values{Theme: "system", Language: "zh-CN", BlockRemoteImages: true, MarkReadOnOpen: true, PageSize: 50, SyncIntervalMinutes: 5, Notifications: true, ListDensity: "comfortable", ShowSnippet: true, OTPExtraction: true, OTPInNotifications: true, HTMLDarkMode: "smart"}
+}
 
 func Read(ctx context.Context, repo store.SettingsRepository) (Values, error) {
 	value := Defaults()
@@ -90,12 +97,28 @@ func (s *Service) Update(ctx context.Context, fields map[string]json.RawMessage)
 			dst = &current.SyncIntervalMinutes
 		case "notifications":
 			dst = &current.Notifications
+		case "listDensity":
+			dst = &current.ListDensity
+		case "showSnippet":
+			dst = &current.ShowSnippet
+		case "otpExtraction":
+			dst = &current.OTPExtraction
+		case "otpInNotifications":
+			dst = &current.OTPInNotifications
+		case "htmlDarkMode":
+			dst = &current.HTMLDarkMode
 		default:
 			return Values{}, ErrInvalid
 		}
 		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) || json.Unmarshal(value, dst) != nil {
 			return Values{}, fmt.Errorf("%w：%s", ErrInvalid, name)
 		}
+	}
+	if current.HTMLDarkMode != "smart" && current.HTMLDarkMode != "original" {
+		return Values{}, fmt.Errorf("%w：htmlDarkMode", ErrInvalid)
+	}
+	if current.ListDensity != "comfortable" && current.ListDensity != "compact" {
+		return Values{}, fmt.Errorf("%w：listDensity", ErrInvalid)
 	}
 	if current.Theme != "system" && current.Theme != "light" && current.Theme != "dark" {
 		return Values{}, fmt.Errorf("%w：theme", ErrInvalid)

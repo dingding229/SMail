@@ -5,6 +5,7 @@ import type { FolderRole, MessageListParams } from '@/api/client';
 import AppShell from '@/components/layout/AppShell.vue';
 import MailListItem from '@/components/mail/MailListItem.vue';
 import MailReader from '@/components/mail/MailReader.vue';
+import OtpFloatingBar from '@/components/mail/OtpFloatingBar.vue';
 import {
   SBadge,
   SButton,
@@ -22,6 +23,7 @@ import { useFoldersStore } from '@/stores/folders';
 import { useMessagesStore } from '@/stores/messages';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useToastStore } from '@/stores/toast';
+import { groupMessagesByDate } from '@/utils/listGroups';
 
 const route = useRoute();
 const router = useRouter();
@@ -47,6 +49,10 @@ let observer: IntersectionObserver | null = null;
 let pullStartY = 0;
 
 const forceSwipeDemo = computed(() => route.query.swipe === '1');
+const effectiveDensity = computed(() =>
+  route.query.density === 'compact' ? 'compact' : preferencesStore.listDensity,
+);
+const groupedMessages = computed(() => groupMessagesByDate(messagesStore.items));
 // 仅在列表已向下滚动离开顶部时显示“N 封新邮件 ↑”浮标；已在顶部时直接插入列表不遮挡第一封邮件
 const newMailPillCount = computed(() => {
   if (!messagesStore.isScrolledDown) return 0;
@@ -260,6 +266,7 @@ function onKeydown(e: KeyboardEvent): void {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
+  void messagesStore.fetchLatestOtp();
   if (typeof IntersectionObserver !== 'undefined' && sentinelRef.value) {
     observer = new IntersectionObserver((entries) => {
       if (entries[0]?.isIntersecting) {
@@ -374,6 +381,15 @@ onBeforeUnmount(() => {
 
         <div v-if="pullRefreshing" class="pull-banner">{{ messages.inbox.pullRefreshHint }}</div>
 
+        <!-- 顶部最新验证码悬浮条 -->
+        <OtpFloatingBar
+          v-if="preferencesStore.otpExtraction && messagesStore.latestOtp"
+          :item="messagesStore.latestOtp"
+          @open="handleOpenMail"
+          @dismiss="messagesStore.dismissLatestOtp()"
+          @expired="messagesStore.latestOtp = null"
+        />
+
         <!-- 新邮件到达浮标（不在列表顶部时显示） -->
         <button
           v-if="newMailPillCount > 0"
@@ -389,7 +405,6 @@ onBeforeUnmount(() => {
         <div
           ref="listScrollRef"
           class="list-scroll"
-          role="list"
           aria-label="邮件条目"
           @scroll.passive="onListScroll"
           @touchstart.passive="onListTouchStart"
@@ -421,25 +436,38 @@ onBeforeUnmount(() => {
           />
 
           <template v-else>
-            <MailListItem
-              v-for="(item, idx) in messagesStore.items"
-              :key="item.id"
-              :item="item"
-              :account="accountsStore.byId.get(item.accountId)"
-              :active="item.id === messagesStore.activeId"
-              :batch-mode="batchMode"
-              :checked="messagesStore.selectedIds.includes(item.id)"
-              :force-swiped-left="forceSwipeDemo && idx === 1"
-              @open="handleOpenMail"
-              @toggle-select="messagesStore.toggleSelect"
-              @enter-batch="enterBatchWith"
-              @toggle-star="
-                (id) => messagesStore.patchOptimistic(id, { flagged: !item.flags.flagged })
-              "
-              @archive="(id) => messagesStore.batchOptimistic([id], 'archive')"
-              @delete="(id) => messagesStore.batchOptimistic([id], 'delete')"
-              @mark-read="(id) => messagesStore.patchOptimistic(id, { seen: true })"
-            />
+            <section
+              v-for="(group, gIdx) in groupedMessages"
+              :key="group.key"
+              class="date-group"
+              :aria-label="group.label"
+            >
+              <div class="date-group-header">{{ group.label }}</div>
+              <div class="date-group-list" role="list" :aria-label="`${group.label}的邮件`">
+                <MailListItem
+                  v-for="(item, idx) in group.items"
+                  :key="item.id"
+                  :item="item"
+                  :account="accountsStore.byId.get(item.accountId)"
+                  :active="item.id === messagesStore.activeId"
+                  :batch-mode="batchMode"
+                  :checked="messagesStore.selectedIds.includes(item.id)"
+                  :density="effectiveDensity"
+                  :show-snippet="preferencesStore.showSnippet"
+                  :otp-extraction="preferencesStore.otpExtraction"
+                  :force-swiped-left="forceSwipeDemo && gIdx === 0 && idx === 1"
+                  @open="handleOpenMail"
+                  @toggle-select="messagesStore.toggleSelect"
+                  @enter-batch="enterBatchWith"
+                  @toggle-star="
+                    (id) => messagesStore.patchOptimistic(id, { flagged: !item.flags.flagged })
+                  "
+                  @archive="(id) => messagesStore.batchOptimistic([id], 'archive')"
+                  @delete="(id) => messagesStore.batchOptimistic([id], 'delete')"
+                  @mark-read="(id) => messagesStore.patchOptimistic(id, { seen: true })"
+                />
+              </div>
+            </section>
             <div ref="sentinelRef" class="sentinel">
               <span v-if="messagesStore.loadingMore">{{ messages.inbox.loadingMore }}</span>
             </div>
@@ -618,6 +646,19 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.date-group-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 5px 14px;
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-surface-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
+  letter-spacing: 0.02em;
 }
 
 .skeleton-wrap {

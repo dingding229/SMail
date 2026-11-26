@@ -33,6 +33,7 @@ describe('AccountWizardDialog OAuth 未配置时“去设置”跳转', () => {
       routes: [
         { path: '/accounts', component: { template: '<div />' } },
         { path: '/settings', component: { template: '<div />' } },
+        { path: '/settings/:section', component: { template: '<div />' } },
       ],
     });
     await router.push('/accounts');
@@ -66,9 +67,8 @@ describe('AccountWizardDialog OAuth 未配置时“去设置”跳转', () => {
 
     expect(wrapper.emitted('close')).toBeTruthy();
     expect(pushSpy).toHaveBeenCalledWith({
-      path: '/settings',
+      path: '/settings/oauth',
       query: { provider: 'outlook' },
-      hash: '#oauth',
     });
 
     wrapper.unmount();

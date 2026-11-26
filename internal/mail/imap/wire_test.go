@@ -16,6 +16,7 @@ func TestWireNormalizationPreservesLiteralsAndTraceRedacts(t *testing.T) {
 	trace := &wireTrace{log: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 	const password = "fixture-private-password"
 	const token = "fixture-private-token"
+	const otpCode = "482913"
 	const body = "fixture-private-body\r\n* 9 FETCH (UID 123 )\r\n)\x00\r\n"
 	trace.auth.Store(true)
 	trace.sent([]byte("A1 LOGIN \"alice@fixture.test\" "))
@@ -34,7 +35,7 @@ func TestWireNormalizationPreservesLiteralsAndTraceRedacts(t *testing.T) {
 		_, _ = io.WriteString(server, "* CAPABILITY X-{5}\r\n* 1 FETCH ()\r\n* 2 FETCH (   )\r\n* 1 FETCH (UID 5 )\r\n")
 		_, _ = fmt.Fprintf(server, "* 1 FETCH (UID 5 BODY[] {%d}\r\n%s FLAGS (\\Seen ) )\r\n", len(body), body)
 		_, _ = io.WriteString(server, "* 1 FETCH (UID 5 BODY[] \"fixture-private-quoted-body\" )\r\n")
-		_, _ = io.WriteString(server, "* 1 FETCH (UID 5 ENVELOPE (\""+strings.Repeat("甲", 400)+"\" NIL) )\r\nA OK status "+password+" {99}\r\n")
+		_, _ = io.WriteString(server, "* 1 FETCH (UID 5 ENVELOPE (\""+otpCode+strings.Repeat("甲", 400)+"\" NIL) )\r\nA OK status "+password+" {99}\r\n")
 	}()
 	data, err := io.ReadAll(newWireConn(client, trace))
 	if err != nil {
@@ -44,7 +45,7 @@ func TestWireNormalizationPreservesLiteralsAndTraceRedacts(t *testing.T) {
 	if !bytes.HasPrefix(data, []byte(want)) || !strings.HasSuffix(string(data), "A OK status "+password+" {99}\r\n") {
 		t.Fatal("FETCH 修复改变了 literal 或非 FETCH 响应")
 	}
-	for _, secret := range []string{password, token, "fixture-private-body", "fixture-private-quoted-body"} {
+	for _, secret := range []string{password, token, otpCode, "fixture-private-body", "fixture-private-quoted-body"} {
 		if strings.Contains(logs.String(), secret) {
 			t.Fatal("日志泄露凭据或正文")
 		}

@@ -443,6 +443,8 @@ onMounted(async () => {
   const qMode = typeof route.query.mode === 'string' ? route.query.mode : 'new';
   const qReplyToId = typeof route.query.replyToId === 'string' ? route.query.replyToId : '';
   const qDraftId = typeof route.query.draftId === 'string' ? route.query.draftId : '';
+  const qTo = typeof route.query.to === 'string' ? route.query.to.trim() : '';
+  const qToName = typeof route.query.toName === 'string' ? route.query.toName.trim() : '';
 
   if (qMode === 'reply' || qMode === 'replyAll' || qMode === 'forward') {
     mode.value = qMode;
@@ -514,8 +516,13 @@ onMounted(async () => {
     } catch {
       toastStore.show('加载原邮件失败', 'danger');
     }
-  } else if (defaultAcc?.signature) {
-    htmlBody.value = replaceAccountSignature('', defaultAcc.signature);
+  } else {
+    if (qTo) {
+      toList.value = [{ address: qTo, name: qToName || undefined }];
+    }
+    if (defaultAcc?.signature) {
+      htmlBody.value = replaceAccountSignature('', defaultAcc.signature);
+    }
   }
 
   initialized.value = true;

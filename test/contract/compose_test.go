@@ -95,6 +95,7 @@ func TestComposeContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	marker := "t55-" + hex.EncodeToString(random[:])
+	t.Cleanup(func() { cleanupComposeMarker(t, marker) })
 	subject := "中文主题 " + marker
 	data := []byte("中文附件内容 T55\n")
 	uploadID, name := upload(t, a, s, "../dir/中文附件.txt", data, 201)

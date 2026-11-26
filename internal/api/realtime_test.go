@@ -165,11 +165,11 @@ func TestValidatedPreferencesAndPushAPI(t *testing.T) {
 	if defaults != settings.Defaults() {
 		t.Fatal("默认设置与契约不符")
 	}
-	for _, body := range []string{`null`, `{"theme":"blue"}`, `{"language":"other"}`, `{"syncIntervalMinutes":0}`, `{"pageSize":201}`, `{"pageSize":1.5}`, `{"markReadOnOpen":null}`, `{"notifications":"false"}`, `{"blockRemoteImages":2}`, `{"unexpected":true}`} {
+	for _, body := range []string{`null`, `{"theme":"blue"}`, `{"language":"other"}`, `{"syncIntervalMinutes":0}`, `{"pageSize":201}`, `{"pageSize":1.5}`, `{"markReadOnOpen":null}`, `{"notifications":"false"}`, `{"blockRemoteImages":2}`, `{"unexpected":true}`, `{"listDensity":"dense"}`, `{"showSnippet":null}`, `{"otpExtraction":"false"}`, `{"otpInNotifications":0}`, `{"htmlDarkMode":"auto"}`, `{"htmlDarkMode":null}`} {
 		f.call(t, "PUT", "/api/v1/settings", body, true, 400)
 	}
 	resp := f.call(t, "PUT", "/api/v1/settings", `{"pageSize":42,"syncIntervalMinutes":2,"notifications":false,"blockRemoteImages":false,"markReadOnOpen":false,"language":"en","theme":"dark"}`, true, 200)
-	want := settings.Values{PageSize: 42, SyncIntervalMinutes: 2, Language: "en", Theme: "dark"}
+	want := settings.Values{PageSize: 42, SyncIntervalMinutes: 2, Language: "en", Theme: "dark", ListDensity: "comfortable", ShowSnippet: true, OTPExtraction: true, OTPInNotifications: true, HTMLDarkMode: "smart"}
 	var got settings.Values
 	mustMail(t, json.Unmarshal(resp.Body.Bytes(), &got))
 	if got != want || updates != 1 {
@@ -181,6 +181,13 @@ func TestValidatedPreferencesAndPushAPI(t *testing.T) {
 	if updates != 1 || persisted.PageSize != 43 || persisted.Notifications || persisted.SyncIntervalMinutes != 2 {
 		t.Fatal("局部更新未持久化")
 	}
+	f.call(t, "PUT", "/api/v1/settings", `{"listDensity":"compact","showSnippet":false,"otpExtraction":false,"otpInNotifications":false,"htmlDarkMode":"original"}`, true, 200)
+	persisted, err = prefs.Get(ctx)
+	mustMail(t, err)
+	if persisted.ListDensity != "compact" || persisted.ShowSnippet || persisted.OTPExtraction || persisted.OTPInNotifications || persisted.HTMLDarkMode != "original" {
+		t.Fatal("阅读和验证码设置没有持久化")
+	}
+
 	var vapid map[string]string
 	mustMail(t, json.Unmarshal(f.call(t, "GET", "/api/v1/push/vapid-key", "", true, 200).Body.Bytes(), &vapid))
 	if len(vapid) != 1 || vapid["publicKey"] == "" {
@@ -224,4 +231,15 @@ func sequence(t *testing.T, frame sseFrame) uint64 {
 	id, err := strconv.ParseUint(frame.id, 10, 64)
 	mustMail(t, err)
 	return id
+}
+
+func TestReadingSettingsDefaultsForLegacyData(t *testing.T) {
+	db := testMailDB(t)
+	ctx := context.Background()
+	mustMail(t, db.SetSetting(ctx, "appSettings", json.RawMessage(`{"theme":"dark","pageSize":83,"markReadOnOpen":false}`)))
+	prefs, err := settings.Read(ctx, db)
+	mustMail(t, err)
+	if prefs.Theme != "dark" || prefs.PageSize != 83 || prefs.MarkReadOnOpen || prefs.ListDensity != "comfortable" || !prefs.ShowSnippet || !prefs.OTPExtraction || !prefs.OTPInNotifications {
+		t.Fatal("旧设置升级丢失字段或默认值")
+	}
 }

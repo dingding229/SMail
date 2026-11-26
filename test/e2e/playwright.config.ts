@@ -8,7 +8,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
-  outputDir: process.env.SMAIL_PROJECT_NAME ? `/results/${process.env.SMAIL_PROJECT_NAME}` : '/results',
+  outputDir: `/results/${process.env.SMAIL_E2E_RUN_ID || 'manual'}/${process.env.SMAIL_PROJECT_NAME || 'all'}`, 
   use: { browserName: 'chromium', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'desktop', testIgnore: ['**/._*', '**/webkit-smoke.spec.ts'], use: { viewport: { width: 1440, height: 900 } } },

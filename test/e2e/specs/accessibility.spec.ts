@@ -19,7 +19,7 @@ for (const theme of ['light', 'dark'] as const) {
       const changed = await page.request.put(`${server.url}/api/v1/settings`, { headers: { 'X-CSRF-Token': mailbox.csrf }, data: { theme } });
       expect(changed.status()).toBe(200);
       await page.addInitScript((mode) => { try { if (window === window.top) localStorage.setItem('smail-theme', mode); } catch { /* sandbox */ } }, theme);
-      const routes: Array<[string, string]> = [['inbox','/inbox'], ['message',`/message/${id}`], ['compose','/compose'], ['accounts','/accounts'], ['settings','/settings']];
+      const routes: Array<[string, string]> = [['inbox','/inbox'], ['message',`/message/${id}`], ['compose','/compose'], ['accounts','/accounts'], ['settings-reading','/settings/reading'], ['settings-security','/settings/security']];
       const scan = async (label: string) => {
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         const result = await new AxeBuilder({ page }).exclude('iframe').analyze();

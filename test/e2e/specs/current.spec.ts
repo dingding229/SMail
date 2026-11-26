@@ -1,4 +1,5 @@
 import { test, expect, INITIAL_PASSWORD, NEXT_PASSWORD } from '../fixtures';
+import { openSettings } from '../settings';
 
 test('首次设置、退出、登录和修改密码', async ({ page }) => {
   await page.goto('/');
@@ -7,13 +8,13 @@ test('首次设置、退出、登录和修改密码', async ({ page }) => {
   await page.locator('#setup-confirm').fill(INITIAL_PASSWORD);
   await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/inbox$/);
-  await page.goto('/settings');
+  await openSettings(page, 'security');
   await page.getByRole('button', { name: '退出登录' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.locator('#login-password').fill(INITIAL_PASSWORD);
   await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/inbox$/);
-  await page.goto('/settings');
+  await openSettings(page, 'security');
   await page.locator('#settings-old-password').fill(INITIAL_PASSWORD);
   await page.locator('#settings-new-password').fill(NEXT_PASSWORD);
   await page.locator('#settings-confirm-password').fill(NEXT_PASSWORD);
@@ -28,7 +29,7 @@ test('首次设置、退出、登录和修改密码', async ({ page }) => {
 
 test('错误密码触发 429 和递减倒计时', async ({ page, authenticated }) => {
   void authenticated;
-  await page.goto('/settings');
+  await openSettings(page, 'security');
   await page.getByRole('button', { name: '退出登录' }).click();
   await expect(page).toHaveURL(/\/login$/);
   for (let i = 0; i < 6; i++) {
@@ -49,7 +50,7 @@ test('错误密码触发 429 和递减倒计时', async ({ page, authenticated }
 test('系统、亮色、暗色主题切换并在刷新后保留', async ({ page, authenticated }) => {
   void authenticated;
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto('/settings');
+  await openSettings(page, 'appearance');
   const root = page.locator('html');
   const group = page.getByRole('group', { name: '界面主题' });
   const background = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-bg-app').trim());

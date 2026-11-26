@@ -43,7 +43,7 @@ run_browser() {
  docker run --rm --name "$PW" --network smail-test-net --ipc=private \
   -v "$ROOT/test/e2e:/src/e2e:ro" -v "$ROOT/test/seed:/seed:ro" -v "$ROOT/test/scripts:/tools:ro" -v "$RUN:/work" -v "$ROOT/test/e2e/results:/results" \
   -v smail-npm-cache:/root/.npm -e SMAIL_BINARY=/work/smail -e SMAIL_WEB_DIR=/work/web/dist \
-  -e SMAIL_MAIL_DIRECT=1 -e SMAIL_MAIL_HOST="$MAIL" -e SMAIL_IMAGE_PREFIX="${PREFIX:-}" -e SMAIL_PROJECT_NAME="$project" -e SMAIL_E2E_GREP="${SMAIL_E2E_GREP:-}" \
+  -e SMAIL_E2E_RUN_ID="$ID" -e SMAIL_MAIL_DIRECT=1 -e SMAIL_MAIL_HOST="$MAIL" -e SMAIL_IMAGE_PREFIX="${PREFIX:-}" -e SMAIL_PROJECT_NAME="$project" -e SMAIL_E2E_GREP="${SMAIL_E2E_GREP:-}" \
   mcr.microsoft.com/playwright:v1.49.1-noble bash -c 'cp -a /src/e2e/. /work/e2e/; rm -rf /work/e2e/results; cd /work/e2e; npm ci --no-audit --no-fund; args=(); if [ -n "$SMAIL_PROJECT_NAME" ]; then args+=("--project=$SMAIL_PROJECT_NAME"); fi; if [ -n "$SMAIL_E2E_GREP" ]; then args+=("--grep=$SMAIL_E2E_GREP"); fi; npm test -- "${args[@]}"'
 }
 if [ "$MODE" = --image ]; then
@@ -51,7 +51,7 @@ if [ "$MODE" = --image ]; then
   result=0
   for project in desktop tablet mobile webkit-mobile; do
     PREFIX="smail-e2e-image-$ID-$project"; BACKENDS=(); VOLUMES=(); printf '0' > "$RUN/slot"
-    slots=24; if [ "$project" = webkit-mobile ]; then slots=1; fi
+    slots=40; if [ "$project" = webkit-mobile ]; then slots=1; fi
     for i in $(seq 0 "$((slots-1))"); do
       name="$PREFIX-$i"; volume="smail-e2e-data-$ID-$project-$i"; key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
       printf '%s' "$key" > "$RUN/keys/$i"; VOLUMES+=("$volume"); BACKENDS+=("$name")

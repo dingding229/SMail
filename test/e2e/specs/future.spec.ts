@@ -94,10 +94,20 @@ test('恶意 HTML 在 sandbox 内不执行脚本或事件', async ({ page, serve
   try {
     await openMarker(page, server.url, marker);
     const iframe = page.locator('iframe[title="邮件正文"]'); await expect(iframe).toBeVisible();
-    const sandbox = (await iframe.getAttribute('sandbox')) || '';
-    expect(sandbox).not.toContain('allow-scripts'); expect(sandbox).not.toContain('allow-same-origin');
+    // T-37 安全边界：允许运行受控辅助脚本，但 iframe 必须保持 opaque origin，
+    // 且 CSP 只放行 /frame-helper.js 这一个完整 URL，邮件内联脚本和事件处理器无法执行。
+    const sandbox = ((await iframe.getAttribute('sandbox')) || '').split(/\s+/).filter(Boolean).sort();
+    expect(sandbox).toEqual(['allow-popups', 'allow-popups-to-escape-sandbox', 'allow-scripts']);
     const frame = page.frameLocator('iframe[title="邮件正文"]');
-    await expect(frame.locator('script')).toHaveCount(0);
+    const scripts = await frame.locator('script').evaluateAll((els) => els.map((e) => ({ src: (e as HTMLScriptElement).src, inline: (e.textContent || '').trim() })));
+    expect(scripts).toHaveLength(1);
+    expect(new URL(scripts[0].src).pathname).toBe('/frame-helper.js'); expect(scripts[0].inline).toBe('');
+    const csp = await frame.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    const scriptSrc = (csp || '').split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src')) || '';
+    expect(scriptSrc.split(/\s+/).slice(1).map((s) => new URL(s).pathname)).toEqual(['/frame-helper.js']);
+    expect(scriptSrc).not.toMatch(/unsafe/);
+    const isolated = await frame.locator('body').evaluate(() => { try { return String(window.parent.document.cookie === undefined); } catch { return 'blocked'; } });
+    expect(isolated).toBe('blocked');
     const unsafe = await frame.locator('body').evaluate((body) => Array.from(body.querySelectorAll('*')).flatMap((el) => Array.from(el.attributes).filter((a) => /^on/i.test(a.name) || /javascript:/i.test(a.value)).map((a) => a.name)));
     expect(unsafe).toEqual([]); await page.waitForTimeout(500); expect(violations).toEqual([]);
   } finally { await cleanup(marker); }

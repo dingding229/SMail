@@ -93,7 +93,7 @@ function startOAuth(provider: 'gmail' | 'outlook'): void {
 
 function goToOAuthSettings(provider: 'gmail' | 'outlook'): void {
   emit('close');
-  void router.push({ path: '/settings', query: { provider }, hash: '#oauth' });
+  void router.push({ path: '/settings/oauth', query: { provider } });
 }
 
 async function loadOAuthConfig(): Promise<void> {

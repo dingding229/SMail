@@ -12,6 +12,7 @@ import ssl
 import sys
 import uuid
 from email.message import EmailMessage
+from email.utils import formatdate
 
 CTX = ssl._create_unverified_context()  # 仅测试邮局
 HOST = os.environ.get("SMAIL_MAIL_HOST", "127.0.0.1")
@@ -42,7 +43,7 @@ def find(client, marker):
     return found
 
 def main():
-    if len(sys.argv) == 2 and sys.argv[1] in ("send", "send-xss"):
+    if len(sys.argv) == 2 and sys.argv[1] in ("send", "send-xss", "send-otp-zh", "send-otp-en", "send-otp-g", "send-order", "send-long"):
         marker = "smail-t12-" + uuid.uuid4().hex
         if sys.argv[1] == "send-xss":
             msg = BytesParser(policy=policy.SMTP).parsebytes((Path(__file__).parent / "xss.eml").read_bytes())
@@ -53,8 +54,10 @@ def main():
             msg["Subject"] = "SMail T-12 " + marker
         msg["X-SMail-Test-Marker"] = marker
         msg["Message-ID"] = "<" + marker + "@test.local>"
-        if sys.argv[1] == "send":
-            msg.set_content("测试消息 " + marker)
+        if sys.argv[1] != "send-xss":
+            msg["Date"] = formatdate(localtime=False)
+            bodies = {"send": "测试消息 " + marker, "send-long": ("测试长正文\n" * 400), "send-otp-zh": "您的登录验证码为 482913，6 分钟内有效。", "send-otp-en": "G-123456 is your Google verification code", "send-otp-g": "G-482913 is your Google verification code", "send-order": "您有一笔订单，订单号 795618。"}
+            msg.set_content(bodies[sys.argv[1]])
         with smtplib.SMTP_SSL(HOST, 465, context=CTX, timeout=10) as smtp:
             smtp.login("bob@test.local", "testpass")
             smtp.send_message(msg)

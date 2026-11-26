@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"smail/internal/otp"
 	"smail/internal/store"
 	mailsync "smail/internal/sync"
 )
@@ -45,6 +46,12 @@ func (n *Notifier) Notify(ctx context.Context, event mailsync.Event) {
 			ID    string   `json:"id"`
 			Flags flagData `json:"flags"`
 		}{event.MessageID, flagData(event.Flags)})
+	case mailsync.PreviewChanged:
+		n.bus.emit("message.updated", "", struct {
+			ID      string   `json:"id"`
+			Snippet string   `json:"snippet"`
+			OTP     *otp.Otp `json:"otp"`
+		}{event.MessageID, event.Snippet, event.OTP})
 	case mailsync.MessageRemoved:
 		n.bus.emit("message.deleted", "", struct {
 			ID string `json:"id"`
@@ -103,7 +110,8 @@ func summary(m store.Message) any {
 		Flags          flagData  `json:"flags"`
 		HasAttachments bool      `json:"hasAttachments"`
 		Size           int64     `json:"size"`
-	}{m.ID, m.AccountID, m.FolderID, m.ThreadID, m.Subject, address(m.From), to, m.Date.UTC(), m.Snippet, flagData(m.Flags), m.HasAttachments, m.Size}
+		OTP            *otp.Otp  `json:"otp"`
+	}{m.ID, m.AccountID, m.FolderID, m.ThreadID, m.Subject, address(m.From), to, m.Date.UTC(), m.Snippet, flagData(m.Flags), m.HasAttachments, m.Size, m.VisibleOTP(true)}
 }
 
 func optional(s string) *string {

@@ -99,6 +99,7 @@ func (m *Manager) runSession(w *worker, a *store.Account) (bool, error) {
 			return synced, err
 		}
 		synced = true
+		signal(w.previewWake)
 		if pollingOnly || inbox.ID == "" {
 			if closeWatcher != nil {
 				closeWatcher()

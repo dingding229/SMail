@@ -15,6 +15,8 @@ import (
 
 	"smail/internal/auth"
 	"smail/internal/mailview"
+	"smail/internal/otp"
+	"smail/internal/settings"
 	"smail/internal/store"
 	mailsync "smail/internal/sync"
 )
@@ -36,6 +38,7 @@ type MailSync interface {
 }
 
 type MailOptions struct {
+	Now    func() time.Time
 	Repo   MailRepository
 	Search store.SearchIndex
 	Sync   MailSync
@@ -53,9 +56,14 @@ type mailEndpoints struct {
 }
 
 func (s *server) mountMail(r chi.Router, opts *MailOptions) {
-	s.mail = &mailEndpoints{MailOptions: *opts, renderer: mailview.NewRenderer(opts.Signer), proxy: mailview.NewImageProxy(), now: time.Now}
+	clock := opts.Now
+	if clock == nil {
+		clock = time.Now
+	}
+	s.mail = &mailEndpoints{MailOptions: *opts, renderer: mailview.NewRenderer(opts.Signer), proxy: mailview.NewImageProxy(), now: clock}
 	r.Get("/folders", s.protected(s.listFolders))
 	r.Get("/messages", s.protected(s.listMessages))
+	r.Get("/messages/otp/latest", s.protected(s.latestOTP))
 	r.Post("/messages/batch", s.protected(s.batchMessages))
 	r.Get("/messages/{messageId}", s.protected(s.getMessage))
 	r.Patch("/messages/{messageId}", s.protected(s.patchMessage))
@@ -127,6 +135,7 @@ type messageSummary struct {
 	Flags          messageFlags     `json:"flags"`
 	HasAttachments bool             `json:"hasAttachments"`
 	Size           int64            `json:"size"`
+	OTP            *otp.Otp         `json:"otp"`
 }
 type messagePageResponse struct {
 	Items      []messageSummary `json:"items"`
@@ -162,13 +171,13 @@ func addresses(in []store.Address) []messageAddress {
 	}
 	return out
 }
-func summary(m store.Message) messageSummary {
-	return messageSummary{m.ID, m.AccountID, m.FolderID, m.ThreadID, m.Subject, messageAddress(m.From), addresses(m.To), m.Date.UTC(), m.Snippet, messageFlags(m.Flags), m.HasAttachments, m.Size}
+func summary(m store.Message, enabled bool) messageSummary {
+	return messageSummary{m.ID, m.AccountID, m.FolderID, m.ThreadID, m.Subject, messageAddress(m.From), addresses(m.To), m.Date.UTC(), m.Snippet, messageFlags(m.Flags), m.HasAttachments, m.Size, m.VisibleOTP(enabled)}
 }
-func summaries(list []store.Message) []messageSummary {
+func summaries(list []store.Message, enabled bool) []messageSummary {
 	out := make([]messageSummary, 0, len(list))
 	for _, m := range list {
-		out = append(out, summary(m))
+		out = append(out, summary(m, enabled))
 	}
 	return out
 }
@@ -241,13 +250,13 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, _ auth.Ses
 		s.mailError(w, r, err)
 		return
 	}
-	if f.Limit == 0 && s.realtime != nil && s.realtime.Settings != nil {
-		value, err := s.realtime.Settings.Get(r.Context())
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		f.Limit = value.PageSize
+	prefs, err := s.mailSettings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if f.Limit == 0 {
+		f.Limit = prefs.PageSize
 	}
 	var page store.MessagePage
 	if term := strings.TrimSpace(q.Get("q")); term != "" {
@@ -263,7 +272,43 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, _ auth.Ses
 		}
 		return
 	}
-	writeJSON(w, http.StatusOK, messagePageResponse{summaries(page.Items), nullable(page.NextCursor)})
+	writeJSON(w, http.StatusOK, messagePageResponse{summaries(page.Items, prefs.OTPExtraction), nullable(page.NextCursor)})
+}
+
+func (s *server) mailSettings(ctx context.Context) (settings.Values, error) {
+	if s.realtime != nil && s.realtime.Settings != nil {
+		return s.realtime.Settings.Get(ctx)
+	}
+	return settings.Defaults(), nil
+}
+
+func (s *server) latestOTP(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
+	prefs, err := s.mailSettings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !prefs.OTPExtraction {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	item, err := s.mail.Repo.LatestOTP(r.Context(), s.mail.now())
+	if errors.Is(err, store.ErrNotFound) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		MessageID  string         `json:"messageId"`
+		AccountID  string         `json:"accountId"`
+		From       messageAddress `json:"from"`
+		Subject    string         `json:"subject"`
+		ReceivedAt time.Time      `json:"receivedAt"`
+		OTP        *otp.Otp       `json:"otp"`
+	}{item.ID, item.AccountID, messageAddress(item.From), item.Subject, item.ReceiptTime(), item.OTP})
 }
 
 func (s *server) getMessage(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
@@ -294,21 +339,18 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request, _ auth.Sessi
 		s.fail(w, r, err)
 		return
 	}
-	showImages := allow != nil && *allow
-	if allow == nil && s.realtime != nil && s.realtime.Settings != nil {
-		value, err := s.realtime.Settings.Get(r.Context())
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		showImages = !value.BlockRemoteImages
+	prefs, err := s.mailSettings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
 	}
+	showImages := allow != nil && *allow || allow == nil && !prefs.BlockRemoteImages
 	clean, remote := s.mail.renderer.Render(id, m.HTML, parts, showImages, s.mail.now())
 	out := make([]attachmentResponse, 0, len(parts))
 	for _, a := range parts {
 		out = append(out, attachmentResponse{a.ID, a.Filename, a.ContentType, a.Size, a.Inline, nullable(a.ContentID)})
 	}
-	writeJSON(w, http.StatusOK, messageDetail{messageSummary: summary(m), CC: addresses(m.CC), BCC: addresses(m.BCC), ReplyTo: addresses(m.ReplyTo),
+	writeJSON(w, http.StatusOK, messageDetail{messageSummary: summary(m, prefs.OTPExtraction), CC: addresses(m.CC), BCC: addresses(m.BCC), ReplyTo: addresses(m.ReplyTo),
 		MessageIDHeader: m.MessageIDHeader, InReplyTo: nullable(m.InReplyTo), References: append([]string{}, m.References...), HTML: nullable(clean), Text: nullable(m.Text),
 		HasRemoteImages: remote || m.HasRemoteImages, Attachments: out, ListUnsubscribe: nullable(m.ListUnsubscribe)})
 }
@@ -331,7 +373,12 @@ func (s *server) getThread(w http.ResponseWriter, r *http.Request, _ auth.Sessio
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, summaries(list))
+	prefs, err := s.mailSettings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summaries(list, prefs.OTPExtraction))
 }
 
 func (s *server) patchMessage(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {

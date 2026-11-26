@@ -109,6 +109,8 @@ func decodeSummary(f store.Folder, b *imapclient.FetchMessageBuffer, section *im
 	if from := addrList(e.From); len(from) > 0 {
 		m.From = from[0]
 	}
+	m.ReceivedAt = b.InternalDate.UTC()
+	m.FolderRole = f.Role
 	if m.Date.IsZero() {
 		m.Date = b.InternalDate.UTC()
 	}
@@ -130,6 +132,7 @@ func decodeSummary(f store.Folder, b *imapclient.FetchMessageBuffer, section *im
 		m.ListUnsubscribe = headersValue(h.Get("List-Unsubscribe"))
 	}
 	if b.BodyStructure != nil {
+		m.PreviewPart = previewPart(b.BodyStructure)
 		b.BodyStructure.Walk(func(_ []int, part imap.BodyStructure) bool {
 			if leaf, ok := part.(*imap.BodyStructureSinglePart); ok {
 				disp := leaf.Disposition()

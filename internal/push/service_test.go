@@ -21,6 +21,7 @@ import (
 
 	"smail/internal/crypto"
 	"smail/internal/netguard"
+	"smail/internal/otp"
 	"smail/internal/settings"
 	"smail/internal/store"
 	"smail/internal/store/sqlite"
@@ -192,5 +193,30 @@ func TestPushRejectsPrivateAndRebinding(t *testing.T) {
 	}
 	if err := s.Register(ctx, sub); !errors.Is(err, ErrSubscription) {
 		t.Fatal("注册没有拒绝私网 DNS")
+	}
+}
+
+func TestOTPPushPayloadPrivacy(t *testing.T) {
+	now := time.Now()
+	a := store.Account{ID: "a", Label: "Work 482913"}
+	m := store.Message{ID: "m", AccountID: "a", FolderRole: store.RoleInbox, From: store.Address{Name: "Notifier"}, Subject: "Verification code 482913 / G-862159", OTP: &otp.Otp{Code: "482913", ExpiresAt: now.Add(time.Minute)}}
+	raw, err := json.Marshal(notificationPayload(a, m, 1, false, now))
+	if err != nil || bytes.Contains(raw, []byte("482913")) || bytes.Contains(raw, []byte("862159")) || bytes.Contains(raw, []byte(`"otp"`)) || !bytes.Contains(raw, []byte("Notifier")) {
+		t.Fatal("关闭后推送正文或其他字段带有验证码，或丢失普通通知")
+	}
+	enabled := notificationPayload(a, m, 2, true, now)
+	if enabled.Body != "验证码 482913 · Notifier" || enabled.Data == nil || enabled.Data.OTP != m.OTP {
+		t.Fatal("启用后未生成验证码通知正文和 data.otp")
+	}
+	if notificationPayload(a, m, 1, true, m.OTP.ExpiresAt).Data != nil {
+		t.Fatal("已过期验证码不能显示在通知")
+	}
+	m.FolderRole = store.RoleSpam
+	if notificationPayload(a, m, 1, true, now).Data != nil {
+		t.Fatal("不为垃圾箱邮件显示验证码推送")
+	}
+	m.OTP = nil
+	if strings.Contains(notificationPayload(a, m, 1, false, now).Subject, "482913") {
+		t.Fatal("关闭提取后也不能从主题泄露数字码")
 	}
 }

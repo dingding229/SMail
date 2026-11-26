@@ -16,3 +16,7 @@
 `webkit-mobile` 仅运行 iPhone 13 描述符的登录、列表、阅读、发信和 manifest 冒烟；Linux Playwright WebKit 不代表真实 iOS 安装态，不验证原生 Web Push。所有使用公共 fixture 的页面均监听 CSP 控制台消息和 `securitypolicyviolation`，发现违规会失败。真实公网图片、系统通知权限仍需另行验证。
 
 联系人补全用例使用隔离邮局中新投递邮件建立联系人；内联图片用例模拟图片粘贴，验证 Bob 收到的 multipart/related、Content-ID、HTML 引用及图片字节。
+
+## T-59 列表、验证码与布局
+
+普通测试在临时邮局运行；验证码用例单独连接共享 `mail.smail.test`，使用唯一标记、完成后按标记删除。正式镜像通过 Playwright 容器内的 loopback 代理访问，使浏览器处于可信上下文以检查真实剪贴板；不映射宿主机端口。测试结果按运行 ID 隔离，避免并发互相覆盖。

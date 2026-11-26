@@ -97,6 +97,11 @@ func (s *server) sse(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	defer expires.Stop()
 	for {
 		batch, updated := stream.Read()
+		allowOTP := true
+		if len(batch) > 0 && s.realtime.Settings != nil {
+			prefs, err := s.realtime.Settings.Get(r.Context())
+			allowOTP = err == nil && prefs.OTPExtraction
+		}
 		for _, item := range batch {
 			select {
 			case <-stream.Done():
@@ -107,7 +112,11 @@ func (s *server) sse(w http.ResponseWriter, r *http.Request, session auth.Sessio
 				return
 			default:
 			}
-			if !write("id: %d\nevent: %s\ndata: %s\n\n", item.ID, item.Name, item.Data) {
+			data := item.Data
+			if !allowOTP && (item.Name == "message.updated" || item.Name == "message.new") {
+				data = hideEventOTP(data)
+			}
+			if !write("id: %d\nevent: %s\ndata: %s\n\n", item.ID, item.Name, data) {
 				return
 			}
 		}
@@ -197,4 +206,18 @@ func (s *server) updateSettings(w http.ResponseWriter, r *http.Request, _ auth.S
 		return
 	}
 	writeJSON(w, http.StatusOK, values)
+}
+
+// 关闭提取后，断线重放也不能发送先前缓存在总线中的验证码字段。
+func hideEventOTP(data json.RawMessage) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil {
+		return json.RawMessage(`{}`)
+	}
+	if _, ok := fields["otp"]; !ok {
+		return data
+	}
+	fields["otp"] = json.RawMessage(`null`)
+	raw, _ := json.Marshal(fields)
+	return raw
 }

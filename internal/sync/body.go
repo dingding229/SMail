@@ -13,6 +13,7 @@ import (
 	"github.com/emersion/go-message"
 	"golang.org/x/net/html"
 
+	"smail/internal/settings"
 	"smail/internal/store"
 )
 
@@ -103,9 +104,12 @@ func (m *Manager) fetchBody(ctx context.Context, messageID string) (store.Messag
 	if err != nil {
 		return store.Message{}, err
 	}
+	values, readErr := settings.Read(ctx, m.repo)
+	setPreview(&item, item.Text, readErr == nil && values.OTPExtraction)
 	if err := m.repo.SaveMessageBody(ctx, item, attachments); err != nil {
 		return store.Message{}, err
 	}
+	m.publish(ctx, Event{Kind: PreviewChanged, AccountID: item.AccountID, FolderID: item.FolderID, MessageID: item.ID, Snippet: item.Snippet, OTP: item.OTP})
 	return item, nil
 }
 

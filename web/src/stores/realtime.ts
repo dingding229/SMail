@@ -32,9 +32,9 @@ export const useRealtimeStore = defineStore('realtime', () => {
         const folder = foldersStore.items.find((f) => f.id === msg.folderId);
         messagesStore.applyNewMessage(msg, folder?.role);
       },
-      onMessageUpdated: ({ id, flags }) => {
+      onMessageUpdated: (payload) => {
         const messagesStore = useMessagesStore();
-        messagesStore.applyMessageUpdated(id, flags);
+        messagesStore.applyMessageUpdated(payload);
       },
       onMessageDeleted: ({ id }) => {
         const messagesStore = useMessagesStore();

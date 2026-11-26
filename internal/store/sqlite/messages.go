@@ -13,7 +13,7 @@ import (
 )
 
 func (d *DB) Message(ctx context.Context, id string) (store.Message, error) {
-	return readJSON[store.Message](d.db.QueryRowContext(ctx, `SELECT data FROM messages WHERE id=?`, id))
+	return readMessage(d.db.QueryRowContext(ctx, `SELECT data,folder_role,snippet_ready,otp_code,otp_expires_at,received_at FROM messages WHERE id=?`, id))
 }
 
 type executor interface {
@@ -67,11 +67,17 @@ func saveMessage(ctx context.Context, exec executor, m store.Message) error {
 			correspondents.WriteString(" " + a.Name + " " + a.Address)
 		}
 	}
-	return saveJSON(ctx, exec, `INSERT INTO messages(id,account_id,folder_id,uidvalidity,uid,date,seen,starred,has_attachments,subject,sender,body,folder_role,data)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,coalesce((SELECT role FROM folders WHERE id=?),''),?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,folder_id=excluded.folder_id,
+	code, expires := otpColumns(m)
+	body := m.Text
+	if !m.BodyFetched && body == "" {
+		body = m.Snippet
+	}
+	return saveJSON(ctx, exec, `INSERT INTO messages(id,account_id,folder_id,uidvalidity,uid,date,seen,starred,has_attachments,subject,sender,body,folder_role,received_at,snippet_ready,otp_code,otp_expires_at,data)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,coalesce((SELECT role FROM folders WHERE id=?),''),?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,folder_id=excluded.folder_id,
 		uidvalidity=excluded.uidvalidity,uid=excluded.uid,date=excluded.date,seen=excluded.seen,starred=excluded.starred,
-		has_attachments=excluded.has_attachments,subject=excluded.subject,sender=excluded.sender,body=excluded.body,data=excluded.data,folder_role=excluded.folder_role`,
-		m, m.ID, m.AccountID, m.FolderID, m.UIDValidity, m.UID, m.Date.UnixMicro(), m.Flags.Seen, m.Flags.Flagged, m.HasAttachments, m.Subject, correspondents.String(), m.Text, m.FolderID)
+		has_attachments=excluded.has_attachments,subject=excluded.subject,sender=excluded.sender,body=excluded.body,data=excluded.data,folder_role=excluded.folder_role,received_at=excluded.received_at,snippet_ready=excluded.snippet_ready,
+ otp_code=excluded.otp_code,otp_expires_at=excluded.otp_expires_at`,
+		m, m.ID, m.AccountID, m.FolderID, m.UIDValidity, m.UID, m.Date.UnixMicro(), m.Flags.Seen, m.Flags.Flagged, m.HasAttachments, m.Subject, correspondents.String(), body, m.FolderID, m.ReceiptTime().UnixMicro(), m.SnippetReady || m.BodyFetched || m.Snippet != "", code, expires)
 }
 
 func (d *DB) DeleteMessage(ctx context.Context, id string) error {
@@ -99,12 +105,12 @@ func (d *DB) Search(ctx context.Context, query string, f store.MessageFilter) (s
 	return d.messagePage(ctx, f, strings.Join(indexed, " AND "), short)
 }
 
-const threadMessagesSQL = `SELECT json_remove(data,'$.Text','$.HTML') FROM messages WHERE account_id=?
+const threadMessagesSQL = `SELECT json_remove(data,'$.Text','$.HTML'),folder_role,snippet_ready,otp_code,otp_expires_at,received_at FROM messages WHERE account_id=?
  AND json_extract(data,'$.ThreadID')=? AND id<>? ORDER BY date DESC,id DESC`
 
 func (d *DB) ThreadMessages(ctx context.Context, accountID, threadID, excludeID string) ([]store.Message, error) {
 	rows, err := d.db.QueryContext(ctx, threadMessagesSQL, accountID, threadID, excludeID)
-	return collect(rows, err, readJSON[store.Message])
+	return collect(rows, err, readMessage)
 }
 
 type pageCursor struct {
@@ -127,7 +133,7 @@ func (d *DB) messagePage(ctx context.Context, f store.MessageFilter, match strin
 	}
 	rows, err := d.db.QueryContext(ctx, query, args...)
 
-	page.Items, err = collect(rows, err, readJSON[store.Message])
+	page.Items, err = collect(rows, err, readMessage)
 	if err != nil {
 		return store.MessagePage{}, err
 	}
@@ -148,7 +154,7 @@ func (d *DB) messagePageSQL(ctx context.Context, f store.MessageFilter, match st
 	if f.SummaryOnly {
 		column = "json_remove(m.data,'$.Text','$.HTML')"
 	}
-	query := `SELECT ` + column + ` FROM messages m`
+	query := `SELECT ` + column + `,m.folder_role,m.snippet_ready,m.otp_code,m.otp_expires_at,m.received_at FROM messages m`
 	var where []string
 	var args []any
 	add := func(cond string, values ...any) {

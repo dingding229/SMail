@@ -40,7 +40,7 @@ var validate validator.Validator
 var covered = map[string]bool{}
 var knownGaps = map[string]bool{}
 var probeStatus = map[string]int{}
-var sensitive = []string{password, newPassword, "secret-test-value", "wrong-password", "bad-password", "testpass", "invalid-mail-password"}
+var sensitive = []string{password, newPassword, "secret-test-value", "wrong-password", "bad-password", "testpass", "invalid-mail-password", "t58-secret-value-unique", "t58-env-secret-value-unique"}
 
 const password = "example-initial-123"
 const newPassword = "example-updated-456"
@@ -284,6 +284,9 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if bytes.Contains(data, []byte("t58-secret-value-unique")) || bytes.Contains(data, []byte("t58-env-secret-value-unique")) {
+		t.Error("响应泄露 OAuth 测试 Secret")
 	}
 	if bytes.Contains(data, []byte("testpass")) {
 		t.Error("响应泄露测试 SMTP 密码")

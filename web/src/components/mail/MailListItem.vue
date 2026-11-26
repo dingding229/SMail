@@ -1,18 +1,33 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import type { Account, MessageSummary } from '@/api/client';
-import { SBadge, SIcon } from '@/components/ui';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import type { Account, ListDensity, MessageSummary } from '@/api/client';
+import { SIcon } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
+import { useToastStore } from '@/stores/toast';
+import { getSenderAvatarTone, getSenderInitial } from '@/utils/avatar';
 import { formatMailDate } from '@/utils/date';
+import { copyOtpCode, formatOtpForCopy, getOtpCountdown } from '@/utils/otp';
 
-const props = defineProps<{
-  item: MessageSummary;
-  account?: Account;
-  active: boolean;
-  batchMode: boolean;
-  checked: boolean;
-  forceSwipedLeft?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    item: MessageSummary;
+    account?: Account;
+    active: boolean;
+    batchMode: boolean;
+    checked: boolean;
+    density?: ListDensity;
+    showSnippet?: boolean;
+    otpExtraction?: boolean;
+    forceSwipedLeft?: boolean;
+  }>(),
+  {
+    account: undefined,
+    density: 'comfortable',
+    showSnippet: true,
+    otpExtraction: true,
+    forceSwipedLeft: false,
+  },
+);
 
 const emit = defineEmits<{
   open: [id: string];
@@ -24,10 +39,36 @@ const emit = defineEmits<{
   markRead: [id: string];
 }>();
 
+const toastStore = useToastStore();
 const swipedLeft = ref(false);
+const nowMs = ref(Date.now());
+const otpCodeRef = ref<HTMLElement | null>(null);
 let startX = 0;
 let startY = 0;
 let longPressTimer: number | null = null;
+let otpTimer: number | null = null;
+
+const isCompact = computed(() => props.density === 'compact');
+const isUnread = computed(() => !props.item.flags.seen);
+const senderLabel = computed(() => props.item.from.name || props.item.from.address);
+const avatarInitial = computed(() => getSenderInitial(props.item.from));
+const avatarTone = computed(() =>
+  getSenderAvatarTone(props.item.from.address, Boolean(props.item.flags.seen)),
+);
+const accountShortName = computed(
+  () => props.account?.label || props.account?.email || props.item.accountId,
+);
+
+const showOtpRow = computed(
+  () => !isCompact.value && props.otpExtraction && Boolean(props.item.otp),
+);
+const otpCountdown = computed(() =>
+  props.item.otp ? getOtpCountdown(props.item.otp.expiresAt, nowMs.value) : null,
+);
+const otpCopyValue = computed(() => (props.item.otp ? formatOtpForCopy(props.item.otp.code) : ''));
+const showSnippetRow = computed(
+  () => !isCompact.value && !showOtpRow.value && props.showSnippet && Boolean(props.item.snippet),
+);
 
 function clearLongPress(): void {
   if (longPressTimer !== null) {
@@ -82,6 +123,28 @@ function onRowClick(): void {
     emit('open', props.item.id);
   }
 }
+
+async function handleCopyOtp(): Promise<void> {
+  if (!props.item.otp) return;
+  await copyOtpCode(props.item.otp.code, otpCodeRef.value);
+  toastStore.show('已复制验证码', 'success');
+}
+
+onMounted(() => {
+  if (props.item.otp?.expiresAt) {
+    otpTimer = window.setInterval(() => {
+      nowMs.value = Date.now();
+    }, 15_000);
+  }
+});
+
+onBeforeUnmount(() => {
+  clearLongPress();
+  if (otpTimer !== null) {
+    window.clearInterval(otpTimer);
+    otpTimer = null;
+  }
+});
 </script>
 
 <template>
@@ -114,9 +177,18 @@ function onRowClick(): void {
     <article
       :class="[
         'mail-item',
-        { 'is-unread': !item.flags.seen, 'is-active': active, 'is-checked': checked },
+        {
+          'is-unread': isUnread,
+          'is-active': active,
+          'is-checked': checked,
+          'is-compact': isCompact,
+        },
       ]"
-      :style="{ '--item-acc': account?.color || 'var(--acc-cobalt)' }"
+      :style="{
+        '--item-acc': account?.color || 'var(--acc-cobalt)',
+        '--av-bg': avatarTone.bg,
+        '--av-fg': avatarTone.fg,
+      }"
     >
       <input
         v-if="batchMode"
@@ -126,55 +198,85 @@ function onRowClick(): void {
         aria-label="选择邮件"
         @click.stop="emit('toggleSelect', item.id)"
       />
-      <div v-else class="unread-wrap">
-        <span class="unread-dot" aria-hidden="true" />
+      <div v-else :class="['sender-avatar', { 'is-unread': isUnread }]" aria-hidden="true">
+        {{ avatarInitial }}
       </div>
 
-      <div
-        class="mail-option-wrap"
-        role="listbox"
-        :aria-label="item.subject || messages.reader.noSubject"
-      >
+      <div class="mail-content-col">
         <div
-          class="mail-body"
-          role="option"
-          :aria-selected="active"
-          tabindex="0"
-          @click="onRowClick"
-          @keydown.enter.prevent="onRowClick"
-          @keydown.space.prevent="onRowClick"
+          class="mail-option-wrap"
+          role="listbox"
+          :aria-label="item.subject || messages.reader.noSubject"
         >
-          <div class="mail-row-1">
-            <span class="mail-sender">{{ item.from.name || item.from.address }}</span>
-            <span class="mail-time tnum">{{ formatMailDate(item.date) }}</span>
-          </div>
+          <div
+            class="mail-body"
+            role="option"
+            :aria-selected="active"
+            tabindex="0"
+            @click="onRowClick"
+            @keydown.enter.prevent="onRowClick"
+            @keydown.space.prevent="onRowClick"
+          >
+            <div class="mail-row-1">
+              <div class="mail-row-1__left">
+                <span v-if="isUnread" class="unread-dot" aria-hidden="true" />
+                <span class="mail-sender">{{ senderLabel }}</span>
+                <span class="inline-account" :title="accountShortName">
+                  <span class="inline-account__dot" aria-hidden="true" />
+                  <span class="inline-account__name">{{ accountShortName }}</span>
+                </span>
+              </div>
 
-          <div class="mail-row-2">
-            <span class="mail-subject">{{ item.subject || messages.reader.noSubject }}</span>
-            <span v-if="item.hasAttachments" class="mail-icons">
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-label="含附件"
-              >
-                <path
-                  d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
-                />
-              </svg>
+              <div class="mail-row-1__right">
+                <span v-if="item.hasAttachments" class="mail-icons" title="含附件">
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                    />
+                  </svg>
+                </span>
+                <span class="mail-time tnum">{{ formatMailDate(item.date) }}</span>
+              </div>
+            </div>
+
+            <div class="mail-row-2">
+              <span class="mail-subject">{{ item.subject || messages.reader.noSubject }}</span>
+            </div>
+
+            <div v-if="showSnippetRow" class="mail-snippet">{{ item.snippet }}</div>
+          </div>
+        </div>
+
+        <!-- 验证码行放在 [role="option"] 外部作为兄弟节点，避免嵌套交互控件 -->
+        <div
+          v-if="showOtpRow && item.otp"
+          :class="['mail-otp-row', { 'is-expired': otpCountdown?.expired }]"
+          data-testid="list-otp-badge"
+        >
+          <span class="mail-otp-row__info">
+            <SIcon name="shield" :size="13" />
+            <span class="mail-otp-row__label">验证码</span>
+            <span ref="otpCodeRef" class="mail-otp-row__code mono">{{ item.otp.code }}</span>
+            <span v-if="otpCountdown?.label" class="mail-otp-row__timer tnum" aria-live="off">
+              {{ otpCountdown.label }}
             </span>
-          </div>
-
-          <div v-if="item.snippet" class="mail-snippet">{{ item.snippet }}</div>
-
-          <div class="mail-row-3">
-            <SBadge variant="account" :dot-color="account?.color || 'var(--acc-cobalt)'">
-              {{ account?.label || account?.email || item.accountId }}
-            </SBadge>
-          </div>
+          </span>
+          <button
+            type="button"
+            class="mail-otp-row__copy"
+            :aria-label="`验证码 ${otpCopyValue}，复制`"
+            @click.stop="handleCopyOtp"
+          >
+            复制
+          </button>
         </div>
       </div>
 
@@ -206,7 +308,7 @@ function onRowClick(): void {
 .mail-wrap {
   position: relative;
   overflow: hidden;
-  border-bottom: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-default);
 }
 
 .mail-swipe-actions {
@@ -245,12 +347,18 @@ function onRowClick(): void {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 12px 14px 12px 15px;
+  padding: 10px 12px 10px 14px;
   background: var(--color-bg-read);
   cursor: pointer;
   transition:
     transform var(--duration-normal) var(--ease-standard),
     background var(--duration-fast) var(--ease-standard);
+}
+
+.mail-item.is-compact {
+  align-items: center;
+  padding: 7px 12px 7px 14px;
+  gap: 8px;
 }
 
 .mail-wrap.is-swiped-left .mail-item {
@@ -282,18 +390,74 @@ function onRowClick(): void {
 }
 
 .mail-check {
-  margin-top: 2px;
+  margin-top: 6px;
   width: 18px;
   height: 18px;
   accent-color: var(--color-brand);
   flex-shrink: 0;
 }
 
-.unread-wrap {
-  width: 10px;
-  padding-top: 6px;
-  display: flex;
+.sender-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
+  flex-shrink: 0;
+  margin-top: 2px;
+  background: var(--av-bg, var(--color-bg-hover));
+  color: var(--av-fg, var(--color-text-secondary));
+}
+
+.mail-item.is-compact .sender-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+  margin-top: 0;
+}
+
+.mail-content-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mail-option-wrap {
+  min-width: 0;
+}
+
+.mail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.mail-row-1 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mail-row-1__left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mail-row-1__right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -302,36 +466,12 @@ function onRowClick(): void {
   height: 7px;
   border-radius: 50%;
   background: var(--color-brand);
-  opacity: 0;
-}
-
-.mail-item.is-unread .unread-dot {
-  opacity: 1;
-}
-
-.mail-option-wrap {
-  flex: 1;
-  min-width: 0;
-}
-
-.mail-body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  border-radius: var(--radius-xs);
-}
-
-.mail-row-1,
-.mail-row-2 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-shrink: 0;
 }
 
 .mail-sender {
   font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
   color: var(--color-text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -343,6 +483,34 @@ function onRowClick(): void {
   color: var(--color-text-primary);
 }
 
+.inline-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 96px;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface-subtle);
+  border: 1px solid var(--color-border-subtle);
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  flex-shrink: 0;
+}
+
+.inline-account__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--item-acc, var(--color-brand));
+  flex-shrink: 0;
+}
+
+.inline-account__name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .mail-time {
   font-size: var(--text-xs);
   color: var(--color-text-tertiary);
@@ -350,8 +518,21 @@ function onRowClick(): void {
   flex-shrink: 0;
 }
 
+.mail-item.is-unread .mail-time {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.mail-row-2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .mail-subject {
   font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
   color: var(--color-text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -364,24 +545,10 @@ function onRowClick(): void {
 }
 
 .mail-icons {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--color-text-tertiary);
-  flex-shrink: 0;
-}
-
-.star-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
   color: var(--color-text-tertiary);
-}
-
-.star-btn.is-starred {
-  color: var(--color-star);
+  flex-shrink: 0;
 }
 
 .mail-snippet {
@@ -392,7 +559,108 @@ function onRowClick(): void {
   text-overflow: ellipsis;
 }
 
-.mail-row-3 {
+.mail-otp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
   margin-top: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-success-soft);
+  border: 1px solid var(--color-success-border);
+  color: var(--color-success-text);
+  font-size: var(--text-xs);
+}
+
+.mail-otp-row.is-expired {
+  background: var(--color-bg-surface-subtle);
+  border-color: var(--color-border-default);
+  color: var(--color-text-tertiary);
+}
+
+.mail-otp-row__info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.mail-otp-row__label {
+  font-weight: var(--weight-semibold);
+}
+
+.mail-otp-row__code {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  color: var(--color-text-primary);
+}
+
+.mail-otp-row.is-expired .mail-otp-row__code {
+  color: var(--color-text-tertiary);
+  text-decoration: line-through;
+}
+
+.mail-otp-row__timer {
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.mail-otp-row__copy {
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-success-border);
+  color: var(--color-success-text);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.mail-otp-row.is-expired .mail-otp-row__copy {
+  border-color: var(--color-border-default);
+  color: var(--color-text-tertiary);
+}
+
+.mail-otp-row__copy:hover {
+  background: var(--color-bg-hover);
+}
+
+.star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--color-text-tertiary);
+  flex-shrink: 0;
+  border-radius: var(--radius-xs);
+}
+
+.star-btn:hover {
+  background: var(--color-bg-hover);
+}
+
+.star-btn.is-starred {
+  color: var(--color-star);
+}
+
+@media (max-width: 767px) {
+  .star-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .mail-otp-row__copy {
+    min-height: 28px;
+    padding: 4px 10px;
+  }
+
+  .inline-account {
+    max-width: 72px;
+  }
 }
 </style>

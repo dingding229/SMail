@@ -115,3 +115,31 @@ func TestBodyFetchCoalescesAndSurvivesCallerCancellation(t *testing.T) {
 		t.Fatal("并发正文请求未复用上游结果")
 	}
 }
+
+func TestPreviewYieldsToForegroundOnLastSlot(t *testing.T) {
+	p := newAccountConnections(1)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	preview, interrupt := context.WithCancelCause(ctx)
+	defer interrupt(nil)
+	release, err := p.workSlot(preview, interrupt)
+	must(t, err)
+	opened := make(chan error, 1)
+	go func() {
+		free, err := p.workSlot(ctx, nil)
+		if err == nil {
+			free()
+		}
+		opened <- err
+	}()
+	select {
+	case <-preview.Done():
+	case <-ctx.Done():
+		t.Fatal("前台请求未抢占后台摘要")
+	}
+	if context.Cause(preview) != errPreviewYield {
+		t.Fatal("摘要抢占原因不符")
+	}
+	release()
+	must(t, <-opened)
+}

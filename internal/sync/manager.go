@@ -56,6 +56,7 @@ type worker struct {
 	cancel      context.CancelFunc
 	gate        chan struct{}
 	trigger     chan struct{}
+	previewWake chan struct{}
 	connections *accountConnections
 }
 
@@ -146,11 +147,12 @@ func (m *Manager) reconcile(a store.Account) {
 		return
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
-	w := &worker{account: a, ctx: ctx, cancel: cancel, gate: gate, connections: connections, trigger: make(chan struct{}, 1)}
+	w := &worker{account: a, ctx: ctx, cancel: cancel, gate: gate, connections: connections, trigger: make(chan struct{}, 1), previewWake: make(chan struct{}, 1)}
 	m.workers[a.ID] = w
 	if a.Enabled && !a.SyncAuthBlocked && a.Status != "auth_error" {
-		m.wg.Add(1)
+		m.wg.Add(2)
 		go func() { defer m.wg.Done(); m.run(w) }()
+		go func() { defer m.wg.Done(); m.runPreviews(w) }()
 	}
 }
 
