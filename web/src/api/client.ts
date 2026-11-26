@@ -484,9 +484,42 @@ export interface OAuthConfig {
   outlook: boolean;
 }
 
+export type OAuthClientSource = 'env' | 'settings' | 'none';
+
+export interface OAuthClient {
+  provider: 'gmail' | 'outlook';
+  source: OAuthClientSource;
+  configured: boolean;
+  clientId?: string;
+  hasSecret?: boolean;
+  tenant?: string;
+  redirectUri: string;
+  updatedAt?: string;
+}
+
+export interface OAuthClientInput {
+  clientId: string;
+  clientSecret?: string;
+  tenant?: string;
+}
+
 export const oauthApi = {
   getConfig(): Promise<OAuthConfig> {
     return apiRequest<OAuthConfig>('/oauth/config');
+  },
+  listClients(): Promise<OAuthClient[]> {
+    return apiRequest<OAuthClient[]>('/oauth/clients');
+  },
+  saveClient(provider: 'gmail' | 'outlook', input: OAuthClientInput): Promise<OAuthClient> {
+    return apiRequest<OAuthClient>(`/oauth/clients/${encodeURIComponent(provider)}`, {
+      method: 'PUT',
+      body: input,
+    });
+  },
+  deleteClient(provider: 'gmail' | 'outlook'): Promise<void> {
+    return apiRequest<void>(`/oauth/clients/${encodeURIComponent(provider)}`, {
+      method: 'DELETE',
+    });
   },
 };
 

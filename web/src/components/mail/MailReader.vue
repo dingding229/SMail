@@ -475,7 +475,9 @@ function onMoreAction(id: string): void {
 
 .reader-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 20px 24px 36px;
 }
 

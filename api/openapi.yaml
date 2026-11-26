@@ -362,7 +362,7 @@ paths:
   /oauth/config:
     get:
       tags: [accounts]
-      summary: 哪些 OAuth 服务商已配置（环境变量中有 Client ID）
+      summary: 哪些 OAuth 服务商已配置（环境变量或设置页保存的客户端）
       responses:
         '200':
           description: OK
@@ -373,6 +373,61 @@ paths:
                 properties:
                   gmail: { type: boolean }
                   outlook: { type: boolean }
+
+  /oauth/clients:
+    get:
+      tags: [accounts]
+      summary: 各 OAuth 服务商的客户端配置（不返回 Client Secret）
+      description: |
+        环境变量优先：服务商在环境变量中配置时 `source=env`，只读；否则可在设置页保存（`source=settings`）。
+        `redirectUri` 由 `SMAIL_BASE_URL` 推导，管理员需原样填入 Google Cloud / Microsoft Entra 的应用注册。
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OAuthClient' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /oauth/clients/{provider}:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, enum: [gmail, outlook] } }
+    put:
+      tags: [accounts]
+      summary: 保存 OAuth 客户端（Client Secret 加密保存，保存后立即生效，无需重启）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OAuthClientInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthClient' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409':
+          description: 该服务商由环境变量配置，不能在界面修改
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [accounts]
+      summary: 删除界面保存的 OAuth 客户端。已授权的账户保留，但令牌刷新失败后会变为 auth_error
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409':
+          description: 该服务商由环境变量配置，不能在界面删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /contacts:
     get:
@@ -1044,6 +1099,25 @@ components:
         inReplyToMessageId: { type: [string, 'null'], description: 回复/转发的原邮件 id（SMail 内部 id），用于设置 In-Reply-To/References 和 answered 标记 }
         mode: { type: string, enum: [new, reply, replyAll, forward], default: new }
 
+    OAuthClient:
+      type: object
+      required: [provider, source, configured, redirectUri]
+      properties:
+        provider: { type: string, enum: [gmail, outlook] }
+        source: { type: string, enum: [env, settings, none] }
+        configured: { type: boolean }
+        clientId: { type: string, description: 'Client ID 不是机密，原样返回；未配置时为空' }
+        hasSecret: { type: boolean }
+        tenant: { type: string, description: '仅 outlook：common、organizations、consumers 或租户 UUID' }
+        redirectUri: { type: string, format: uri }
+        updatedAt: { type: string, format: date-time }
+    OAuthClientInput:
+      type: object
+      required: [clientId]
+      properties:
+        clientId: { type: string, minLength: 1, maxLength: 256 }
+        clientSecret: { type: string, maxLength: 1024, description: '留空或省略表示保留已保存的 Secret；首次保存必填' }
+        tenant: { type: string, maxLength: 64, description: '仅 outlook，默认 common' }
     Settings:
       type: object
       properties:

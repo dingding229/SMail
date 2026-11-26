@@ -1,11 +1,14 @@
 package imap
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"net"
 	"net/textproto"
 	"strings"
@@ -187,7 +190,13 @@ func TestXOAUTH2IMAP(t *testing.T) {
 	t.Cleanup(func() { _ = ln.Close(); _ = server.Close(); <-done })
 	cfg := store.ServerConfig{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: "none"}
 	for _, token := range []string{"fixture-token", "fixture-wrong-token"} {
-		client, err := Open(context.Background(), transport.Dialer{AllowLoopback: true}, cfg, transport.Credentials{Username: "fixture@fixture.test", AccessToken: token}, Options{Timeout: 2 * time.Second})
+		var diagnostic bytes.Buffer
+		trace := slog.New(slog.NewJSONHandler(&diagnostic, &slog.HandlerOptions{Level: slog.LevelDebug}))
+		client, err := Open(context.Background(), transport.Dialer{AllowLoopback: true}, cfg, transport.Credentials{Username: "fixture@fixture.test", AccessToken: token}, Options{Timeout: 2 * time.Second, Trace: trace})
+		initial := base64.StdEncoding.EncodeToString([]byte("user=fixture@fixture.test\x01auth=Bearer " + token + "\x01\x01"))
+		if !strings.Contains(diagnostic.String(), "AUTHENTICATE [REDACTED]") || strings.Contains(diagnostic.String(), token) || strings.Contains(diagnostic.String(), initial) {
+			t.Fatal("实际 XOAUTH2 会话在诊断日志中泄露凭据，或未记录脱敏认证步骤")
+		}
 		if token == "fixture-token" {
 			if err != nil {
 				t.Fatal(err)

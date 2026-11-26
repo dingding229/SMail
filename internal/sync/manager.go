@@ -32,6 +32,7 @@ type Config struct {
 	InboxInterval   time.Duration
 	Notifier        Notifier
 	HasQuirk        func(store.Account, string) bool
+	ProviderID      func(store.Account) string
 }
 
 type Manager struct {
@@ -73,6 +74,9 @@ func New(parent context.Context, repo Repository, open Connector, cfg Config, lo
 	}
 	if cfg.HasQuirk == nil {
 		cfg.HasQuirk = func(store.Account, string) bool { return false }
+	}
+	if cfg.ProviderID == nil {
+		cfg.ProviderID = func(store.Account) string { return "custom" }
 	}
 	if log == nil {
 		log = slog.Default()
@@ -237,6 +241,15 @@ func (m *Manager) mark(w *worker, a *store.Account, status, message string, sync
 	}
 }
 
+// logUpstream 记录可诊断的错误分类和服务商；不记录邮箱、原始响应或命令参数。
+func (m *Manager) logUpstream(ctx context.Context, message, accountID string, err error) {
+	provider := "custom"
+	if a, e := m.repo.Account(ctx, accountID); e == nil {
+		provider = m.cfg.ProviderID(a)
+	}
+	m.log.WarnContext(ctx, message, "account_id", accountID, "provider", provider, "cause", transport.UpstreamCause(err))
+}
+
 func (m *Manager) run(w *worker) {
 	a := w.account
 	backoff := time.Second
@@ -251,6 +264,7 @@ func (m *Manager) run(w *worker) {
 		}
 		var failure *transport.Failure
 		if errors.As(err, &failure) && failure.Code == transport.AuthFailed {
+			m.log.Warn("邮箱同步认证失败", "account_id", a.ID, "provider", m.cfg.ProviderID(a), "cause", transport.UpstreamCause(err))
 			m.mark(w, &a, "auth_error", failure.Message, false)
 			return
 		}
@@ -259,7 +273,7 @@ func (m *Manager) run(w *worker) {
 			message = failure.Message
 		}
 		m.mark(w, &a, "error", message, false)
-		m.log.Warn("邮箱同步暂时失败", "account_id", a.ID, "retry_in", backoff)
+		m.log.Warn("邮箱同步暂时失败", "account_id", a.ID, "provider", m.cfg.ProviderID(a), "cause", transport.UpstreamCause(err), "retry_in", backoff)
 		timer := time.NewTimer(backoff)
 		select {
 		case <-timer.C:

@@ -14,10 +14,12 @@ withDefaults(
     title: string;
     hideDrawerToggle?: boolean;
     hideMobileNav?: boolean;
+    noBodyScroll?: boolean;
   }>(),
   {
     hideDrawerToggle: false,
     hideMobileNav: false,
+    noBodyScroll: false,
   },
 );
 
@@ -361,7 +363,12 @@ onMounted(() => {
         <RouterLink class="banner-action" to="/accounts">前往处理</RouterLink>
       </div>
 
-      <main :class="['shell-body', { 'shell-body--no-mobile-nav': hideMobileNav }]">
+      <main
+        :class="[
+          'shell-body',
+          { 'shell-body--no-mobile-nav': hideMobileNav, 'shell-body--fixed': noBodyScroll },
+        ]"
+      >
         <slot />
       </main>
     </div>
@@ -400,8 +407,11 @@ onMounted(() => {
 <style scoped>
 .shell {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--color-bg-app);
 }
 
@@ -411,9 +421,7 @@ onMounted(() => {
   border-right: 1px solid var(--color-border-default);
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  position: sticky;
-  top: 0;
+  height: 100%;
   flex-shrink: 0;
   overflow: hidden;
 }
@@ -484,7 +492,9 @@ onMounted(() => {
 
 .sidebar-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px 10px 14px;
 }
 
@@ -603,14 +613,15 @@ onMounted(() => {
 .shell-main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  overflow: hidden;
 }
 
 .shell-topbar {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: var(--z-sticky);
   min-height: var(--topbar-height);
   padding: env(safe-area-inset-top, 0px) 20px 0;
@@ -645,8 +656,15 @@ onMounted(() => {
 .shell-body {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shell-body--fixed {
+  overflow: hidden;
 }
 
 .sync-badge {

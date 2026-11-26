@@ -238,23 +238,24 @@ func (s *Service) oauthCredentialsLocked(ctx context.Context, a store.Account) (
 	if a.SyncAuthBlocked {
 		return transport.Credentials{}, oauthAuthFailure(oauth.ErrInvalidGrant.Error())
 	}
-	if !s.oauth.Configured(a.ProviderID) {
-		return transport.Credentials{}, oauthAuthFailure("请先配置邮箱服务商 OAuth")
-	}
 	c, err := s.openOAuth(a)
 	if err != nil || c.Token.Access == "" || c.Token.Refresh == "" {
 		return transport.Credentials{}, oauthAuthFailure("无法解密 OAuth 凭据，请重新授权")
 	}
 	if !c.Token.Expiry.After(time.Now().Add(5 * time.Minute)) {
 		c.Token, err = s.oauth.Refresh(ctx, a.ProviderID, c.Token.Refresh)
-		if errors.Is(err, oauth.ErrInvalidGrant) {
-			// 服务商已经明确撤销授权，即使触发刷新的 HTTP 请求刚断开也要保存结果。
+		if errors.Is(err, oauth.ErrInvalidGrant) || errors.Is(err, oauth.ErrUnavailable) {
+			// 授权失效或客户端配置已删除；即使来访请求刚断开也要保存结果。
 			saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 			defer cancel()
-			if err := s.repo.BlockOAuth(saveCtx, a, oauth.ErrInvalidGrant.Error()); err != nil {
+			message := oauth.ErrInvalidGrant.Error()
+			if errors.Is(err, oauth.ErrUnavailable) {
+				message = "OAuth 客户端未配置，请配置后重新授权"
+			}
+			if err := s.repo.BlockOAuth(saveCtx, a, message); err != nil {
 				return transport.Credentials{}, err
 			}
-			a.Status, a.LastError, a.SyncAuthBlocked = "auth_error", oauth.ErrInvalidGrant.Error(), true
+			a.Status, a.LastError, a.SyncAuthBlocked = "auth_error", message, true
 			if s.oauthStatus != nil {
 				s.oauthStatus(saveCtx, a)
 			}

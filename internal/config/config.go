@@ -33,6 +33,7 @@ type Config struct {
 	SyncInterval                             time.Duration
 	SyncInitialLimit                         int
 	IMAPWorkConnections                      int
+	IMAPTrace                                bool
 	AttachmentCacheBytes                     int64
 	UploadMaxBytes, SendMaxBytes             int64
 	SendMaxRecipients, SendPerMinute         int
@@ -54,15 +55,11 @@ func load(env func(string) string) (Config, error) {
 		Gmail:   OAuth{env("SMAIL_GMAIL_CLIENT_ID"), env("SMAIL_GMAIL_CLIENT_SECRET")},
 		Outlook: OAuth{env("SMAIL_OUTLOOK_CLIENT_ID"), env("SMAIL_OUTLOOK_CLIENT_SECRET")},
 	}
-	c.OutlookTenant = strings.ToLower(strings.TrimSpace(get("SMAIL_OUTLOOK_TENANT", "common")))
-	switch c.OutlookTenant {
-	case "common", "organizations", "consumers":
-	default:
-		tenant, err := uuid.Parse(c.OutlookTenant)
-		if err != nil || tenant.String() != c.OutlookTenant {
-			return c, errors.New("SMAIL_OUTLOOK_TENANT 必须是 common、organizations、consumers 或租户 UUID")
-		}
+	tenant, tenantErr := NormalizeOutlookTenant(get("SMAIL_OUTLOOK_TENANT", "common"))
+	if tenantErr != nil {
+		return c, fmt.Errorf("SMAIL_OUTLOOK_TENANT: %w", tenantErr)
 	}
+	c.OutlookTenant = tenant
 	_, port, err := net.SplitHostPort(c.Listen)
 	if n, e := strconv.Atoi(port); err != nil || e != nil || n < 0 || n > 65535 {
 		return c, errors.New("SMAIL_LISTEN 必须是有效的主机:端口")
@@ -122,6 +119,13 @@ func load(env func(string) string) (Config, error) {
 		c.AllowLoopbackMail = true
 	default:
 		return c, errors.New("SMAIL_ALLOW_LOOPBACK_MAIL 必须是 true 或 false")
+	}
+	switch env("SMAIL_IMAP_TRACE") {
+	case "", "0":
+	case "1":
+		c.IMAPTrace = true
+	default:
+		return c, errors.New("SMAIL_IMAP_TRACE 必须为 0 或 1")
 	}
 	c.SyncInterval, err = time.ParseDuration(get("SMAIL_SYNC_INTERVAL", "2m"))
 	if err != nil || c.SyncInterval < time.Second {
@@ -196,3 +200,18 @@ func DecodeKey(raw string) ([32]byte, error) {
 }
 
 func (c Config) SecureCookie() bool { return c.BaseURL != nil && c.BaseURL.Scheme == "https" }
+
+func NormalizeOutlookTenant(raw string) (string, error) {
+	tenant := strings.ToLower(strings.TrimSpace(raw))
+	switch tenant {
+	case "":
+		return "common", nil
+	case "common", "organizations", "consumers":
+		return tenant, nil
+	}
+	id, err := uuid.Parse(tenant)
+	if err != nil || id.String() != tenant {
+		return "", errors.New("租户必须是 common、organizations、consumers 或租户 UUID")
+	}
+	return tenant, nil
+}

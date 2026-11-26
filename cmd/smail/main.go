@@ -85,6 +85,9 @@ func run() error {
 		return fmt.Errorf("加载服务商预设失败: %w", err)
 	}
 	accounts := account.NewService(repo, cipher, providers, transport.Dialer{AllowLoopback: cfg.AllowLoopbackMail}, version, logger)
+	if cfg.IMAPTrace {
+		accounts.SetIMAPTrace(logger)
+	}
 	cache, err := mailview.NewCache(filepath.Join(cfg.DataDir, "attachments"), cfg.AttachmentCacheBytes)
 	if err != nil {
 		return fmt.Errorf("初始化附件缓存失败: %w", err)
@@ -109,12 +112,16 @@ func run() error {
 	defer bus.Close()
 	notifier := events.Fanout{cache, events.NewNotifier(bus, repo), pushService}
 	oauthService := oauth.New(cfg)
+	if err := oauthService.LoadClients(ctx, repo, cipher); err != nil {
+		return errors.New("无法加载已保存的 OAuth 客户端配置，请检查数据库和加密密钥")
+	}
 	accounts.SetOAuth(oauthService, func(ctx context.Context, a store.Account) {
 		notifier.Notify(ctx, mailsync.Event{Kind: mailsync.AccountStatusChanged, AccountID: a.ID, Status: a.Status, LastError: a.LastError})
 	})
 	manager := mailsync.New(ctx, repo, accounts.OpenIMAP, mailsync.Config{
-		InitialLimit: cfg.SyncInitialLimit, WorkConnections: cfg.IMAPWorkConnections, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, Notifier: notifier,
+		InitialLimit: cfg.SyncInitialLimit, WorkConnections: cfg.IMAPWorkConnections, InboxInterval: cfg.SyncInterval, HasQuirk: accounts.HasQuirk, ProviderID: accounts.ProviderID, Notifier: notifier,
 	}, logger)
+	accounts.SetSyncControl(manager)
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("启动邮箱同步失败: %w", err)
 	}
@@ -126,7 +133,6 @@ func run() error {
 			pushService.DiscardPending()
 		}
 	})
-	accounts.SetSyncControl(manager)
 	defer func() {
 		if !started {
 			deadline, cancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"log/slog"
+	"net"
 	"time"
 
 	protocol "github.com/emersion/go-imap/v2"
@@ -21,6 +23,7 @@ type Options struct {
 	// Timeout 为每个阶段的期限；零值使用 15 秒。
 	Timeout  time.Duration
 	OnUpdate func()
+	Trace    *slog.Logger
 }
 
 func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfig, cred transport.Credentials, opts Options) (*imapclient.Client, error) {
@@ -35,6 +38,10 @@ func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfi
 		return nil, err
 	}
 	var client *imapclient.Client
+	var trace *wireTrace
+	if opts.Trace != nil && opts.Trace.Enabled(ctx, slog.LevelDebug) {
+		trace = &wireTrace{log: opts.Trace}
+	}
 	code := transport.ConnectFailed
 	err = transport.Interruptible(connection, raw, func() error {
 		config := transport.TLSConfig(server)
@@ -54,35 +61,32 @@ func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfi
 				},
 			}
 		}
+		var conn net.Conn = raw
 		switch server.Security {
 		case "tls":
-			conn := tls.Client(raw, config)
-			if err := conn.HandshakeContext(connection); err != nil {
+			secured := tls.Client(raw, config)
+			if err := secured.HandshakeContext(connection); err != nil {
 				code = transport.TLSFailed
 				return err
 			}
-			client = imapclient.New(conn, options)
+			conn = secured
 		case "starttls":
-			client, err = imapclient.NewStartTLS(raw, options)
+			conn, err = startTLS(connection, raw, config, trace)
 			if err != nil {
 				code = transport.StartTLSFailure(err)
 				return err
 			}
-			if err := client.Noop().Wait(); err != nil {
-				code = transport.StartTLSFailure(err)
-				return err
-			}
 		case "none":
-			client = imapclient.New(raw, options)
 		default:
 			return errors.New("未知的加密模式")
 		}
+		client = imapclient.New(newWireConn(conn, trace), options)
 		return client.WaitGreeting()
 	})
 	cancel()
 	if err != nil {
 		_ = raw.Close()
-		return nil, transport.Classify(err, code)
+		return nil, transport.ClassifyIMAP(err, code)
 	}
 
 	login, cancelLogin := context.WithTimeout(ctx, timeout)
@@ -94,7 +98,14 @@ func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfi
 				return err
 			}
 		}
-		if err := authenticate(client, cred); err != nil {
+		if trace != nil {
+			trace.auth.Store(true)
+		}
+		authErr := authenticate(client, cred)
+		if trace != nil {
+			trace.auth.Store(false)
+		}
+		if err := authErr; err != nil {
 			var response *protocol.Error
 			if errors.As(err, &response) && response.Type != protocol.StatusResponseTypeBye {
 				code = transport.AuthFailed
@@ -108,7 +119,7 @@ func Open(ctx context.Context, dialer transport.Dialer, server store.ServerConfi
 	})
 	if err != nil {
 		_ = raw.Close()
-		return nil, transport.Classify(err, code)
+		return nil, transport.ClassifyIMAP(err, code)
 	}
 	return client, nil
 }

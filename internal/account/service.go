@@ -38,6 +38,7 @@ type SyncControl interface {
 }
 
 type Service struct {
+	imapTrace   *slog.Logger
 	oauth       *oauth.Service
 	oauthLocks  oauthLocks
 	oauthStatus func(context.Context, store.Account)
@@ -52,23 +53,26 @@ type Service struct {
 	checkSMTP   func(context.Context, store.ServerConfig, transport.Credentials) error
 }
 
+// SetIMAPTrace 仅在启动接线阶段启用经过脱敏的协议追踪。
+func (s *Service) SetIMAPTrace(log *slog.Logger) { s.imapTrace = log }
+
 func NewService(repo store.AccountRepository, cipher *crypto.Cipher, catalog *Catalog, dialer transport.Dialer, version string, logger *slog.Logger) *Service {
-	return &Service{repo: repo, cipher: cipher, catalog: catalog, logger: logger, dialer: dialer, version: version,
-		checkIMAP: func(ctx context.Context, server store.ServerConfig, cred transport.Credentials, id bool) error {
-			client, err := imap.Open(ctx, dialer, server, cred, imap.Options{SendID: id, Version: version})
-			if err == nil {
-				_ = client.Close()
-			}
-			return err
-		},
-		checkSMTP: func(ctx context.Context, server store.ServerConfig, cred transport.Credentials) error {
-			client, err := smtp.Open(ctx, dialer, server, cred, 0)
-			if err == nil {
-				_ = client.Close()
-			}
-			return err
-		},
+	svc := &Service{repo: repo, cipher: cipher, catalog: catalog, logger: logger, dialer: dialer, version: version}
+	svc.checkIMAP = func(ctx context.Context, server store.ServerConfig, cred transport.Credentials, id bool) error {
+		client, err := imap.Open(ctx, dialer, server, cred, imap.Options{SendID: id, Version: version, Trace: svc.imapTrace})
+		if err == nil {
+			_ = client.Close()
+		}
+		return err
 	}
+	svc.checkSMTP = func(ctx context.Context, server store.ServerConfig, cred transport.Credentials) error {
+		client, err := smtp.Open(ctx, dialer, server, cred, 0)
+		if err == nil {
+			_ = client.Close()
+		}
+		return err
+	}
+	return svc
 }
 
 func (s *Service) Test(ctx context.Context, input Input) (TestResult, error) {
@@ -306,7 +310,7 @@ func (s *Service) OpenIMAP(ctx context.Context, a store.Account, update func()) 
 	if err != nil {
 		return nil, err
 	}
-	return imap.Open(ctx, s.dialer, a.IMAP, cred, imap.Options{SendID: s.imapID(a), Version: s.version, OnUpdate: update})
+	return imap.Open(ctx, s.dialer, a.IMAP, cred, imap.Options{SendID: s.imapID(a), Version: s.version, OnUpdate: update, Trace: s.imapTrace})
 }
 
 func (s *Service) imapID(a store.Account) bool { return s.HasQuirk(a, "imap_id") }
@@ -362,4 +366,17 @@ func (s *Service) MessageLimit(a store.Account, fallback int64) int64 {
 		}
 	}
 	return fallback
+}
+
+// ProviderID 只返回内置预设 ID；自建账户不会把地址写入诊断日志。
+func (s *Service) ProviderID(a store.Account) string {
+	if _, ok := s.catalog.byID[a.ProviderID]; ok {
+		return a.ProviderID
+	}
+	for _, p := range s.catalog.providers {
+		if a.IMAP.Host == p.IMAP.Host {
+			return p.ID
+		}
+	}
+	return "custom"
 }

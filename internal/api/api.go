@@ -74,6 +74,9 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 				r.Get("/contacts", s.protected(s.listContacts))
 			}
 			r.Get("/oauth/config", s.protected(s.oauthConfig))
+			r.Get("/oauth/clients", s.protected(s.oauthClients))
+			r.Put("/oauth/clients/{provider}", s.protected(s.saveOAuthClient))
+			r.Delete("/oauth/clients/{provider}", s.protected(s.deleteOAuthClient))
 			r.Get("/oauth/{provider}/start", s.protected(s.oauthStart))
 			r.Get("/oauth/{provider}/callback", s.oauthCallback)
 			if opts.Realtime != nil {

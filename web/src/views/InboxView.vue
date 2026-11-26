@@ -278,7 +278,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppShell :title="pageTitle">
+  <AppShell :title="pageTitle" no-body-scroll>
     <template #topbar-badge>
       <SBadge v-if="unreadCount > 0" variant="brand" class="tnum">{{ unreadCount }} 未读</SBadge>
     </template>
@@ -491,8 +491,8 @@ onBeforeUnmount(() => {
 .inbox-split {
   flex: 1;
   min-height: 0;
+  height: 100%;
   display: flex;
-  height: calc(100vh - var(--topbar-height));
   overflow: hidden;
 }
 
@@ -502,6 +502,9 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
   background: var(--color-bg-surface);
   border-right: 1px solid var(--color-border-default);
   min-width: 0;
@@ -612,7 +615,9 @@ onBeforeUnmount(() => {
 
 .list-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .skeleton-wrap {
@@ -632,6 +637,9 @@ onBeforeUnmount(() => {
 .desktop-reader {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -702,10 +710,6 @@ kbd {
 }
 
 @media (max-width: 767px) {
-  .inbox-split {
-    height: calc(100vh - var(--topbar-height) - var(--bottombar-height));
-  }
-
   .desktop-batch-btn {
     display: none;
   }

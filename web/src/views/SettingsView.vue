@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { ApiError, pushApi } from '@/api/client';
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ApiError, pushApi, type OAuthClientInput } from '@/api/client';
 import AppShell from '@/components/layout/AppShell.vue';
+import OAuthClientCard from '@/components/settings/OAuthClientCard.vue';
 import { SBadge, SButton, SIcon, SPasswordInput, SSegmented, SSwitch } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 import { useAccountsStore } from '@/stores/accounts';
 import { useAuthStore } from '@/stores/auth';
+import { useOAuthStore } from '@/stores/oauth';
 import { usePreferencesStore } from '@/stores/preferences';
 import { usePwaStore } from '@/stores/pwa';
 import { useThemeStore, type ThemeMode } from '@/stores/theme';
@@ -18,13 +20,51 @@ import {
   type PushSupportState,
 } from '@/utils/push';
 
+const route = useRoute();
 const router = useRouter();
 const themeStore = useThemeStore();
 const preferencesStore = usePreferencesStore();
 const pwaStore = usePwaStore();
 const authStore = useAuthStore();
 const accountsStore = useAccountsStore();
+const oauthStore = useOAuthStore();
 const toastStore = useToastStore();
+
+const savingOAuthProvider = ref<'gmail' | 'outlook' | null>(null);
+const deletingOAuthProvider = ref<'gmail' | 'outlook' | null>(null);
+
+async function handleSaveOAuthClient(
+  provider: 'gmail' | 'outlook',
+  input: OAuthClientInput,
+): Promise<void> {
+  savingOAuthProvider.value = provider;
+  try {
+    await oauthStore.saveClient(provider, input);
+    toastStore.show(
+      `已保存 ${provider === 'outlook' ? 'Microsoft / Outlook' : 'Google / Gmail'} OAuth 配置`,
+      'success',
+    );
+  } catch (err) {
+    toastStore.show(err instanceof ApiError ? err.message : messages.common.unknownError, 'danger');
+  } finally {
+    savingOAuthProvider.value = null;
+  }
+}
+
+async function handleDeleteOAuthClient(provider: 'gmail' | 'outlook'): Promise<void> {
+  deletingOAuthProvider.value = provider;
+  try {
+    await oauthStore.deleteClient(provider);
+    toastStore.show(
+      `已删除 ${provider === 'outlook' ? 'Microsoft / Outlook' : 'Google / Gmail'} OAuth 配置`,
+      'info',
+    );
+  } catch (err) {
+    toastStore.show(err instanceof ApiError ? err.message : messages.common.unknownError, 'danger');
+  } finally {
+    deletingOAuthProvider.value = null;
+  }
+}
 
 const themeOptions: { label: string; value: ThemeMode }[] = [
   { label: messages.settings.themeSystem, value: 'system' },
@@ -184,9 +224,21 @@ async function handleLogout(): Promise<void> {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   refreshPushSupport();
   void preferencesStore.loadFromServer();
+  await oauthStore.fetchClients();
+  const providerQuery = typeof route.query.provider === 'string' ? route.query.provider : '';
+  const targetId =
+    providerQuery === 'gmail' || providerQuery === 'outlook'
+      ? `oauth-${providerQuery}`
+      : route.hash === '#oauth'
+        ? 'oauth'
+        : '';
+  if (targetId) {
+    await nextTick();
+    document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 });
 </script>
 
@@ -317,6 +369,29 @@ onMounted(() => {
         </div>
       </section>
 
+      <!-- OAuth 应用配置 -->
+      <section
+        id="oauth"
+        class="card"
+        data-testid="oauth-clients-section"
+        aria-label="OAuth 应用配置"
+      >
+        <div class="card-header">
+          <h2 class="card-title">OAuth 应用</h2>
+        </div>
+        <div class="oauth-cards-stack">
+          <OAuthClientCard
+            v-for="client in oauthStore.clients"
+            :key="client.provider"
+            :client="client"
+            :saving="savingOAuthProvider === client.provider"
+            :deleting="deletingOAuthProvider === client.provider"
+            @save="handleSaveOAuthClient"
+            @delete="handleDeleteOAuthClient"
+          />
+        </div>
+      </section>
+
       <!-- 安全与认证 -->
       <section class="card" aria-label="安全与认证设置">
         <div class="card-header">
@@ -430,6 +505,10 @@ onMounted(() => {
 
 .card-body--divider {
   border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.oauth-cards-stack > * + * {
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .sub-heading {

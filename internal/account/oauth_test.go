@@ -188,6 +188,16 @@ func TestOAuthAccountTokenLifecycle(t *testing.T) {
 	if a, test, err := svc.Update(ctx, id, Patch{IMAP: &imap}); err != nil || test != nil || a.IMAP.Port != imap.Port {
 		t.Fatal("合法服务器变更没有经 XOAUTH2 重测并保存")
 	}
+	// 删除客户端不应撤销未到刷新的 access token；需要刷新时才阻塞账户。
+	svc.SetOAuth(oauth.NewService(map[string]oauth.Provider{}, nil), svc.oauthStatus)
+	if cred, err := svc.credentials(ctx, mustGet()); err != nil || cred.AccessToken != original.Access {
+		t.Fatal("客户端移除过早阻塞了尚有效的 OAuth 账户")
+	}
+	_, err = svc.credentials(ctx, expireWithinWindow())
+	if a := mustGet(); !errors.As(err, &fail) || fail.Code != transport.AuthFailed || a.Status != "auth_error" || !a.SyncAuthBlocked || a.LastError == "" || len(statuses) != 3 {
+		t.Fatal("客户端移除后刷新失败没有保留账户并标记 auth_error")
+	}
+
 }
 
 // 模拟 Google 撤销请求，不向真实 Google 发请求。

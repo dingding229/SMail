@@ -57,7 +57,7 @@ func (s *server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusFound)
 	}
 	provider := chi.URLParam(r, "provider")
-	if !s.oauth.Configured(provider) || s.accounts == nil {
+	if s.accounts == nil || (!s.oauth.Configured(provider) && !r.URL.Query().Has("state")) {
 		redirect("", "unavailable")
 		return
 	}

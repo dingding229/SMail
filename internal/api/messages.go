@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"smail/internal/mail/transport"
 
 	"smail/internal/auth"
 	"smail/internal/mailview"
@@ -465,7 +466,23 @@ func mailProblem(err error) (status int, code, message string) {
 	}
 }
 
-func (s *server) mailError(w http.ResponseWriter, _ *http.Request, err error) {
+func (s *server) mailError(w http.ResponseWriter, r *http.Request, err error) {
 	status, code, message := mailProblem(err)
+	if status >= http.StatusInternalServerError {
+		provider := "custom"
+		if s.accounts != nil && s.mail != nil && s.mail.Repo != nil {
+			if id := chi.URLParam(r, "messageId"); id != "" {
+				if item, e := s.mail.Repo.Message(r.Context(), id); e == nil {
+					if a, e := s.accounts.Get(r.Context(), item.AccountID); e == nil {
+						provider = s.accounts.ProviderID(a)
+					}
+				}
+			}
+		}
+		s.logger.WarnContext(r.Context(), "邮件操作上游失败", "route", routePattern(r), "provider", provider, "cause", upstreamCause(err))
+	}
 	writeError(w, status, code, message)
 }
+
+// upstreamCause 与同步 worker 共用同一脱敏分类和截断规则。
+func upstreamCause(err error) string { return transport.UpstreamCause(err) }

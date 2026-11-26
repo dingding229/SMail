@@ -13,6 +13,7 @@
 | `SMAIL_WEB_DIR` | `/app/web` | 前端构建产物目录。不存在或没有 `index.html` 时，无法匹配的非 API 页面显示占位页。 |
 | `SMAIL_SESSION_TTL` | `720h` | 固定会话有效期，不随访问续期。使用 Go 时长格式，最短 `1s`。 |
 | `SMAIL_LOG_LEVEL` | `info` | `debug`、`info`、`warn` 或 `error`。 |
+| `SMAIL_IMAP_TRACE` | `0` | 仅用于排查。设 `1` 并同时设置 `SMAIL_LOG_LEVEL=debug` 记录 IMAP 协议；认证参数、SASL 续行和 literal 内容脱敏，literal 仅记长度，每行最多 300 字符。仍可能记录邮件地址、主题、文件夹等元数据，请限制日志访问并在排查后关闭。 |
 | `SMAIL_TRUSTED_PROXIES` | 空 | 逗号分隔的可信反向代理 CIDR，例如 `192.0.2.7/32,2001:db8::7/128`。仅这些代理能影响登录限流使用的客户端 IP。 |
 | `SMAIL_ALLOW_LOOPBACK_MAIL` | `false` | 在隔离测试环境设为 `true`，允许 IMAP/SMTP 拨号到 IPv4/IPv6 环回地址；不放开链路本地地址或云元数据地址。 |
 | `SMAIL_SYNC_INITIAL_LIMIT` | `500` | 每个文件夹首次同步或 UIDVALIDITY 重建时，最多拉取最近的 N 封邮件头部；允许 `1`–`100000`。 |
@@ -113,7 +114,7 @@ go test -tags=integration -run '^TestSSEMailIntegration$' -count=1 -v ./internal
 
 地址补全从同步邮件的 From/To/Cc 和成功发出的邮件增量构建索引。首次升级会回填已缓存的邮件头；结果排除所有已配置的本机账户地址，优先最近往来，同时间按往来频次（Sent 收件人有额外权重）排序。删除账户会清理该账户提供的索引记录。
 
-`/send`、`/drafts` 的 `inlineImages` 支持可嗅探的非 SVG 图片上传。正文用 `cid:<contentId>` 引用；未引用的有效上传保存为普通附件。草稿详情通过 `attachments[].id` / `contentId` 对应已签名的图片 URL；回传同一草稿的 HTML 时会还原 CID，不把临时 URL 发给收件人。阅读器仅保留白名单内且带作用域的 `<style>`；每封邮件最多处理 64 KiB 样式，样式表里的外链直接丢弃，内联 `style` 背景图片仍遵循现有签名代理规则。
+`/send`、`/drafts` 的 `inlineImages` 支持可嗅探的非 SVG 图片上传。正文用 `cid:<contentId>` 引用；未引用的有效上传保存为普通附件。草稿详情通过 `attachments[].id` / `contentId` 对应已签名的图片 URL；回传同一草稿的 HTML 时会还原 CID，不把临时 URL 发给收件人。阅读器的内联 `style` 和带作用域的 `<style>` 共用属性和值白名单，每封邮件最多处理 64 KiB 样式。CSS 中的 `url()` 一律丢弃；HTML 图片仍走现有签名代理规则。
 
 
 ### 资源和性能诊断
@@ -126,3 +127,5 @@ SQLite 使用 WAL、`busy_timeout=5000`、`synchronous=NORMAL` 和单连接池�
 scripts/remote.sh go 'go test -tags=performance -run "^TestLargeMailboxPerformance$" -v -count=1 -timeout=9m ./internal/api'
 scripts/remote.sh go 'go test -run "^TestMessageQueryPlans$" -v ./internal/store/sqlite'
 ```
+
+OAuth 客户端可由已登录管理员通过设置保存。某服务商的环境变量配置始终优先并只读，另一服务商仍可在线配置。保存立即生效；Client Secret 加密保存且不会返回，编辑时留空表示沿用已有 Secret。删除客户端配置不会删除已授权邮箱；当它需要刷新令牌时，会提示配置客户端并重新授权。

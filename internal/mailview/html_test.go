@@ -34,7 +34,7 @@ func TestHTMLSanitizationAndSignedMedia(t *testing.T) {
 		if !allow && (strings.Contains(got, "img.example.test") || !strings.Contains(got, "data:image/gif")) {
 			t.Fatalf("默认拦截失败：%s", got)
 		}
-		var cid, proxy, srcset, bg bool
+		var cid, proxy, srcset bool
 		for _, root := range parseHTML(got) {
 			walkHTML(root, func(n *html.Node) {
 				src := attr(n, "src")
@@ -57,21 +57,9 @@ func TestHTMLSanitizationAndSignedMedia(t *testing.T) {
 						t.Error("没有签名 srcset")
 					}
 				}
-				if value := attr(n, "style"); strings.Contains(value, "background-image") {
-					bg = true
-					matches := cssURL.FindStringSubmatch(value)
-					if len(matches) == 0 {
-						t.Error("背景 URL 未按预期改写")
-						return
-					}
-					u, err := url.Parse(matches[1])
-					if err != nil || !signer.Verify(u.Path, u.Query(), "url", now) {
-						t.Error("没有签名背景图片")
-					}
-				}
 			})
 		}
-		if !cid || proxy != allow || srcset != allow || bg != allow {
+		if !cid || proxy != allow || srcset != allow || strings.Contains(got, "url(") {
 			t.Fatalf("图片改写不完整，allow=%v；%s", allow, got)
 		}
 	}
@@ -108,7 +96,7 @@ func TestScopedStylesheetAndCSSInjection(t *testing.T) {
  :root, body {width:99999px; position:fixed; color:green;}
  body .hero, #notice {color:rgb(1,2,3); padding:6px; behavior:url(https://blocked.invalid/b); -moz-binding:url(https://blocked.invalid/x);}
  .a {width:expression(1); background-image:u\72l(https://blocked.invalid/a);}
- @media screen and (max-width: 600px) { .hero {width:100% !important;display:block;} }
+ @media screen and (max-width: 600px) { .hero {width:100%;border:0!important;display:block;} }
  @media (orientation: landscape) { .bad {color:purple;} }
  @supports (display: grid) { .bad {color:blue;} }
  .hack { color:"<img onerror=bad>"; }
@@ -118,12 +106,12 @@ func TestScopedStylesheetAndCSSInjection(t *testing.T) {
 		if !remote {
 			t.Error("被丢弃的样式外部资源没有留下提示")
 		}
-		for _, good := range []string{`<style>`, `<div data-smail-mail="">`, `[data-smail-mail] .hero`, `[data-smail-mail] #notice`, `[data-smail-mail]{color:green}`, `color:rgb(1,2,3)`, `@media screen and (max-width:600px)`, `width:100% !important`, `class="hero"`} {
+		for _, good := range []string{`<style>`, `<div data-smail-mail="">`, `[data-smail-mail] .hero`, `[data-smail-mail] #notice`, `[data-smail-mail]{color:green}`, `color:rgb(1,2,3)`, `@media screen and (max-width:600px)`, `width:100%`, `class="hero"`} {
 			if !strings.Contains(got, good) {
 				t.Errorf("安全样式丢失 %q：%s", good, got)
 			}
 		}
-		for _, bad := range []string{"@import", "@font-face", "blocked.invalid", "position:", "99999px", "expression", "behavior", "-moz-binding", "orientation", "@supports", "onerror", "attacker", "u\\72l"} {
+		for _, bad := range []string{"@import", "@font-face", "blocked.invalid", "position:", "!important", "99999px", "expression", "behavior", "-moz-binding", "orientation", "@supports", "onerror", "attacker", "u\\72l"} {
 			if strings.Contains(got, bad) {
 				t.Errorf("保留了未授权 CSS 内容 %q：%s", bad, got)
 			}
@@ -132,5 +120,25 @@ func TestScopedStylesheetAndCSSInjection(t *testing.T) {
 	got, _ := view.Render("m", `<style>`+strings.Repeat(`.a{color:green;}`, maxMailCSS/10)+`</style><p>正常正文</p>`, nil, false, time.Now())
 	if strings.Contains(got, "<style>") || !strings.Contains(got, "正常正文") {
 		t.Fatal("没有限制 CSS 总大小，或丢失正常正文")
+	}
+}
+
+func TestGoogleStyleSecurityAlert(t *testing.T) {
+	raw := `<table width="600" cellpadding="12" cellspacing="0" bgcolor="#ffffff"><tr><td align="center" valign="top" style="padding-top: 32px; min-width: 200px; border-bottom: 1px solid #dadce0">桌面端上的新登录</td></tr><tr><td style="padding-top: 32px; text-align: center"><a href="https://accounts.example.test/security" style="display: inline-block; padding: 10px 24px; border-radius: 4px; background: #1a73e8; color: #fff; opacity: 0; position: fixed; margin-top: var(--danger); background: url(https://tracking.example.test/pixel); letter-spacing: 1px !important">查看活动</a></td></tr></table>`
+	got, remote := NewRenderer(NewSigner([32]byte{})).Render("fixture", raw, nil, true, time.Now())
+	t.Logf("净化前：%s", raw)
+	t.Logf("净化后：%s", got)
+	for _, want := range []string{`width="600"`, "padding-top: 32px", "min-width: 200px", "border-bottom: 1px solid #dadce0", "display: inline-block", "padding: 10px 24px", "border-radius: 4px", "background: #1a73e8"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("安全布局未保留：%s", want)
+		}
+	}
+	for _, bad := range []string{"opacity", "position", "var(", "url(", "!important", "bgcolor", "cellpadding", "cellspacing", "align=", "valign="} {
+		if strings.Contains(got, bad) {
+			t.Errorf("不允许的样式或旧属性：%s", bad)
+		}
+	}
+	if !remote {
+		t.Fatal("丢弃的背景图片应被识别为远程内容")
 	}
 }

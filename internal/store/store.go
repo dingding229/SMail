@@ -48,6 +48,7 @@ type SessionRepository interface {
 	DeleteSession(context.Context, [32]byte) error
 }
 type SettingsRepository interface {
+	DeleteSetting(context.Context, string) error
 	Setting(context.Context, string) (json.RawMessage, error)
 	SetSetting(context.Context, string, json.RawMessage) error
 	SetSettingIfAbsent(context.Context, string, json.RawMessage) error

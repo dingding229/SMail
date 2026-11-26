@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import {
   accountsApi,
   ApiError,
-  oauthApi,
   providersApi,
   type AccountInput,
-  type OAuthConfig,
   type Provider,
   type Security,
   type TestResult,
@@ -14,6 +13,7 @@ import {
 import { SButton, SDialog, SIcon, SInput, SPasswordInput, SSelect } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 import { ACCOUNT_COLOR_PALETTE, useAccountsStore } from '@/stores/accounts';
+import { useOAuthStore } from '@/stores/oauth';
 import { useToastStore } from '@/stores/toast';
 import { buildOAuthStartUrl } from '@/utils/oauth';
 
@@ -26,7 +26,9 @@ const emit = defineEmits<{
   created: [];
 }>();
 
+const router = useRouter();
 const accountsStore = useAccountsStore();
+const oauthStore = useOAuthStore();
 const toastStore = useToastStore();
 
 const securityOptions = [
@@ -61,7 +63,6 @@ const testing = ref(false);
 const saving = ref(false);
 const testResult = ref<TestResult | null>(null);
 const generalError = ref('');
-const oauthConfig = ref<OAuthConfig>({ gmail: false, outlook: false });
 
 const oauthProvider = computed<'gmail' | 'outlook' | null>(() => {
   const p = detectedProvider.value;
@@ -80,8 +81,8 @@ const isOAuthOnly = computed(() => {
 });
 
 const isOAuthConfigured = computed(() => {
-  if (oauthProvider.value === 'gmail') return oauthConfig.value.gmail;
-  if (oauthProvider.value === 'outlook') return oauthConfig.value.outlook;
+  if (oauthProvider.value === 'gmail') return oauthStore.config.gmail;
+  if (oauthProvider.value === 'outlook') return oauthStore.config.outlook;
   return false;
 });
 
@@ -90,12 +91,13 @@ function startOAuth(provider: 'gmail' | 'outlook'): void {
   window.location.assign(buildOAuthStartUrl(provider));
 }
 
+function goToOAuthSettings(provider: 'gmail' | 'outlook'): void {
+  emit('close');
+  void router.push({ path: '/settings', query: { provider }, hash: '#oauth' });
+}
+
 async function loadOAuthConfig(): Promise<void> {
-  try {
-    oauthConfig.value = await oauthApi.getConfig();
-  } catch {
-    oauthConfig.value = { gmail: false, outlook: false };
-  }
+  await oauthStore.fetchConfig(true);
 }
 
 watch(
@@ -300,14 +302,25 @@ async function handleSave(): Promise<void> {
             使用 Microsoft 授权
           </SButton>
         </template>
-        <div v-else class="warn-box" role="alert">
-          <SIcon name="alert" :size="16" />
-          <span>管理员尚未配置 Microsoft OAuth，见部署文档。</span>
+        <div v-else class="warn-box warn-box--action" role="alert">
+          <div class="warn-box__text">
+            <SIcon name="alert" :size="16" />
+            <span>尚未配置 Microsoft OAuth 应用</span>
+          </div>
+          <SButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-testid="goto-oauth-settings-outlook"
+            @click="goToOAuthSettings('outlook')"
+          >
+            去设置
+          </SButton>
         </div>
       </div>
 
       <template v-else>
-        <!-- Gmail 场景：保留应用专用密码作为默认方式，同时在已配置时提供 Google OAuth -->
+        <!-- Gmail 场景：保留应用专用密码作为默认方式，同时支持 Google OAuth 或跳转配置 -->
         <div v-if="oauthProvider === 'gmail'" class="oauth-card">
           <div class="oauth-card__head">
             <strong>连接方式</strong>
@@ -328,6 +341,18 @@ async function handleSave(): Promise<void> {
               使用 Google 授权
             </SButton>
             <span class="oauth-card__hint">或直接跳转到 Google 页面 OAuth 授权</span>
+          </div>
+          <div v-else class="oauth-card__alt">
+            <span class="oauth-card__hint">尚未配置 Google OAuth 应用</span>
+            <SButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="goto-oauth-settings-gmail"
+              @click="goToOAuthSettings('gmail')"
+            >
+              去设置
+            </SButton>
           </div>
         </div>
         <div class="two-col">
@@ -628,6 +653,18 @@ async function handleSave(): Promise<void> {
   border: 1px solid var(--color-warning-border);
   color: var(--color-warning-text);
   font-size: var(--text-xs);
+}
+
+.warn-box--action {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.warn-box__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .err-box {

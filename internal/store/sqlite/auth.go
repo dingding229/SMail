@@ -139,3 +139,8 @@ func (d *DB) SetSettingIfAbsent(ctx context.Context, key string, value json.RawM
 	_, err := d.db.ExecContext(ctx, `INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING`, key, string(value))
 	return mapped(err)
 }
+
+func (d *DB) DeleteSetting(ctx context.Context, key string) error {
+	_, err := d.db.ExecContext(ctx, `DELETE FROM settings WHERE key=?`, key)
+	return mapped(err)
+}

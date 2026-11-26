@@ -17,12 +17,8 @@ import (
 
 const pixel = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
 
-var safeStyles = []string{"color", "background-color", "font-size", "font-family", "font-style", "font-weight", "line-height", "text-align", "text-decoration", "vertical-align", "white-space", "border", "border-color", "border-width", "border-style", "padding", "margin", "width", "height", "max-width"}
-var plainStyleValue = regexp.MustCompile(`^[#a-zA-Z0-9,.% \t+/'"\-]{1,256}$`)
-var cssURL = regexp.MustCompile(`(?i)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s]+))\s*\)`)
 var sizeDescriptor = regexp.MustCompile(`^(?:[1-9][0-9]{0,4}w|(?:[0-9]+\.)?[0-9]+x)$`)
 var dimension = regexp.MustCompile(`^[0-9]{1,5}$`)
-var signedBackground = regexp.MustCompile(`^/api/v1/(?:proxy/image|messages/[^/?]+/attachments/[^/?]+)\?[^\s"'<>\\]+$`)
 
 type Renderer struct {
 	signer *Signer
@@ -39,8 +35,7 @@ func NewRenderer(signer *Signer) *Renderer {
 	p.AllowAttrs("colspan", "rowspan").Matching(dimension).OnElements("td", "th")
 	p.AllowAttrs("dir", "lang", "title").Globally()
 	p.AllowAttrs("class", "id").Matching(styleClass).Globally()
-	p.AllowAttrs("data-smail-bg").Matching(signedBackground).Globally()
-	p.AllowStyles(safeStyles...).Globally()
+	p.AllowAttrs("data-smail-style").Globally()
 	p.RequireParseableURLs(true)
 	p.AllowRelativeURLs(true)
 	p.AllowURLSchemes("http", "https", "mailto")
@@ -85,18 +80,27 @@ func (r *Renderer) Render(id, raw string, attachments []store.Attachment, allow 
 					}
 				}
 			}
+			style := removeAttr(n, "style")
+			removeAttr(n, "data-smail-style")
+			cssBudget -= len(style)
+			if cssBudget >= 0 {
+				clean, remote := cleanInlineStyle(style)
+				w.remote = w.remote || remote
+				if clean != "" {
+					setAttr(n, "data-smail-style", clean)
+				}
+			}
 			w.element(n)
 		})
 		_ = html.Render(&prepared, node)
 	}
 	clean := r.policy.SanitizeBytes(prepared.Bytes())
-	// 仅将已通过策略的内部 URL 转回 CSS，避免放行任意 CSS url()。
+	// 只恢复由服务端白名单生成的样式属性。
 	var result bytes.Buffer
 	for _, node := range parseHTML(string(clean)) {
 		walkHTML(node, func(n *html.Node) {
-			if bg := removeAttr(n, "data-smail-bg"); signedBackground.MatchString(bg) {
-				style := removeAttr(n, "style")
-				setAttr(n, "style", strings.TrimRight(style, " ;")+`; background-image: url("`+bg+`");`)
+			if style := removeAttr(n, "data-smail-style"); style != "" {
+				setAttr(n, "style", style)
 			}
 			if n.Data == "a" && attr(n, "href") != "" {
 				setAttr(n, "target", "_blank")
@@ -195,33 +199,6 @@ func (w *rewrite) source(raw string) string {
 }
 
 func (w *rewrite) element(n *html.Node) {
-	removeAttr(n, "data-smail-bg")
-	style := removeAttr(n, "style")
-
-	var safe []string
-	for _, decl := range strings.Split(style, ";") {
-		key, value, ok := strings.Cut(decl, ":")
-		if !ok {
-			continue
-		}
-		key, value = strings.ToLower(strings.TrimSpace(key)), strings.TrimSpace(value)
-		urls := cssURL.FindAllStringSubmatch(value, 16)
-		if len(urls) > 0 {
-			for _, match := range urls {
-				signed := w.source(match[1] + match[2] + match[3])
-				if signed != "" && (key == "background" || key == "background-image") {
-					setAttr(n, "data-smail-bg", signed)
-				}
-			}
-			continue
-		}
-		if plainStyleValue.MatchString(value) {
-			safe = append(safe, key+": "+value)
-		}
-	}
-	if len(safe) > 0 {
-		setAttr(n, "style", strings.Join(safe, "; "))
-	}
 	src, set := removeAttr(n, "src"), removeAttr(n, "srcset")
 	if n.Data == "img" {
 		resolved := w.source(src)

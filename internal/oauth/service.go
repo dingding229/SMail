@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"smail/internal/config"
+	"smail/internal/crypto"
 )
 
 var (
@@ -35,14 +37,21 @@ type Provider struct {
 }
 
 type Service struct {
-	providers map[string]Provider
-	client    *http.Client
-	now       func() time.Time
-	mu        sync.Mutex
-	pending   map[[32]byte]Flow
+	configMu     sync.RWMutex
+	base, origin string
+	env          map[string]bool
+	updated      map[string]time.Time
+	repo         clientRepository
+	cipher       *crypto.Cipher
+	providers    map[string]Provider
+	client       *http.Client
+	now          func() time.Time
+	mu           sync.Mutex
+	pending      map[[32]byte]Flow
 }
 
 type Flow struct {
+	client                               Provider
 	AccountID, verifier, nonce, provider string
 	session                              [32]byte
 	expiry                               time.Time
@@ -57,40 +66,66 @@ type Identity struct{ Email, Issuer, Subject string }
 
 func New(cfg config.Config) *Service {
 	providers := make(map[string]Provider)
+	base := ""
 	if cfg.BaseURL != nil {
-		base := strings.TrimRight(cfg.BaseURL.String(), "/") + "/api/v1/oauth/"
-		if cfg.Gmail.ClientID != "" && cfg.Gmail.ClientSecret != "" {
-			providers["gmail"] = Provider{ClientID: cfg.Gmail.ClientID, ClientSecret: cfg.Gmail.ClientSecret,
-				AuthorizeURL: "https://accounts.google.com/o/oauth2/v2/auth", TokenURL: "https://oauth2.googleapis.com/token",
-				KeysURL: "https://www.googleapis.com/oauth2/v3/certs", RedirectURI: base + "gmail/callback", Scope: "https://mail.google.com/ openid email"}
-		}
-		if cfg.Outlook.ClientID != "" && cfg.Outlook.ClientSecret != "" {
-			tenant := cfg.OutlookTenant
-			if tenant == "" {
-				tenant = "common"
-			}
-			root := "https://login.microsoftonline.com/" + url.PathEscape(tenant)
-			providers["outlook"] = Provider{ClientID: cfg.Outlook.ClientID, ClientSecret: cfg.Outlook.ClientSecret, Tenant: tenant,
-				AuthorizeURL: root + "/oauth2/v2.0/authorize", TokenURL: root + "/oauth2/v2.0/token", KeysURL: root + "/discovery/v2.0/keys",
-				RedirectURI: base + "outlook/callback", Scope: "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email"}
+		base = strings.TrimRight(cfg.BaseURL.String(), "/")
+	}
+	for name, client := range map[string]config.OAuth{"gmail": cfg.Gmail, "outlook": cfg.Outlook} {
+		if base != "" && client.ClientID != "" && client.ClientSecret != "" {
+			providers[name] = providerConfig(name, base, client.ClientID, client.ClientSecret, cfg.OutlookTenant)
 		}
 	}
-	return NewService(providers, nil)
+	s := NewService(providers, nil)
+	s.base = base
+	s.origin = canonicalOrigin(cfg.BaseURL)
+	s.env = make(map[string]bool)
+	for name := range providers {
+		s.env[name] = true
+	}
+	return s
+}
+
+func providerConfig(name, base, id, secret, tenant string) Provider {
+	p := Provider{ClientID: id, ClientSecret: secret, RedirectURI: base + "/api/v1/oauth/" + name + "/callback"}
+	if name == "gmail" {
+		p.AuthorizeURL = "https://accounts.google.com/o/oauth2/v2/auth"
+		p.TokenURL = "https://oauth2.googleapis.com/token"
+		p.KeysURL = "https://www.googleapis.com/oauth2/v3/certs"
+		p.Scope = "https://mail.google.com/ openid email"
+	} else {
+		if tenant == "" {
+			tenant = "common"
+		}
+		p.Tenant = tenant
+		root := "https://login.microsoftonline.com/" + url.PathEscape(tenant)
+		p.AuthorizeURL = root + "/oauth2/v2.0/authorize"
+		p.TokenURL = root + "/oauth2/v2.0/token"
+		p.KeysURL = root + "/discovery/v2.0/keys"
+		p.Scope = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email"
+	}
+	return p
 }
 
 // NewService 接受明确配置的可信端点，便于使用模拟服务商测试协议。
 func NewService(providers map[string]Provider, transport http.RoundTripper) *Service {
-	return &Service{providers: providers, now: time.Now, pending: make(map[[32]byte]Flow), client: &http.Client{
+	return &Service{providers: maps.Clone(providers), now: time.Now, pending: make(map[[32]byte]Flow), client: &http.Client{
 		Timeout: 5 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
 
 func (s *Service) Configured(provider string) bool {
-	if s == nil {
-		return false
-	}
-	_, ok := s.providers[provider]
+	_, ok := s.provider(provider)
 	return ok
+}
+
+func (s *Service) provider(name string) (Provider, bool) {
+	if s == nil {
+		return Provider{}, false
+	}
+	s.configMu.RLock()
+	defer s.configMu.RUnlock()
+	p, ok := s.providers[name]
+	return p, ok
 }
 
 func randomString() (string, error) {
@@ -102,13 +137,13 @@ func randomString() (string, error) {
 }
 
 func (s *Service) Start(provider, session, accountID string) (string, error) {
-	if !s.Configured(provider) {
+	p, configured := s.provider(provider)
+	if !configured {
 		return "", ErrUnavailable
 	}
 	if session == "" {
 		return "", ErrState
 	}
-	p := s.providers[provider]
 	state, err := randomString()
 	if err != nil {
 		return "", err
@@ -139,7 +174,7 @@ func (s *Service) Start(provider, session, accountID string) (string, error) {
 	if len(s.pending) >= maxPending {
 		return "", ErrUnavailable
 	}
-	s.pending[sha256.Sum256([]byte(state))] = Flow{AccountID: accountID, provider: provider, verifier: verifier, nonce: nonce,
+	s.pending[sha256.Sum256([]byte(state))] = Flow{client: p, AccountID: accountID, provider: provider, verifier: verifier, nonce: nonce,
 		session: sha256.Sum256([]byte(session)), expiry: now.Add(10 * time.Minute)}
 	return p.AuthorizeURL + "?" + q.Encode(), nil
 }
@@ -168,7 +203,7 @@ func (s *Service) Consume(provider, session, state string) (Flow, error) {
 }
 
 func (s *Service) Exchange(ctx context.Context, flow Flow, code string) (Token, Identity, error) {
-	p := s.providers[flow.provider]
+	p := flow.client
 	if code == "" || len(code) > 8192 || flow.verifier == "" {
 		return Token{}, Identity{}, ErrExchange
 	}
@@ -184,10 +219,11 @@ func (s *Service) Exchange(ctx context.Context, flow Flow, code string) (Token, 
 }
 
 func (s *Service) Refresh(ctx context.Context, provider, refresh string) (Token, error) {
-	if !s.Configured(provider) {
+	p, configured := s.provider(provider)
+	if !configured {
 		return Token{}, ErrUnavailable
 	}
-	token, _, err := s.requestToken(ctx, s.providers[provider], url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
+	token, _, err := s.requestToken(ctx, p, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
 	if token.Refresh == "" {
 		token.Refresh = refresh
 	}

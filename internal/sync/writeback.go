@@ -109,11 +109,11 @@ func storeFlags(c *imapclient.Client, uid imap.UIDSet, op imap.StoreFlagsOp, fla
 }
 
 func ensureUID(c *imapclient.Client, uid imap.UIDSet) error {
-	found, err := c.Fetch(uid, &imap.FetchOptions{UID: true}).Collect()
+	found, err := c.UIDSearch(&imap.SearchCriteria{UID: []imap.UIDSet{uid}}, nil).Wait()
 	if err != nil {
 		return err
 	}
-	if len(found) != 1 {
+	if foundIDs := found.AllUIDs(); len(foundIDs) != 1 || !uid.Contains(foundIDs[0]) {
 		return ErrStale
 	}
 	return nil
@@ -217,7 +217,7 @@ func (m *Manager) relocate(ctx context.Context, id, destinationID string, remove
 		}
 		// 远端操作已承诺，不因后续刷新失败而复活源邮件。
 		if _, err := m.syncFolderWithLive(ctx, c, &destination, false); err != nil {
-			m.log.WarnContext(ctx, "移动后刷新目标文件夹失败", "account_id", item.AccountID)
+			m.logUpstream(ctx, "移动后刷新目标文件夹失败", item.AccountID, err)
 		}
 		return nil
 	}

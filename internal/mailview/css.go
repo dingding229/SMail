@@ -22,7 +22,6 @@ var (
 	leadingRoot   = regexp.MustCompile(`(?i)^(?:html|body|:root)(?: +| *>|$)`)
 	pseudo        = regexp.MustCompile(`:[a-zA-Z_-]+`)
 	mediaWidth    = regexp.MustCompile(`^(?:(?:only )?screen and )?\((?:(?:min|max)-)?width: ?[0-9]{1,5}(?:\.[0-9]{1,3})?(?:px|em|rem)\)(?: and \((?:(?:min|max)-)?width: ?[0-9]{1,5}(?:\.[0-9]{1,3})?(?:px|em|rem)\))*$`)
-	cssColor      = regexp.MustCompile(`(?i)^(?:rgb|rgba|hsl|hsla)\([0-9,.% /+\-]{1,100}\)$`)
 )
 
 func safeStyleNode(n *html.Node) bool {
@@ -100,26 +99,45 @@ func safeDeclaration(property string, tokens []css.Token) (value string, remote 
 	if unsafe || remote {
 		return "", remote
 	}
-	if !slices.Contains(safeStyles, property) && !slices.Contains([]string{"display", "max-height", "min-width", "min-height", "border-collapse", "border-spacing", "table-layout", "margin-top", "margin-bottom", "margin-left", "margin-right", "padding-top", "padding-bottom", "padding-left", "padding-right", "word-break", "overflow-wrap"}, property) {
-		return "", false
-	}
-	if len(tokens) == 0 {
+	check, ok := cssStyles[property]
+	if !ok {
 		return "", false
 	}
 	v := joinCSSTokens(tokens)
-	important := ""
-	if end := strings.LastIndexByte(v, '!'); end >= 0 && strings.EqualFold(strings.TrimSpace(v[end+1:]), "important") {
-		v = strings.TrimSpace(v[:end])
-		important = " !important"
-	}
-	// 重新序列化时绝不允许反斜线、标签边界、分号或任意 CSS 函数。
-	if !plainStyleValue.MatchString(v) && !cssColor.MatchString(v) {
+	if v == "" || len(v) > 256 || strings.ContainsAny(v, "!\\<>;{}\x00") || !check(v) {
 		return "", false
 	}
-	if strings.Contains(v, "/*") || strings.Contains(v, "*/") || strings.Contains(strings.ToLower(v), "expression") {
+	return v, false
+}
+
+func cleanInlineStyle(raw string) (string, bool) {
+	if raw == "" {
 		return "", false
 	}
-	return v + important, false
+	p := css.NewParser(parse.NewInputString(raw), true)
+	var declarations []string
+	remote := false
+	for i := 0; i <= maxMailCSS; i++ {
+		kind, _, data := p.Next()
+		switch kind {
+		case css.ErrorGrammar:
+			if !errors.Is(p.Err(), io.EOF) {
+				return "", remote
+			}
+			return strings.Join(declarations, "; "), remote
+		case css.CommentGrammar:
+		case css.DeclarationGrammar:
+			key := strings.ToLower(string(data))
+			value, blocked := safeDeclaration(key, p.Values())
+			remote = remote || blocked
+			if value != "" {
+				declarations = append(declarations, key+": "+value)
+			}
+		default:
+			return "", remote
+		}
+	}
+	return "", remote
 }
 
 func cleanStylesheet(raw string) (string, bool) {
