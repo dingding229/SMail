@@ -30,7 +30,7 @@ ARG SOURCE=urn:smail:source
 LABEL org.opencontainers.image.title="SMail" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.source="$SOURCE" \
-      org.opencontainers.image.licenses="TBD"
+      org.opencontainers.image.licenses="MIT"
 WORKDIR /app
 COPY --from=backend /out/smail /app/smail
 COPY --from=frontend /src/web/dist/ /app/web/
