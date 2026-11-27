@@ -122,6 +122,7 @@ test('外部图片默认拦截并在允许后使用签名代理', async ({ page,
     const frame = page.frameLocator('iframe[title="邮件正文"]');
     const image = frame.locator('img[src*="/api/v1/proxy/image?"]').first();
     await expect(image).toHaveCount(1);
+    await expect(page.getByText('已拦截外部图片以防止追踪，点击后通过安全代理加载。')).toHaveCount(0);
     const target = new URL((await image.getAttribute('src'))!, server.url);
     expect(target.pathname).toBe('/api/v1/proxy/image'); expect(target.searchParams.get('sig')).toBeTruthy(); expect(target.searchParams.get('exp')).toBeTruthy();
   } finally { await cleanup(marker); }

@@ -681,7 +681,13 @@ function onMoreAction(id: string): void {
           />
 
           <!-- 外部图片拦截提示条 -->
-          <div v-if="detail?.hasRemoteImages" class="remote-banner" role="status">
+          <!-- hasRemoteImages 表示原文含外部图片；已放开图片（手动或全局设置）后不再提示 -->
+          <div
+            v-if="detail?.hasRemoteImages && !remoteImagesAllowed"
+            class="remote-banner"
+            data-testid="remote-images-banner"
+            role="status"
+          >
             <div class="remote-banner__text">
               <SIcon name="shield" :size="16" />
               <span>{{ messages.reader.blockedImages }}</span>
