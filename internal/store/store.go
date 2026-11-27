@@ -139,6 +139,7 @@ type Message struct {
 	ReceivedAt                                                                                                   time.Time
 	PreviewPart                                                                                                  *PreviewPart `json:",omitempty"`
 	HTMLTextDerived                                                                                              *bool        `json:",omitempty"`
+	NotificationPreview                                                                                          string       `json:",omitempty"`
 	ID, AccountID, FolderID, ThreadID, Subject, Snippet, Text, HTML, MessageIDHeader, InReplyTo, ListUnsubscribe string
 	UIDValidity, UID                                                                                             uint32
 	From                                                                                                         Address
@@ -278,6 +279,7 @@ type MessageUID struct {
 }
 
 type Repository interface {
+	TelegramRepository
 	LanguageRepository
 	ContactRepository
 	SyncRepository
@@ -306,4 +308,22 @@ type LanguageRepository interface {
 	LoadLanguageResult(context.Context, LanguageCacheKey) ([]byte, error)
 	SaveLanguageResult(context.Context, LanguageCacheKey, []byte) error
 	ReserveTranslation(context.Context, string, int, int) (bool, error)
+}
+
+// TelegramJob 只保存引用和调度信息，不另存邮件正文或验证码。
+type TelegramJob struct {
+	MessageID, Binding string
+	CreatedAt, NextAt  time.Time
+	Attempts           int
+}
+
+type TelegramRepository interface {
+	TelegramState(context.Context) ([]byte, error)
+	SaveTelegramState(context.Context, []byte, bool, bool) error
+	QueueTelegram(context.Context, TelegramJob) error
+	NextTelegram(context.Context, time.Time) (TelegramJob, error)
+	AdvanceTelegram(context.Context, TelegramJob, bool) error
+	TelegramMail(context.Context, string) (Message, error)
+	SaveTelegramCallback(context.Context, string, string, string, time.Time, time.Time) (string, error)
+	TelegramCallback(context.Context, string, string, time.Time) (string, error)
 }

@@ -85,6 +85,7 @@ func decodePreview(part *store.PreviewPart, raw []byte) string {
 
 func setPreview(item *store.Message, text string, enabled bool) {
 	item.Snippet = snippet(text)
+	item.NotificationPreview = shortPreview(text, 300)
 	extractPreviewOTP(item, text, enabled)
 }
 

@@ -16,7 +16,10 @@ import (
 const Lifetime = 24 * time.Hour
 const ProxyPath = "/api/v1/proxy/image"
 
-type Signer struct{ key [32]byte }
+type Signer struct {
+	key    [32]byte
+	expiry time.Time
+}
 
 func NewSigner(root [32]byte) *Signer {
 	out := &Signer{}
@@ -33,8 +36,15 @@ func (s *Signer) mac(path string, params url.Values, expires string) []byte {
 	return h.Sum(nil)
 }
 
+// Until 派生只用于签名的作用域，不改全局签名器；媒体链接不能长于只读票据。
+func (s *Signer) Until(expiry time.Time) *Signer { copy := *s; copy.expiry = expiry; return &copy }
+
 func (s *Signer) sign(path string, params url.Values, now time.Time) string {
-	expires := strconv.FormatInt(now.Add(Lifetime).Unix(), 10)
+	until := now.Add(Lifetime)
+	if !s.expiry.IsZero() && s.expiry.Before(until) {
+		until = s.expiry
+	}
+	expires := strconv.FormatInt(until.Unix(), 10)
 	mac := s.mac(path, params, expires)
 	params.Set("exp", expires)
 	params.Set("sig", base64.RawURLEncoding.EncodeToString(mac))
@@ -46,7 +56,11 @@ func AttachmentPath(messageID, attachmentID string) string {
 }
 
 func (s *Signer) Attachment(messageID, attachmentID string, now time.Time) string {
-	return s.sign(AttachmentPath(messageID, attachmentID), url.Values{"inline": {"true"}}, now)
+	return s.AttachmentURL(messageID, attachmentID, true, now)
+}
+
+func (s *Signer) AttachmentURL(id, part string, inline bool, now time.Time) string {
+	return s.sign(AttachmentPath(id, part), url.Values{"inline": {strconv.FormatBool(inline)}}, now)
 }
 
 func (s *Signer) Proxy(target string, now time.Time) string {

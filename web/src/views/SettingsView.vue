@@ -11,6 +11,7 @@ import {
 } from '@/api/client';
 import AppShell from '@/components/layout/AppShell.vue';
 import OAuthClientCard from '@/components/settings/OAuthClientCard.vue';
+import TelegramSection from '@/components/settings/TelegramSection.vue';
 import TranslationAISection from '@/components/settings/TranslationAISection.vue';
 import {
   SBadge,
@@ -57,6 +58,12 @@ const SECTIONS: SectionMeta[] = [
   },
   { id: 'sync', label: '同步', desc: '轮询间隔与各邮箱同步状态', icon: 'refresh' },
   { id: 'notifications', label: '通知', desc: '新邮件推送、验证码提醒与 PWA 安装', icon: 'bell' },
+  {
+    id: 'telegram',
+    label: 'Telegram',
+    desc: 'Bot 通知推送、账号绑定与免打扰时段',
+    icon: 'send',
+  },
   { id: 'oauth', label: 'OAuth 应用', desc: 'Gmail 与 Outlook OAuth 客户端凭据', icon: 'key' },
   { id: 'security', label: '安全', desc: '修改主密码、两步验证与退出登录', icon: 'shield' },
   { id: 'about', label: '关于', desc: '版本信息、项目简介与部署文档', icon: 'info' },
@@ -399,7 +406,7 @@ watch(
       }
     } else if (sec === 'about') {
       void loadHealthVersion();
-    } else if (sec === 'sync') {
+    } else if (sec === 'sync' || sec === 'telegram') {
       void accountsStore.fetchAccounts();
     }
   },
@@ -743,6 +750,9 @@ onBeforeUnmount(() => {
             <SBadge v-else variant="neutral">支持 PWA</SBadge>
           </div>
         </section>
+
+        <!-- 4.5 Telegram -->
+        <TelegramSection v-else-if="activeSection === 'telegram'" />
 
         <!-- 5. OAuth 应用 -->
         <section

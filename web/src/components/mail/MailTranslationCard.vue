@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
-import { ApiError, messagesApi, type MailTranslation, type TranslationEngine } from '@/api/client';
+import {
+  ApiError,
+  messagesApi,
+  type MailTranslation,
+  type TranslateRequest,
+  type TranslationEngine,
+} from '@/api/client';
 import { SBadge, SButton, SIcon, SSkeleton } from '@/components/ui';
 import { useAITranslationStore } from '@/stores/aiTranslation';
 import {
@@ -9,16 +15,20 @@ import {
   TRANSLATION_ENGINE_OPTIONS,
   TRANSLATION_LANG_OPTIONS,
 } from '@/utils/aiTranslate';
+import { mapTelegramError } from '@/utils/telegram';
 
 const props = defineProps<{
   messageId: string;
   /** 阅读页当前是否已允许外部图片；变化时重新取译文（服务端缓存命中，不重复调用引擎） */
   allowRemoteImages?: boolean;
+  translateFn?: (req: TranslateRequest) => Promise<MailTranslation>;
+  hideSettingsLink?: boolean;
 }>();
 
 const emit = defineEmits<{
   'update:result': [result: MailTranslation | null];
   'update:showOriginal': [showOriginal: boolean];
+  ticketExpired: [];
   close: [];
 }>();
 
@@ -34,7 +44,10 @@ const result = ref<MailTranslation | null>(null);
 
 let reqSeq = 0;
 
+const isCustomMode = computed(() => typeof props.translateFn === 'function');
+
 const enabledEngineOptions = computed(() => {
+  if (isCustomMode.value) return [];
   const enabled = new Set(store.enabledTranslationEngines);
   return TRANSLATION_ENGINE_OPTIONS.filter((opt) => enabled.has(opt.value));
 });
@@ -43,10 +56,14 @@ const effectiveTargetLang = computed(() => {
   if (targetLang.value && targetLang.value !== 'auto') {
     return targetLang.value;
   }
+  if (isCustomMode.value) {
+    return 'auto';
+  }
   return store.translationSettings?.defaultTargetLang || 'zh-CN';
 });
 
 const effectiveEngine = computed<TranslationEngine | undefined>(() => {
+  if (isCustomMode.value) return undefined;
   if (selectedEngine.value) {
     return selectedEngine.value;
   }
@@ -58,7 +75,9 @@ const effectiveEngine = computed<TranslationEngine | undefined>(() => {
 });
 
 const needsSettingsLink = computed(
-  () => errorCode.value === 'translation_disabled' || errorCode.value === 'ai_disabled',
+  () =>
+    !props.hideSettingsLink &&
+    (errorCode.value === 'translation_disabled' || errorCode.value === 'ai_disabled'),
 );
 
 const engineLabel = computed(() => {
@@ -83,25 +102,33 @@ async function runTranslate(): Promise<void> {
   errorCode.value = '';
 
   try {
-    if (!store.translationLoaded) {
-      await store.fetchTranslationSettings();
-      syncDefaultSelections();
-    }
+    let res: MailTranslation;
+    if (props.translateFn) {
+      res = await props.translateFn({
+        targetLang: effectiveTargetLang.value,
+        allowRemoteImages: Boolean(props.allowRemoteImages),
+      });
+    } else {
+      if (!store.translationLoaded) {
+        await store.fetchTranslationSettings();
+        syncDefaultSelections();
+      }
 
-    if (store.enabledTranslationEngines.length === 0) {
-      if (seq !== reqSeq) return;
-      errorCode.value = 'translation_disabled';
-      errorMsg.value = mapAITranslateError('translation_disabled');
-      result.value = null;
-      emit('update:result', null);
-      return;
-    }
+      if (store.enabledTranslationEngines.length === 0) {
+        if (seq !== reqSeq) return;
+        errorCode.value = 'translation_disabled';
+        errorMsg.value = mapAITranslateError('translation_disabled');
+        result.value = null;
+        emit('update:result', null);
+        return;
+      }
 
-    const res = await messagesApi.translate(props.messageId, {
-      targetLang: effectiveTargetLang.value,
-      engine: effectiveEngine.value,
-      allowRemoteImages: Boolean(props.allowRemoteImages),
-    });
+      res = await messagesApi.translate(props.messageId, {
+        targetLang: effectiveTargetLang.value,
+        engine: effectiveEngine.value,
+        allowRemoteImages: Boolean(props.allowRemoteImages),
+      });
+    }
     if (seq !== reqSeq) return;
     result.value = res;
     showOriginal.value = false;
@@ -113,7 +140,12 @@ async function runTranslate(): Promise<void> {
     emit('update:result', null);
     if (err instanceof ApiError) {
       errorCode.value = err.code;
-      errorMsg.value = mapAITranslateError(err.code, err.message);
+      if (err.code === 'telegram_ticket_invalid') {
+        errorMsg.value = mapTelegramError(err.code, err.message);
+        emit('ticketExpired');
+      } else {
+        errorMsg.value = mapAITranslateError(err.code, err.message);
+      }
     } else {
       errorCode.value = 'unknown';
       errorMsg.value = '翻译失败，请稍后重试';

@@ -38,7 +38,7 @@ func TestMigrationsAndPragmas(t *testing.T) {
 	if mode != "wal" {
 		t.Fatalf("未启用 WAL：%s", mode)
 	}
-	for query, want := range map[string]int{"PRAGMA foreign_keys": 1, "PRAGMA busy_timeout": 5000, "PRAGMA synchronous": 1, "PRAGMA wal_autocheckpoint": 1000, "PRAGMA journal_size_limit": 8388608, "PRAGMA user_version": 11} {
+	for query, want := range map[string]int{"PRAGMA foreign_keys": 1, "PRAGMA busy_timeout": 5000, "PRAGMA synchronous": 1, "PRAGMA wal_autocheckpoint": 1000, "PRAGMA journal_size_limit": 8388608, "PRAGMA user_version": 12} {
 		var got int
 		requireOK(t, d.db.QueryRowContext(ctx, query).Scan(&got))
 		if got != want {

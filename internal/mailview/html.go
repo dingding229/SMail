@@ -63,6 +63,16 @@ type rewrite struct {
 	now           time.Time
 }
 
+// Until 重用 HTML 过滤策略，同时为本次展示生成更短时效的媒体链接。
+func (r *Renderer) Until(expiry time.Time) *Renderer {
+	if expiry.IsZero() {
+		return r
+	}
+	copy := *r
+	copy.signer = r.signer.Until(expiry)
+	return &copy
+}
+
 func (r *Renderer) Render(id, raw string, attachments []store.Attachment, allow bool, now time.Time) (string, bool) {
 	w := rewrite{r: r, id: id, allow: allow, now: now, cid: make(map[string]string)}
 	for _, part := range attachments {

@@ -129,7 +129,9 @@ func (s *server) proxyImage(w http.ResponseWriter, r *http.Request) {
 	}
 	mediaHeaders(w)
 	w.Header().Set("Content-Type", kind)
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	expires, _ := strconv.ParseInt(q.Get("exp"), 10, 64)
+	remaining := max(0, expires-s.mail.now().Unix())
+	w.Header().Set("Cache-Control", "private, max-age="+strconv.FormatInt(remaining, 10))
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)

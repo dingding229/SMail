@@ -167,7 +167,7 @@ func (m *Manager) fetchSummaries(ctx context.Context, c *imapclient.Client, f st
 			return err
 		}
 		for _, mail := range batch {
-			m.publish(context.WithoutCancel(ctx), Event{Kind: NewMail, AccountID: f.AccountID, FolderID: f.ID, MessageID: mail.ID, LiveInbox: liveInbox})
+			m.publish(context.WithoutCancel(ctx), Event{Kind: NewMail, AccountID: f.AccountID, FolderID: f.ID, MessageID: mail.ID, LiveInbox: liveInbox, ReceivedAt: mail.ReceiptTime()})
 		}
 		if progress {
 			m.publish(ctx, Event{Kind: SyncProgress, AccountID: f.AccountID, FolderID: f.ID, Done: min(i+batchSize, len(pending)), Total: len(pending)})

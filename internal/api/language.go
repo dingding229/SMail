@@ -128,6 +128,10 @@ func (s *server) languageMessage(w http.ResponseWriter, r *http.Request) (store.
 	return m, true
 }
 func (s *server) translateMessage(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
+	s.translateMail(w, r, time.Time{})
+}
+
+func (s *server) translateMail(w http.ResponseWriter, r *http.Request, expires time.Time) {
 	var in *struct {
 		Target string `json:"targetLang"`
 		Engine string `json:"engine"`
@@ -180,12 +184,12 @@ func (s *server) translateMessage(w http.ResponseWriter, r *http.Request, _ auth
 			s.fail(w, r, err)
 			return
 		}
-		allow := !prefs.BlockRemoteImages
+		allow := expires.IsZero() && !prefs.BlockRemoteImages
 		if in.AllowRemoteImages != nil {
 			allow = *in.AllowRemoteImages
 		}
 		// 连缓存命中也按本次的图片策略重新过滤并签名，不复用旧的代理链接。
-		out.HTML, _ = s.mail.renderer.Render(m.ID, out.HTML, parts, allow, s.mail.now())
+		out.HTML, _ = s.mail.renderer.Until(expires).Render(m.ID, out.HTML, parts, allow, s.mail.now())
 	}
 	writeJSON(w, 200, out)
 }

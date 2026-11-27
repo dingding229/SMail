@@ -23,6 +23,7 @@ tags:
   - name: messages
   - name: compose
   - name: events
+  - name: telegram
 
 paths:
   /health:
@@ -540,6 +541,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MessageDetail' }
+        '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
     patch:
@@ -1201,6 +1203,395 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /settings/telegram:
+    get:
+      tags: [telegram]
+      summary: 读取 Telegram 设置
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TelegramSettings' }
+        '401':
+          description: 'unauthorized：未登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      tags: [telegram]
+      summary: 更新 Telegram 设置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TelegramSettingsUpdate' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TelegramSettings' }
+        '400':
+          description: 'invalid_input：无效参数；telegram_blocked：代理或跳转被阻止'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: 'unauthorized：未登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /settings/telegram/test:
+    post:
+      tags: [telegram]
+      summary: 使用 getMe 测试；Bot API 错误通常在 HTTP 200 的 error 返回
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TelegramTest' }
+        '401':
+          description: 'unauthorized：未登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 'telegram_unconfigured：缺少 Bot Token；telegram_disabled：未启用；telegram_changed：设置已变更'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /settings/telegram/bind-code:
+    post:
+      tags: [telegram]
+      summary: 签发 10 分钟有效的一次性私聊绑定码
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TelegramBindCode' }
+        '400':
+          description: 'invalid_input：无效参数；telegram_blocked：代理或跳转被阻止'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: 'unauthorized：未登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 'telegram_unconfigured：缺少 Bot Token；telegram_disabled：未启用；telegram_changed：设置已变更'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: 'telegram_rate_limited / ai_busy / translation_quota_exceeded / upstream_rate_limited：请按错误码处理'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: 'telegram_auth_failed / telegram_connection_failed / telegram_rejected / telegram_poll_conflict / telegram_format_error：Bot API 错误；upstream_error / upstream_auth_failed / upstream_connection_failed / upstream_format_error：邮件或语言上游错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504':
+          description: 'telegram_timeout / upstream_timeout：上游请求超时'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /settings/telegram/binding:
+    delete:
+      tags: [telegram]
+      summary: 撤销 Telegram 私聊绑定、按钮及待发队列
+      responses:
+        '204': { description: 已解绑 }
+        '401':
+          description: 'unauthorized：未登录'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /telegram/webapp/session:
+    post:
+      tags: [telegram]
+      summary: 验证 Telegram initData 并签发单邮件票据
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TelegramWebAppSession' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TelegramWebAppTicket' }
+        '400':
+          description: 'invalid_input：无效参数；telegram_blocked：代理或跳转被阻止'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'not_found：邮件不存在或已移动'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /telegram/webapp/messages/{messageId}:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+      - $ref: '#/components/parameters/TelegramTicket'
+      - name: allowRemoteImages
+        in: query
+        schema: { type: boolean, default: false }
+    get:
+      tags: [telegram]
+      summary: 凭票据查看单封邮件，无需登录 Cookie
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageDetail' }
+        '400':
+          description: 'invalid_input：无效参数；telegram_blocked：代理或跳转被阻止'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'not_found：邮件不存在或已移动'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: 'telegram_auth_failed / telegram_connection_failed / telegram_rejected / telegram_poll_conflict / telegram_format_error：Bot API 错误；upstream_error / upstream_auth_failed / upstream_connection_failed / upstream_format_error：邮件或语言上游错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /telegram/webapp/messages/{messageId}/translate:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+      - $ref: '#/components/parameters/TelegramTicket'
+    post:
+      tags: [telegram]
+      summary: 凭票据翻译单封邮件
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranslateRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailTranslation' }
+        '400':
+          description: 'invalid_input：无效参数；upstream_blocked：语言上游目标或跳转不允许访问'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'not_found：邮件不存在或已移动'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: 'telegram_rate_limited / ai_busy / translation_quota_exceeded / upstream_rate_limited：请按错误码处理'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: 'telegram_auth_failed / telegram_connection_failed / telegram_rejected / telegram_poll_conflict / telegram_format_error：Bot API 错误；upstream_error / upstream_auth_failed / upstream_connection_failed / upstream_format_error：邮件或语言上游错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504':
+          description: 'telegram_timeout / upstream_timeout：上游请求超时'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /telegram/webapp/messages/{messageId}/ai/summary:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+      - $ref: '#/components/parameters/TelegramTicket'
+    post:
+      tags: [telegram]
+      summary: 凭票据总结单封邮件
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MailAIRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailSummaryAI' }
+        '400':
+          description: 'invalid_input：无效参数；upstream_blocked：语言上游目标或跳转不允许访问'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'not_found：邮件不存在或已移动'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: 'invalid_input：请求或正文过大'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: 'telegram_rate_limited / ai_busy / translation_quota_exceeded / upstream_rate_limited：请按错误码处理'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: 'internal：服务内部错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: 'telegram_auth_failed / telegram_connection_failed / telegram_rejected / telegram_poll_conflict / telegram_format_error：Bot API 错误；upstream_error / upstream_auth_failed / upstream_connection_failed / upstream_format_error：邮件或语言上游错误'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504':
+          description: 'telegram_timeout / upstream_timeout：上游请求超时'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1219,6 +1610,13 @@ components:
       in: path
       required: true
       schema: { type: string }
+
+    TelegramTicket:
+      name: ticket
+      in: query
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 1024 }
+      description: '只允许本路由中的邮件，15 分钟有效；不作主站认证凭据'
 
   responses:
     Error:
@@ -1411,6 +1809,96 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Otp'
             - type: 'null'
+
+    TelegramAccountPolicy:
+      type: object
+      additionalProperties: false
+      required: [accountId, enabled]
+      properties:
+        accountId: { type: string }
+        enabled: { type: boolean }
+    TelegramQuietHours:
+      type: object
+      additionalProperties: false
+      required: [start, end, timezone]
+      properties:
+        start: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        end: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        timezone: { type: string, minLength: 1, maxLength: 128, description: 'IANA 时区，支持跨午夜；起止不能相同' }
+    TelegramBinding:
+      type: object
+      additionalProperties: false
+      required: [chatId, title, boundAt]
+      properties:
+        chatId: { type: string, pattern: '^[0-9]+$', description: '使用字符串避免数字精度问题' }
+        title: { type: string }
+        boundAt: { type: string, format: date-time }
+    TelegramSettings:
+      type: object
+      additionalProperties: false
+      required: [enabled, botTokenSet, proxySet, accounts, webAppAvailable]
+      properties:
+        enabled: { type: boolean, default: false }
+        botTokenSet: { type: boolean }
+        botUsername: { type: string }
+        proxyUrl: { type: string, description: '只返回去除协议和凭据的 host:port；不要原样提交' }
+        proxySet: { type: boolean }
+        accounts: { type: array, items: { $ref: '#/components/schemas/TelegramAccountPolicy' } }
+        quietHours: { $ref: '#/components/schemas/TelegramQuietHours' }
+        binding: { $ref: '#/components/schemas/TelegramBinding' }
+        webAppAvailable: { type: boolean, description: '仅在 SMAIL_BASE_URL 使用 HTTPS 时为真' }
+    TelegramSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        botToken: { type: string, maxLength: 121, writeOnly: true, description: '省略保留，空字符串清除；更换或清除会撤销旧绑定与队列' }
+        proxyUrl: { type: string, maxLength: 2048, writeOnly: true, description: '完整 http:// 或 socks5:// 地址；可含认证。省略保留，空字符串直连' }
+        accounts: { type: array, items: { $ref: '#/components/schemas/TelegramAccountPolicy' }, description: '替换逐邮箱配置；未列出的新邮箱默认启用' }
+        quietHours:
+          description: '省略保留，null 清除'
+          oneOf:
+            - $ref: '#/components/schemas/TelegramQuietHours'
+            - type: 'null'
+    TelegramTest:
+      type: object
+      additionalProperties: false
+      required: [ok, botUsername, latencyMs]
+      properties:
+        ok: { type: boolean }
+        botUsername: { type: string }
+        latencyMs: { type: integer, minimum: 0 }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [telegram_unconfigured, telegram_blocked, telegram_auth_failed, telegram_connection_failed, telegram_timeout, telegram_format_error, telegram_rejected, telegram_poll_conflict, telegram_rate_limited]
+            message: { type: string }
+            retryAfter: { type: integer, minimum: 1, description: '上游要求的退避秒数' }
+    TelegramBindCode:
+      type: object
+      additionalProperties: false
+      required: [code, deepLink, expiresAt]
+      properties:
+        code: { type: string, minLength: 24, maxLength: 24 }
+        deepLink: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
+    TelegramWebAppSession:
+      type: object
+      additionalProperties: false
+      required: [initData, messageId]
+      properties:
+        initData: { type: string, maxLength: 16384, description: 'Telegram.WebApp.initData 原始字符串' }
+        messageId: { type: string, pattern: '^[A-Za-z0-9_-]{1,160}$' }
+    TelegramWebAppTicket:
+      type: object
+      additionalProperties: false
+      required: [ticket, expiresAt]
+      properties:
+        ticket: { type: string, maxLength: 1024 }
+        expiresAt: { type: string, format: date-time }
 
     TranslationEngine:
       type: string
@@ -1606,6 +2094,8 @@ components:
         size: { type: integer }
         inline: { type: boolean }
         contentId: { type: [string, 'null'] }
+        downloadUrl: { type: string, description: 'TMA 返回的短期签名下载地址' }
+        inlineUrl: { type: string, description: 'TMA 可安全预览附件的短期签名地址' }
 
     MessageDetail:
       allOf:

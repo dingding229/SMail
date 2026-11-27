@@ -487,7 +487,7 @@ export interface paths {
                     };
                 };
                 400: components["responses"]["Error"];
-                /** @description 连接失败（TestResult）或输入不合法，例如 OAuth 尚未开放（Error） */
+                /** @description 连接失败（TestResult）或输入不合法，例如 authType=oauth2 须通过 /oauth/{provider}/start 添加（Error） */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -537,7 +537,7 @@ export interface paths {
                     };
                 };
                 400: components["responses"]["Error"];
-                /** @description 输入不合法（例如 OAuth 尚未开放） */
+                /** @description 输入不合法（例如 authType=oauth2 须通过授权入口添加） */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -717,6 +717,16 @@ export interface paths {
                     content?: never;
                 };
                 400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                /** @description 跨站发起授权被拒绝 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         put?: never;
@@ -734,7 +744,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** OAuth 回调，完成后 302 跳到前端 /accounts?oauth=success|error&accountId=... */
+        /**
+         * OAuth 回调，完成后 302 跳到前端 /accounts?oauth=success&accountId=...；失败时 /accounts?oauth=error&reason=<代码>。
+         *     reason 为固定枚举，不含服务商原文：access_denied、invalid_state、exchange_failed、identity_failed、email_mismatch、connection_failed、unavailable。
+         *     本接口豁免跨站检查（服务商跳转回来），但严格校验会话绑定的一次性 state。
+         */
         get: {
             parameters: {
                 query?: {
@@ -773,7 +787,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 哪些 OAuth 服务商已配置（环境变量中有 Client ID） */
+        /** 哪些 OAuth 服务商已配置（环境变量或设置页保存的客户端） */
         get: {
             parameters: {
                 query?: never;
@@ -795,6 +809,180 @@ export interface paths {
                         };
                     };
                 };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 各 OAuth 服务商的客户端配置（不返回 Client Secret）
+         * @description 环境变量优先：服务商在环境变量中配置时 `source=env`，只读；否则可在设置页保存（`source=settings`）。
+         *     `redirectUri` 由 `SMAIL_BASE_URL` 推导，管理员需原样填入 Google Cloud / Microsoft Entra 的应用注册。
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OAuthClient"][];
+                    };
+                };
+                401: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/clients/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "gmail" | "outlook";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存 OAuth 客户端（Client Secret 加密保存，保存后立即生效，无需重启） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: "gmail" | "outlook";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OAuthClientInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OAuthClient"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                /** @description 该服务商由环境变量配置，不能在界面修改 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** 删除界面保存的 OAuth 客户端。已授权的账户保留，但令牌刷新失败后会变为 auth_error */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: "gmail" | "outlook";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 已删除 */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                /** @description 该服务商由环境变量配置，不能在界面删除 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 地址自动补全。从已同步邮件的发件人/收件人中聚合，按最近往来与频次排序 */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            name?: string;
+                            address: string;
+                            /** Format: date-time */
+                            lastSeenAt?: string;
+                            count?: number;
+                        }[];
+                    };
+                };
+                400: components["responses"]["Error"];
             };
         };
         put?: never;
@@ -885,6 +1073,59 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/messages/otp/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 所有账户收件箱中最新一条未过期的验证码（供收件箱顶部浮条使用） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            messageId: string;
+                            accountId: string;
+                            from: components["schemas"]["Address"];
+                            subject?: string;
+                            /** Format: date-time */
+                            receivedAt: string;
+                            otp: components["schemas"]["Otp"];
+                        };
+                    };
+                };
+                /** @description 没有未过期的验证码，或已关闭验证码提取 */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Error"];
             };
         };
         put?: never;
@@ -928,6 +1169,7 @@ export interface paths {
                         "application/json": components["schemas"]["MessageDetail"];
                     };
                 };
+                401: components["responses"]["Error"];
                 404: components["responses"]["Error"];
                 502: components["responses"]["Error"];
             };
@@ -982,6 +1224,381 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/messages/{messageId}/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 翻译邮件主题和正文 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    messageId: components["parameters"]["MessageId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TranslateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailTranslation"];
+                    };
+                };
+                /** @description invalid_input：参数无效；upstream_blocked：目标地址不允许访问 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description unauthorized：需要登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description not_found：邮件不存在或已移动 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description ai_busy：AI 请求正在运行；translation_quota_exceeded：达到每日字符上限；upstream_rate_limited：上游限流或额度不足 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description upstream_auth_failed：上游鉴权失败；upstream_connection_failed：上游连接或服务失败；upstream_format_error：上游响应无效；upstream_error：无法读取上游邮件 */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description upstream_timeout：上游请求超时 */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/messages/{messageId}/ai/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 生成邮件摘要 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    messageId: components["parameters"]["MessageId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["MailAIRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailSummaryAI"];
+                    };
+                };
+                /** @description invalid_input：参数无效；upstream_blocked：目标地址不允许访问 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description unauthorized：需要登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description not_found：邮件不存在或已移动 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description ai_busy：AI 请求正在运行；translation_quota_exceeded：达到每日字符上限；upstream_rate_limited：上游限流或额度不足 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description upstream_auth_failed：上游鉴权失败；upstream_connection_failed：上游连接或服务失败；upstream_format_error：上游响应无效；upstream_error：无法读取上游邮件 */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description upstream_timeout：上游请求超时 */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/messages/{messageId}/ai/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提取邮件结构化信息 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    messageId: components["parameters"]["MessageId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["MailAIRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailExtractionAI"];
+                    };
+                };
+                /** @description invalid_input：参数无效；upstream_blocked：目标地址不允许访问 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description unauthorized：需要登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description not_found：邮件不存在或已移动 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description ai_busy：AI 请求正在运行；translation_quota_exceeded：达到每日字符上限；upstream_rate_limited：上游限流或额度不足 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description upstream_auth_failed：上游鉴权失败；upstream_connection_failed：上游连接或服务失败；upstream_format_error：上游响应无效；upstream_error：无法读取上游邮件 */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description upstream_timeout：上游请求超时 */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/messages/{messageId}/raw": {
@@ -1048,13 +1665,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 附件二进制 */
+                /** @description 附件二进制，Content-Type 为附件自身的 MIME 类型 */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/octet-stream": unknown;
+                        "*/*": string;
                     };
                 };
                 401: components["responses"]["Error"];
@@ -1351,6 +1968,8 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["Error"];
+                413: components["responses"]["Error"];
             };
         };
         delete?: never;
@@ -1390,11 +2009,24 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @description RFC5322 Message-ID */
-                            messageId?: string;
+                            messageId: string;
+                            /** @description SMTP 已接收，但后续步骤（追加到已发送、删除草稿、设置 Answered）失败时的说明。有 warning 也表示已发出，客户端不得据此重发 */
+                            warning?: string | null;
                         };
                     };
                 };
+                400: components["responses"]["Error"];
                 422: components["responses"]["Error"];
+                /** @description 发件过于频繁 */
+                429: {
+                    headers: {
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 502: components["responses"]["Error"];
             };
         };
@@ -1413,12 +2045,13 @@ export interface paths {
         };
         /**
          * SSE 事件流（text/event-stream）。事件类型（event 字段）：
-         *     - message.new      data: MessageSummary
-         *     - message.updated  data: { id, flags: Flags }
+         *     - message.new      data: MessageSummary（含 otp，可直接更新顶部浮条）
+         *     - message.updated  data: { id, flags?: Flags, snippet?: string, otp?: Otp|null }（后台补取摘要或识别出验证码后也会发送）
          *     - message.deleted  data: { id }
          *     - folder.updated   data: Folder（未读数变化）
          *     - account.status   data: { id, status, lastError }
          *     - sync.progress    data: { accountId, folderId, done, total }
+         *     - reset            data: {}  Last-Event-ID 太旧、已不在服务端缓存时发送；客户端应重新拉取列表、文件夹和计数
          *     每 25s 发送注释行心跳。断线重连支持 Last-Event-ID。
          */
         get: {
@@ -1607,9 +2240,1159 @@ export interface paths {
                         "application/json": components["schemas"]["Settings"];
                     };
                 };
+                400: components["responses"]["Error"];
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/translation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取邮件翻译设置 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TranslationSettings"];
+                    };
+                };
+                /** @description unauthorized：需要登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        /** 更新邮件翻译设置（仅更新提交字段） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TranslationSettingsUpdate"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TranslationSettings"];
+                    };
+                };
+                /** @description invalid_input：参数无效；upstream_blocked：目标地址不允许访问 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description unauthorized：需要登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取邮件 AI设置 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AISettings"];
+                    };
+                };
+                /** @description unauthorized：需要登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        /** 更新邮件 AI设置（仅更新提交字段） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AISettingsUpdate"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AISettings"];
+                    };
+                };
+                /** @description invalid_input：参数无效；upstream_blocked：目标地址不允许访问 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description unauthorized：需要登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/ai/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 测试 AI 配置；上游失败在 HTTP 200 的 error 字段返回 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AITestResult"];
+                    };
+                };
+                /** @description unauthorized：需要登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：CSRF 校验失败；ai_disabled：AI 未启用或未配置；translation_disabled：引擎未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求体过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description ai_busy：AI 请求正在运行；translation_quota_exceeded：达到每日字符上限；upstream_rate_limited：上游限流或额度不足 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/telegram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取 Telegram 设置 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TelegramSettings"];
+                    };
+                };
+                /** @description unauthorized：未登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        /** 更新 Telegram 设置 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TelegramSettingsUpdate"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TelegramSettings"];
+                    };
+                };
+                /** @description invalid_input：无效参数；telegram_blocked：代理或跳转被阻止 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description unauthorized：未登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/telegram/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 使用 getMe 测试；Bot API 错误通常在 HTTP 200 的 error 返回 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TelegramTest"];
+                    };
+                };
+                /** @description unauthorized：未登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_unconfigured：缺少 Bot Token；telegram_disabled：未启用；telegram_changed：设置已变更 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/telegram/bind-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 签发 10 分钟有效的一次性私聊绑定码 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TelegramBindCode"];
+                    };
+                };
+                /** @description invalid_input：无效参数；telegram_blocked：代理或跳转被阻止 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description unauthorized：未登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_unconfigured：缺少 Bot Token；telegram_disabled：未启用；telegram_changed：设置已变更 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_rate_limited / ai_busy / translation_quota_exceeded / upstream_rate_limited：请按错误码处理 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_auth_failed / telegram_connection_failed / telegram_rejected / telegram_poll_conflict / telegram_format_error：Bot API 错误；upstream_error / upstream_auth_failed / upstream_connection_failed / upstream_format_error：邮件或语言上游错误 */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_timeout / upstream_timeout：上游请求超时 */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/telegram/binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 撤销 Telegram 私聊绑定、按钮及待发队列 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 已解绑 */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description unauthorized：未登录 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/telegram/webapp/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 验证 Telegram initData 并签发单邮件票据 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TelegramWebAppSession"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TelegramWebAppTicket"];
+                    };
+                };
+                /** @description invalid_input：无效参数；telegram_blocked：代理或跳转被阻止 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description not_found：邮件不存在或已移动 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/telegram/webapp/messages/{messageId}": {
+        parameters: {
+            query: {
+                /** @description 只允许本路由中的邮件，15 分钟有效；不作主站认证凭据 */
+                ticket: components["parameters"]["TelegramTicket"];
+                allowRemoteImages?: boolean;
+            };
+            header?: never;
+            path: {
+                messageId: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        /** 凭票据查看单封邮件，无需登录 Cookie */
+        get: {
+            parameters: {
+                query: {
+                    /** @description 只允许本路由中的邮件，15 分钟有效；不作主站认证凭据 */
+                    ticket: components["parameters"]["TelegramTicket"];
+                    allowRemoteImages?: boolean;
+                };
+                header?: never;
+                path: {
+                    messageId: components["parameters"]["MessageId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageDetail"];
+                    };
+                };
+                /** @description invalid_input：无效参数；telegram_blocked：代理或跳转被阻止 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description not_found：邮件不存在或已移动 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_auth_failed / telegram_connection_failed / telegram_rejected / telegram_poll_conflict / telegram_format_error：Bot API 错误；upstream_error / upstream_auth_failed / upstream_connection_failed / upstream_format_error：邮件或语言上游错误 */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/telegram/webapp/messages/{messageId}/translate": {
+        parameters: {
+            query: {
+                /** @description 只允许本路由中的邮件，15 分钟有效；不作主站认证凭据 */
+                ticket: components["parameters"]["TelegramTicket"];
+            };
+            header?: never;
+            path: {
+                messageId: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 凭票据翻译单封邮件 */
+        post: {
+            parameters: {
+                query: {
+                    /** @description 只允许本路由中的邮件，15 分钟有效；不作主站认证凭据 */
+                    ticket: components["parameters"]["TelegramTicket"];
+                };
+                header?: never;
+                path: {
+                    messageId: components["parameters"]["MessageId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TranslateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailTranslation"];
+                    };
+                };
+                /** @description invalid_input：无效参数；upstream_blocked：语言上游目标或跳转不允许访问 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description not_found：邮件不存在或已移动 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_rate_limited / ai_busy / translation_quota_exceeded / upstream_rate_limited：请按错误码处理 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_auth_failed / telegram_connection_failed / telegram_rejected / telegram_poll_conflict / telegram_format_error：Bot API 错误；upstream_error / upstream_auth_failed / upstream_connection_failed / upstream_format_error：邮件或语言上游错误 */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_timeout / upstream_timeout：上游请求超时 */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/telegram/webapp/messages/{messageId}/ai/summary": {
+        parameters: {
+            query: {
+                /** @description 只允许本路由中的邮件，15 分钟有效；不作主站认证凭据 */
+                ticket: components["parameters"]["TelegramTicket"];
+            };
+            header?: never;
+            path: {
+                messageId: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 凭票据总结单封邮件 */
+        post: {
+            parameters: {
+                query: {
+                    /** @description 只允许本路由中的邮件，15 分钟有效；不作主站认证凭据 */
+                    ticket: components["parameters"]["TelegramTicket"];
+                };
+                header?: never;
+                path: {
+                    messageId: components["parameters"]["MessageId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["MailAIRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailSummaryAI"];
+                    };
+                };
+                /** @description invalid_input：无效参数；upstream_blocked：语言上游目标或跳转不允许访问 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description csrf_failed：表单令牌无效；telegram_unavailable：未开放小程序；telegram_init_invalid：Telegram 身份无效或未绑定；telegram_ticket_invalid：票据无效；translation_disabled / ai_disabled：所需功能未启用 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description not_found：邮件不存在或已移动 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description invalid_input：请求或正文过大 */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_rate_limited / ai_busy / translation_quota_exceeded / upstream_rate_limited：请按错误码处理 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description internal：服务内部错误 */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_auth_failed / telegram_connection_failed / telegram_rejected / telegram_poll_conflict / telegram_format_error：Bot API 错误；upstream_error / upstream_auth_failed / upstream_connection_failed / upstream_format_error：邮件或语言上游错误 */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description telegram_timeout / upstream_timeout：上游请求超时 */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1771,6 +3554,262 @@ export interface components {
             flags: components["schemas"]["Flags"];
             hasAttachments?: boolean;
             size?: number;
+            /** @description 从主题或正文提取的验证码；即使过期仍返回，由 expiresAt 决定展示状态。未识别、已关闭提取或邮件不在收件箱/垃圾箱时为 null */
+            otp?: components["schemas"]["Otp"] | null;
+        };
+        TelegramAccountPolicy: {
+            accountId: string;
+            enabled: boolean;
+        };
+        TelegramQuietHours: {
+            start: string;
+            end: string;
+            /** @description IANA 时区，支持跨午夜；起止不能相同 */
+            timezone: string;
+        };
+        TelegramBinding: {
+            /** @description 使用字符串避免数字精度问题 */
+            chatId: string;
+            title: string;
+            /** Format: date-time */
+            boundAt: string;
+        };
+        TelegramSettings: {
+            /** @default false */
+            enabled: boolean;
+            botTokenSet: boolean;
+            botUsername?: string;
+            /** @description 只返回去除协议和凭据的 host:port；不要原样提交 */
+            proxyUrl?: string;
+            proxySet: boolean;
+            accounts: components["schemas"]["TelegramAccountPolicy"][];
+            quietHours?: components["schemas"]["TelegramQuietHours"];
+            binding?: components["schemas"]["TelegramBinding"];
+            /** @description 仅在 SMAIL_BASE_URL 使用 HTTPS 时为真 */
+            webAppAvailable: boolean;
+        };
+        TelegramSettingsUpdate: {
+            enabled?: boolean;
+            /** @description 省略保留，空字符串清除；更换或清除会撤销旧绑定与队列 */
+            botToken?: string;
+            /** @description 完整 http:// 或 socks5:// 地址；可含认证。省略保留，空字符串直连 */
+            proxyUrl?: string;
+            /** @description 替换逐邮箱配置；未列出的新邮箱默认启用 */
+            accounts?: components["schemas"]["TelegramAccountPolicy"][];
+            /** @description 省略保留，null 清除 */
+            quietHours?: components["schemas"]["TelegramQuietHours"] | null;
+        };
+        TelegramTest: {
+            ok: boolean;
+            botUsername: string;
+            latencyMs: number;
+            error?: {
+                /** @enum {string} */
+                code: "telegram_unconfigured" | "telegram_blocked" | "telegram_auth_failed" | "telegram_connection_failed" | "telegram_timeout" | "telegram_format_error" | "telegram_rejected" | "telegram_poll_conflict" | "telegram_rate_limited";
+                message: string;
+                /** @description 上游要求的退避秒数 */
+                retryAfter?: number;
+            };
+        };
+        TelegramBindCode: {
+            code: string;
+            /** Format: uri */
+            deepLink: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        TelegramWebAppSession: {
+            /** @description Telegram.WebApp.initData 原始字符串 */
+            initData: string;
+            messageId: string;
+        };
+        TelegramWebAppTicket: {
+            ticket: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        /** @enum {string} */
+        TranslationEngine: "google" | "bing" | "mymemory" | "deepl" | "ai";
+        /** @description BCP 47 语言标签；auto 使用配置中的默认值，设置中的 auto 表示跟随界面语言 */
+        TranslationLanguage: string;
+        TranslateRequest: {
+            targetLang: components["schemas"]["TranslationLanguage"];
+            engine?: components["schemas"]["TranslationEngine"];
+            /** @description 与 GET /messages/{messageId} 的同名参数一致；省略时按全局拦截外部图片设置 */
+            allowRemoteImages?: boolean;
+        };
+        MailTranslation: {
+            /** @description 纯文本主题 */
+            subject: string;
+            /** @description HTML 邮件译文，经同一套邮件 HTML 过滤 */
+            html?: string;
+            /** @description 纯文本邮件译文，保留行分隔符 */
+            text?: string;
+            engine: components["schemas"]["TranslationEngine"];
+            /** @description 上游提供或本地推断时返回 */
+            sourceLang?: string;
+            targetLang: components["schemas"]["TranslationLanguage"];
+            cached: boolean;
+            /** @description 已达到单次字符或执行预算，结果可能含原文或只保留正文前缀 */
+            truncated: boolean;
+        };
+        TranslationSettings: {
+            enabledEngines: components["schemas"]["TranslationEngine"][];
+            defaultEngine: components["schemas"]["TranslationEngine"];
+            defaultTargetLang: components["schemas"]["TranslationLanguage"];
+            /**
+             * @default free
+             * @enum {string}
+             */
+            deeplTier: "free" | "pro";
+            /** @description 可选；为空时不发送邮箱 */
+            myMemoryEmail: string;
+            /** @default 20000 */
+            maxChars: number;
+            /** @default 200000 */
+            dailyMaxChars: number;
+            /**
+             * @description 上游总超时，单位秒
+             * @default 30
+             */
+            timeout: number;
+            deeplKeySet: boolean;
+        };
+        TranslationSettingsUpdate: {
+            enabledEngines?: components["schemas"]["TranslationEngine"][];
+            defaultEngine?: components["schemas"]["TranslationEngine"];
+            defaultTargetLang?: components["schemas"]["TranslationLanguage"];
+            /**
+             * @default free
+             * @enum {string}
+             */
+            deeplTier: "free" | "pro";
+            /** @description 可选；为空时不发送邮箱 */
+            myMemoryEmail?: string;
+            /** @default 20000 */
+            maxChars: number;
+            /** @default 200000 */
+            dailyMaxChars: number;
+            /**
+             * @description 上游总超时，单位秒
+             * @default 30
+             */
+            timeout: number;
+            /** @description 省略保留，空字符串清除 */
+            deeplKey?: string;
+        };
+        AISettings: {
+            /** @default false */
+            enabled: boolean;
+            /** @description 绝对地址；回显规范化的 /chat/completions 地址。默认仅允许 HTTPS 公网 */
+            baseUrl: string;
+            model: string;
+            /**
+             * @description 显式开启才允许私网；HTTP 仅限允许的私网地址，始终禁止云元数据地址
+             * @default false
+             */
+            allowPrivateNetwork: boolean;
+            /**
+             * @description 上游总超时，单位秒
+             * @default 30
+             */
+            timeout: number;
+            apiKeySet: boolean;
+        };
+        AISettingsUpdate: {
+            /** @default false */
+            enabled: boolean;
+            /** @description 绝对地址；回显规范化的 /chat/completions 地址。默认仅允许 HTTPS 公网 */
+            baseUrl?: string;
+            model?: string;
+            /**
+             * @description 显式开启才允许私网；HTTP 仅限允许的私网地址，始终禁止云元数据地址
+             * @default false
+             */
+            allowPrivateNetwork: boolean;
+            /**
+             * @description 上游总超时，单位秒
+             * @default 30
+             */
+            timeout: number;
+            /** @description 省略保留，空字符串清除 */
+            apiKey?: string;
+        };
+        AITestResult: {
+            ok: boolean;
+            model: string;
+            latencyMs: number;
+            error?: {
+                /** @enum {string} */
+                code: "ai_disabled" | "upstream_blocked" | "upstream_rate_limited" | "upstream_auth_failed" | "upstream_connection_failed" | "upstream_format_error" | "upstream_timeout";
+                message: string;
+            };
+        };
+        MailAIRequest: {
+            /** @description BCP 47 标签；省略时跟随界面语言 */
+            lang?: string;
+            /**
+             * @description 绕过现有缓存并更新结果
+             * @default false
+             */
+            refresh: boolean;
+        };
+        MailSummaryAI: {
+            /** @description 3 至 5 句纯文本 */
+            summary: string;
+            keyPoints: string[];
+            model: string;
+            cached: boolean;
+            /** @description 邮件输入已截断 */
+            truncated: boolean;
+        };
+        MailExtractionAI: {
+            actionItems: {
+                text: string;
+                /** @description ISO 日期或 RFC3339 时间 */
+                due?: string;
+            }[];
+            dates: {
+                text: string;
+                /** @description ISO 日期或 RFC3339 时间 */
+                iso?: string;
+            }[];
+            amounts: {
+                text: string;
+                value?: number;
+                currency?: string;
+            }[];
+            links: {
+                text: string;
+                /** @description 必须出现在原文中的 HTTP(S) URL；不由服务端访问 */
+                url: string;
+            }[];
+            codes: {
+                /** @enum {string} */
+                type: "verification" | "tracking" | "order" | "other";
+                /** @description 必须原样出现在原文中 */
+                value: string;
+            }[];
+            contacts: {
+                name?: string;
+                email?: string;
+                phone?: string;
+            }[];
+            model: string;
+            cached: boolean;
+            /** @description 邮件输入已截断 */
+            truncated: boolean;
+        };
+        Otp: {
+            /** @description 原样展示的验证码，仅含字母、数字和连字符 */
+            code: string;
+            /**
+             * Format: date-time
+             * @description 正文写明有效期时按其计算，否则为收信时间 + 10 分钟
+             */
+            expiresAt: string;
+            /** @description v2 最低接受 0.56；未回填的历史验证码为 0 */
+            confidence: number;
         };
         Attachment: {
             id?: string;
@@ -1779,6 +3818,10 @@ export interface components {
             size?: number;
             inline?: boolean;
             contentId?: string | null;
+            /** @description TMA 返回的短期签名下载地址 */
+            downloadUrl?: string;
+            /** @description TMA 可安全预览附件的短期签名地址 */
+            inlineUrl?: string;
         };
         MessageDetail: components["schemas"]["MessageSummary"] & {
             cc?: components["schemas"]["Address"][];
@@ -1807,6 +3850,11 @@ export interface components {
             /** @description 不提供则由 html 自动生成 */
             text?: string;
             uploadIds?: string[];
+            /** @description 正文内联图片。html 中以 src="cid:<contentId>" 引用，对应上传文件作为 multipart/related 部件发送 */
+            inlineImages?: {
+                uploadId: string;
+                contentId: string;
+            }[];
             /** @description 转发时引用原邮件附件 */
             forwardAttachments?: {
                 messageId?: string;
@@ -1819,6 +3867,29 @@ export interface components {
              * @enum {string}
              */
             mode: "new" | "reply" | "replyAll" | "forward";
+        };
+        OAuthClient: {
+            /** @enum {string} */
+            provider: "gmail" | "outlook";
+            /** @enum {string} */
+            source: "env" | "settings" | "none";
+            configured: boolean;
+            /** @description Client ID 不是机密，原样返回；未配置时为空 */
+            clientId?: string;
+            hasSecret?: boolean;
+            /** @description 仅 outlook：common、organizations、consumers 或租户 UUID */
+            tenant?: string;
+            /** Format: uri */
+            redirectUri: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        OAuthClientInput: {
+            clientId: string;
+            /** @description 留空或省略表示保留已保存的 Secret；首次保存必填 */
+            clientSecret?: string;
+            /** @description 仅 outlook，默认 common */
+            tenant?: string;
         };
         Settings: {
             /**
@@ -1841,6 +3912,29 @@ export interface components {
             syncIntervalMinutes: number;
             /** @default true */
             notifications: boolean;
+            /**
+             * @default comfortable
+             * @enum {string}
+             */
+            listDensity: "comfortable" | "compact";
+            /** @default true */
+            showSnippet: boolean;
+            /**
+             * @description 关闭后 MessageSummary.otp 恒为 null，且不再计算
+             * @default true
+             */
+            otpExtraction: boolean;
+            /**
+             * @description 推送通知正文中显示验证码；锁屏状态下可能被他人看到
+             * @default true
+             */
+            otpInNotifications: boolean;
+            /**
+             * @description 暗色主题下 HTML 邮件的显示方式：smart 自动转暗色，original 保留原样白纸
+             * @default smart
+             * @enum {string}
+             */
+            htmlDarkMode: "smart" | "original";
         };
     };
     responses: {
@@ -1871,6 +3965,8 @@ export interface components {
     parameters: {
         AccountId: string;
         MessageId: string;
+        /** @description 只允许本路由中的邮件，15 分钟有效；不作主站认证凭据 */
+        TelegramTicket: string;
     };
     requestBodies: never;
     headers: never;

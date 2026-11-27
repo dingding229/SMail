@@ -99,6 +99,65 @@ export interface AITestResult {
   };
 }
 
+export interface TelegramAccountPolicy {
+  accountId: string;
+  enabled: boolean;
+}
+
+export interface TelegramQuietHours {
+  start: string;
+  end: string;
+  timezone: string;
+}
+
+export interface TelegramBinding {
+  chatId: string;
+  title: string;
+  boundAt: string;
+}
+
+export interface TelegramSettings {
+  enabled: boolean;
+  botTokenSet: boolean;
+  botUsername?: string;
+  proxyUrl?: string;
+  proxySet: boolean;
+  accounts: TelegramAccountPolicy[];
+  quietHours?: TelegramQuietHours;
+  binding?: TelegramBinding;
+  webAppAvailable: boolean;
+}
+
+export interface TelegramSettingsUpdate {
+  enabled?: boolean;
+  botToken?: string;
+  proxyUrl?: string;
+  accounts?: TelegramAccountPolicy[];
+  quietHours?: TelegramQuietHours | null;
+}
+
+export interface TelegramTestResult {
+  ok: boolean;
+  botUsername: string;
+  latencyMs: number;
+  error?: {
+    code: string;
+    message: string;
+    retryAfter?: number;
+  };
+}
+
+export interface TelegramBindCode {
+  code: string;
+  deepLink: string;
+  expiresAt: string;
+}
+
+export interface TelegramWebAppTicket {
+  ticket: string;
+  expiresAt: string;
+}
+
 export interface MailAIRequest {
   lang?: string;
   refresh?: boolean;
@@ -133,10 +192,10 @@ export interface LatestOtp {
   receivedAt: string;
 }
 
-export type MessageDetail = components['schemas']['MessageDetail'] & {
+export type MessageDetail = Omit<components['schemas']['MessageDetail'], 'otp'> & {
   otp?: Otp | null;
 };
-export type MessageSummary = components['schemas']['MessageSummary'] & {
+export type MessageSummary = Omit<components['schemas']['MessageSummary'], 'otp'> & {
   otp?: Otp | null;
 };
 export type Provider = components['schemas']['Provider'];
@@ -762,5 +821,99 @@ export const pushApi = {
   },
   unsubscribe(endpoint: string): Promise<void> {
     return apiRequest<void>('/push/subscriptions', { method: 'DELETE', body: { endpoint } });
+  },
+};
+
+export const telegramSettingsApi = {
+  get(): Promise<TelegramSettings> {
+    return apiRequest<TelegramSettings>('/settings/telegram');
+  },
+  update(patch: TelegramSettingsUpdate): Promise<TelegramSettings> {
+    return apiRequest<TelegramSettings>('/settings/telegram', {
+      method: 'PUT',
+      body: patch,
+    });
+  },
+  test(): Promise<TelegramTestResult> {
+    return apiRequest<TelegramTestResult>('/settings/telegram/test', {
+      method: 'POST',
+    });
+  },
+  createBindCode(): Promise<TelegramBindCode> {
+    return apiRequest<TelegramBindCode>('/settings/telegram/bind-code', {
+      method: 'POST',
+    });
+  },
+  unbind(): Promise<void> {
+    return apiRequest<void>('/settings/telegram/binding', {
+      method: 'DELETE',
+    });
+  },
+};
+
+async function tmaRequest<T>(
+  path: string,
+  options: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal } = {},
+): Promise<T> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    credentials: 'omit',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    signal: options.signal,
+  });
+  const text = await response.text();
+  let payload: unknown = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = null;
+    }
+  }
+  if (!response.ok) {
+    const errBody = payload as Partial<ApiErrorBody> | null;
+    throw new ApiError(
+      response.status,
+      typeof errBody?.code === 'string' ? errBody.code : `http_${response.status}`,
+      typeof errBody?.message === 'string' ? errBody.message : messages.common.unknownError,
+      { details: errBody?.details },
+    );
+  }
+  return payload as T;
+}
+
+export const telegramWebAppApi = {
+  createSession(initData: string, messageId: string): Promise<TelegramWebAppTicket> {
+    return tmaRequest<TelegramWebAppTicket>('/telegram/webapp/session', {
+      method: 'POST',
+      body: { initData, messageId },
+    });
+  },
+  getMessage(messageId: string, ticket: string, allowRemoteImages = false): Promise<MessageDetail> {
+    const sp = new URLSearchParams({ ticket });
+    if (allowRemoteImages) sp.set('allowRemoteImages', 'true');
+    return tmaRequest<MessageDetail>(
+      `/telegram/webapp/messages/${encodeURIComponent(messageId)}?${sp.toString()}`,
+    );
+  },
+  translate(messageId: string, ticket: string, input: TranslateRequest): Promise<MailTranslation> {
+    const sp = new URLSearchParams({ ticket });
+    return tmaRequest<MailTranslation>(
+      `/telegram/webapp/messages/${encodeURIComponent(messageId)}/translate?${sp.toString()}`,
+      { method: 'POST', body: input },
+    );
+  },
+  aiSummary(messageId: string, ticket: string, input: MailAIRequest = {}): Promise<MailSummaryAI> {
+    const sp = new URLSearchParams({ ticket });
+    return tmaRequest<MailSummaryAI>(
+      `/telegram/webapp/messages/${encodeURIComponent(messageId)}/ai/summary?${sp.toString()}`,
+      { method: 'POST', body: input },
+    );
   },
 };

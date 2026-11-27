@@ -72,12 +72,12 @@ func otpColumns(m store.Message) (code, expires, confidence any) {
 // SavePreview 仅更新摘要/索引/验证码，不覆盖并发旗标、正文缓存或 UID 重置。
 func (d *DB) SavePreview(ctx context.Context, m store.Message) (bool, error) {
 	code, expires, confidence := otpColumns(m)
-	result, err := d.db.ExecContext(ctx, `UPDATE messages SET snippet_ready=1,data=json_set(data,'$.Snippet',?),
+	result, err := d.db.ExecContext(ctx, `UPDATE messages SET snippet_ready=1,data=json_set(data,'$.Snippet',?,'$.NotificationPreview',?),
  body=CASE WHEN coalesce(json_extract(data,'$.BodyFetched'),0)=0 THEN ? ELSE body END,
  otp_code=CASE WHEN folder_role IN ('inbox','spam') THEN ? END,
  otp_expires_at=CASE WHEN folder_role IN ('inbox','spam') THEN ? END,
  otp_confidence=CASE WHEN folder_role IN ('inbox','spam') THEN ? END
- WHERE id=? AND folder_id=? AND uidvalidity=? AND uid=? AND folder_role=? AND snippet_ready=0`, m.Snippet, m.Snippet, code, expires, confidence, m.ID, m.FolderID, m.UIDValidity, m.UID, m.FolderRole)
+ WHERE id=? AND folder_id=? AND uidvalidity=? AND uid=? AND folder_role=? AND snippet_ready=0`, m.Snippet, m.NotificationPreview, m.Snippet, code, expires, confidence, m.ID, m.FolderID, m.UIDValidity, m.UID, m.FolderRole)
 	if err != nil {
 		return false, mapped(err)
 	}

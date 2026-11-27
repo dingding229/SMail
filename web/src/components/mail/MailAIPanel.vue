@@ -1,18 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
-import { ApiError, messagesApi, type MailExtractionAI, type MailSummaryAI } from '@/api/client';
+import {
+  ApiError,
+  messagesApi,
+  type MailAIRequest,
+  type MailExtractionAI,
+  type MailSummaryAI,
+} from '@/api/client';
 import { SBadge, SButton, SIcon, SSkeleton } from '@/components/ui';
 import { useToastStore } from '@/stores/toast';
 import { isSafeHttpUrl, mapAITranslateError } from '@/utils/aiTranslate';
 import { copyOtpCode } from '@/utils/otp';
+import { mapTelegramError } from '@/utils/telegram';
 
 const props = defineProps<{
   messageId: string;
   accountId?: string;
+  summaryFn?: (req: MailAIRequest) => Promise<MailSummaryAI>;
+  extractFn?: ((req: MailAIRequest) => Promise<MailExtractionAI | null>) | null;
+  hideSettingsLink?: boolean;
 }>();
 
 const emit = defineEmits<{
+  disabled: [];
+  ticketExpired: [];
   close: [];
 }>();
 
@@ -27,7 +39,9 @@ const errorCode = ref('');
 
 let reqSeq = 0;
 
-const needsConfigLink = computed(() => errorCode.value === 'ai_disabled');
+const needsConfigLink = computed(
+  () => !props.hideSettingsLink && errorCode.value === 'ai_disabled',
+);
 
 const hasExtractionGroups = computed(() => {
   const e = extraction.value;
@@ -49,10 +63,18 @@ async function loadAI(refresh = false): Promise<void> {
   errorCode.value = '';
 
   try {
-    const [sumRes, extRes] = await Promise.all([
-      messagesApi.aiSummary(props.messageId, { refresh }),
-      messagesApi.aiExtract(props.messageId, { refresh }).catch(() => null),
-    ]);
+    const req: MailAIRequest = { refresh };
+    const summaryPromise = props.summaryFn
+      ? props.summaryFn(req)
+      : messagesApi.aiSummary(props.messageId, req);
+    const extractPromise =
+      props.extractFn === null
+        ? Promise.resolve(null)
+        : props.extractFn
+          ? props.extractFn(req).catch(() => null)
+          : messagesApi.aiExtract(props.messageId, req).catch(() => null);
+
+    const [sumRes, extRes] = await Promise.all([summaryPromise, extractPromise]);
     if (seq !== reqSeq) return;
     summary.value = sumRes;
     extraction.value = extRes;
@@ -62,10 +84,15 @@ async function loadAI(refresh = false): Promise<void> {
     extraction.value = null;
     if (err instanceof ApiError) {
       errorCode.value = err.code;
-      errorMsg.value =
-        err.code === 'ai_disabled'
-          ? '请先在设置中配置 AI'
-          : mapAITranslateError(err.code, err.message);
+      if (err.code === 'ai_disabled') {
+        emit('disabled');
+        errorMsg.value = props.hideSettingsLink ? 'AI 总结功能未启用' : '请先在设置中配置 AI';
+      } else if (err.code === 'telegram_ticket_invalid') {
+        emit('ticketExpired');
+        errorMsg.value = mapTelegramError(err.code, err.message);
+      } else {
+        errorMsg.value = mapAITranslateError(err.code, err.message);
+      }
     } else {
       errorCode.value = 'unknown';
       errorMsg.value = 'AI 分析失败，请稍后重试';

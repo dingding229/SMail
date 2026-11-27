@@ -168,3 +168,14 @@ scripts/remote.sh go 'go test -count=1 -v -run "^(TestBodyPhaseTimingsColdAndReu
 - **密钥**：两个设置的 `PUT` 均只更新提交的字段。`deeplKey` / `apiKey` 只写，省略保留，显式空字符串清除。使用服务端 AES-GCM 加密，响应只含 `deeplKeySet` / `apiKeySet` 状态。
 - **结果**：邮件接口返回 `cached` 和 `truncated`。翻译达到预算时可能保留未翻译原文；极大 HTML 只处理安全前缀。摘要与提取支持 `refresh: true`；AI 翻译、探测、摘要、提取共用单并发限制。翻译 HTML 在每次返回前按当前邮件过滤和图片策略重建；AI 摘要、要点和提取项按纯文本渲染。
 - **缓存**：按邮件、操作、引擎、语言与输入哈希区分；配置变化影响结果时也参与缓存键。最多 128 条、每条最多 512 KiB，较大的结果不落缓存，邮件删除时级联清理。缓存命中不消耗翻译额度。新接口和错误码详见 `api/openapi.yaml`。
+
+### Telegram 通知与小程序
+
+默认关闭。在设置页填入 Bot Token、启用并测试连通性，再生成绑定码；在 Telegram 私聊里打开返回的 `deepLink`，向 Bot 发送 `/start <code>`。绑定码只可用一次，10 分钟有效。页面可轮询 `GET /api/v1/settings/telegram` 检查 `binding`。单实例只绑定一个私聊；设置页解绑或向 Bot 发送 `/stop` 会撤销票据和旧按钮，并清空待发邮件。更换或清除 Token 同样撤销绑定。不要让其他实例或 webhook 使用同一个 Bot Token，否则 Telegram 可能拒绝长轮询。
+
+- `botToken`、`proxyUrl` 只在需要修改时提交；省略保留，空字符串清除。`proxyUrl` 可填完整 `http://` 或 `socks5://` 地址（可含认证），不填走直连。响应只返回 `botTokenSet`、`proxySet` 和脱敏后的 `host:port`；不要将脱敏值原样提交。仅配置可信代理；目标固定为 Telegram，代理地址仍走 `netguard`，Telegram HTTPS 证书仍由 SMail 校验。
+- `accounts` 是逐邮箱推送设置，新邮箱默认开启；`quietHours` 支持 IANA 时区及跨午夜，传 `null` 清除。仅推送实际新增的收件箱邮件，不补发历史导入邮件、垃圾邮件或免打扰期间的新邮件。已入队的通知遇到免打扰会等待结束，超过 24 小时淘汰。
+- 启用后会将发件人、主题、约 300 字摘要和未过期验证码（如果已识别且启用提取）发送给已绑定 Telegram 私聊。队列只持久化邮件引用，失败时重试，重启继续；全局约每秒发送一条，并遵循 Telegram 的 `retry_after`。如果上游已接受消息但网络在确认前断开，重试可能造成重复，Telegram 端无发送幂等键。
+- `webAppAvailable` 表示 `SMAIL_BASE_URL` 是否已配置为 HTTPS，而非是否已绑定。`/tma/mail/{id}` 仅在 HTTPS 下收到 Bot 按钮；只有该页面可加载 Telegram 的官方 Web App 脚本，并允许 Telegram Web 嵌入。其他页面保持原 CSP。
+- TMA 前端将未经修改的 `Telegram.WebApp.initData` 和路径里的 `messageId` 发送到 `POST /api/v1/telegram/webapp/session`。返回 `ticket`、`expiresAt`，票据有效 15 分钟，只用于同一个 `messageId` 的详情、翻译和 AI 总结；不应存入本地持久存储、日志或分析事件。TMA 不使用主站登录 Cookie，也不会更改邮件已读状态。
+- TMA 详情默认拦截外部图片，可按次显式传 `allowRemoteImages=true`。附件直接使用返回的短时 `downloadUrl` 或 `inlineUrl`，不拼接主站下载路由、不自行附加票据。票据过期或解绑时用 `telegram_ticket_invalid` 提示重新开启或校验。设置、错误码和 TMA 请求契约见 `api/openapi.yaml`。

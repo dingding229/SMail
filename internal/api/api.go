@@ -20,6 +20,7 @@ import (
 	"smail/internal/mailintel"
 	"smail/internal/oauth"
 	"smail/internal/store"
+	"smail/internal/telegram"
 )
 
 const (
@@ -40,6 +41,7 @@ type Options struct {
 	Compose        *compose.Service
 	Realtime       *RealtimeOptions
 	Language       *mailintel.Service
+	Telegram       *telegram.Service
 }
 
 type server struct {
@@ -52,6 +54,7 @@ type server struct {
 	compose        *compose.Service
 	realtime       *RealtimeOptions
 	language       *mailintel.Service
+	telegram       *telegram.Service
 	logger         *slog.Logger
 	secure         bool
 	trustedProxies []netip.Prefix
@@ -59,7 +62,7 @@ type server struct {
 }
 
 func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger, opts Options) http.Handler {
-	s := &server{contacts: opts.Contacts, auth: service, providers: providers, accounts: opts.Accounts, oauth: opts.OAuth, compose: opts.Compose, realtime: opts.Realtime, language: opts.Language, logger: logger, secure: opts.SecureCookie,
+	s := &server{contacts: opts.Contacts, auth: service, providers: providers, accounts: opts.Accounts, oauth: opts.OAuth, compose: opts.Compose, realtime: opts.Realtime, language: opts.Language, telegram: opts.Telegram, logger: logger, secure: opts.SecureCookie,
 		trustedProxies: append([]netip.Prefix(nil), opts.TrustedProxies...),
 		limiter:        loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
 	r := chi.NewRouter()
@@ -93,6 +96,9 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 			}
 			if s.language != nil {
 				s.mountLanguage(r)
+			}
+			if s.telegram != nil {
+				s.mountTelegram(r)
 			}
 			r.Get("/health", health(opts.Version))
 			r.Get("/setup", s.setupStatus)

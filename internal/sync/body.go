@@ -267,6 +267,7 @@ func decodeBody(item *store.Message, raw []byte) ([]store.Attachment, error) {
 	}
 	item.HasRemoteImages = remote
 	item.Snippet = snippet(item.Text)
+	item.NotificationPreview = shortPreview(item.Text, 300)
 	item.HasAttachments = len(attachments) > 0
 	item.BodyFetched = true
 	return attachments, nil
@@ -279,11 +280,13 @@ func mimePart(coordinates []string) string {
 	return strings.Join(coordinates, ".")
 }
 
-func snippet(s string) string {
+func snippet(s string) string { return shortPreview(s, 200) }
+
+func shortPreview(s string, limit int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	i := 0
 	for offset := range s {
-		if i == 200 {
+		if i == limit {
 			return s[:offset]
 		}
 		i++

@@ -117,12 +117,12 @@ func (d *DB) SaveMessageBody(ctx context.Context, m store.Message, attachments [
 	match := `id=? AND account_id=? AND folder_id=? AND uidvalidity=? AND uid=?`
 	code, expires, confidence := otpColumns(m)
 	// 不写 Flags、发送者、主题或其他同步字段，也不重新插入已经删除的邮件。
-	args := []any{m.Text, m.HasAttachments, m.Text, m.HTML, derivedTextJSON(m), m.Snippet, m.HasRemoteImages, m.HasAttachments, code, expires, confidence}
+	args := []any{m.Text, m.HasAttachments, m.Text, m.HTML, derivedTextJSON(m), m.Snippet, m.NotificationPreview, m.HasRemoteImages, m.HasAttachments, code, expires, confidence}
 	var storedCode sql.NullString
 	var storedExpiry sql.NullInt64
 	var storedConfidence sql.NullFloat64
 	err = tx.QueryRowContext(ctx, `UPDATE messages SET body=?,has_attachments=?,snippet_ready=1,
- data=json_set(data,'$.Text',?,'$.HTML',?,'$.HTMLTextDerived',json(?),'$.Snippet',?,'$.HasRemoteImages',json(CASE WHEN ? THEN 'true' ELSE 'false' END),
+ data=json_set(data,'$.Text',?,'$.HTML',?,'$.HTMLTextDerived',json(?),'$.Snippet',?,'$.NotificationPreview',?,'$.HasRemoteImages',json(CASE WHEN ? THEN 'true' ELSE 'false' END),
  '$.HasAttachments',json(CASE WHEN ? THEN 'true' ELSE 'false' END),'$.BodyFetched',json('true')),
  otp_code=CASE WHEN folder_role IN ('inbox','spam') THEN coalesce(?,otp_code) END,
  otp_expires_at=CASE WHEN folder_role IN ('inbox','spam') THEN coalesce(?,otp_expires_at) END,

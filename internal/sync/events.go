@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"sync"
+	"time"
 
 	"smail/internal/otp"
 	"smail/internal/store"
@@ -30,6 +31,7 @@ type Event struct {
 	OTP                                               *otp.Otp
 	Unread, Total, Done                               int
 	LiveInbox                                         bool
+	ReceivedAt                                        time.Time
 }
 
 // Notifier 的实现不能长时间阻塞同步 worker。

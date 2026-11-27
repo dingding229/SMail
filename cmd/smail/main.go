@@ -30,6 +30,7 @@ import (
 	"smail/internal/store"
 	"smail/internal/store/factory"
 	mailsync "smail/internal/sync"
+	"smail/internal/telegram"
 )
 
 // version 可由镜像构建使用 Go 链接参数注入。
@@ -111,7 +112,12 @@ func run() error {
 	}()
 	bus := events.New()
 	defer bus.Close()
-	notifier := events.Fanout{cache, events.NewNotifier(bus, repo), pushService}
+	language := mailintel.New(settings.NewLanguage(repo, cipher), repo)
+	telegramService, err := telegram.New(ctx, repo, cipher, cfg.SecretKey, cfg.BaseURL, language)
+	if err != nil {
+		return errors.New("无法初始化 Telegram 设置")
+	}
+	notifier := events.Fanout{cache, events.NewNotifier(bus, repo), pushService, telegramService}
 	oauthService := oauth.New(cfg)
 	if err := oauthService.LoadClients(ctx, repo, cipher); err != nil {
 		return errors.New("无法加载已保存的 OAuth 客户端配置，请检查数据库和加密密钥")
@@ -126,6 +132,17 @@ func run() error {
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("启动邮箱同步失败: %w", err)
 	}
+	telegramService.SetBodyFetcher(manager.FetchBody)
+	telegramCtx, cancelTelegram := context.WithCancel(ctx)
+	telegramDone := make(chan struct{})
+	go func() { defer close(telegramDone); telegramService.Run(telegramCtx, logger) }()
+	defer func() {
+		if !started {
+			cancelTelegram()
+			<-telegramDone
+		}
+	}()
+
 	preferences := settings.New(repo, func(before, after settings.Values) {
 		if before.SyncIntervalMinutes != after.SyncIntervalMinutes {
 			manager.Reschedule()
@@ -167,7 +184,8 @@ func run() error {
 		BaseContext: func(net.Listener) context.Context { return requestCtx },
 		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
 			Contacts:     repo,
-			Language:     mailintel.New(settings.NewLanguage(repo, cipher), repo),
+			Language:     language,
+			Telegram:     telegramService,
 			SecureCookie: cfg.SecureCookie(), WebDir: cfg.WebDir, TrustedProxies: cfg.TrustedProxies, Accounts: accounts, OAuth: oauthService, Version: version,
 			Realtime: &api.RealtimeOptions{Bus: bus, Push: pushService, Settings: preferences},
 			Compose:  composer,
@@ -204,8 +222,9 @@ func run() error {
 		cancelRuntime()
 		cancelPush()
 		cancelCleanup()
+		cancelTelegram()
 		err := manager.Stop(ctx)
-		for _, done := range []<-chan struct{}{pushDone, cleanupDone} {
+		for _, done := range []<-chan struct{}{pushDone, cleanupDone, telegramDone} {
 			select {
 			case <-done:
 			case <-ctx.Done():

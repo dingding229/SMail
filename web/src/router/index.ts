@@ -13,6 +13,7 @@ export const SETTINGS_SECTIONS = [
   'translation',
   'sync',
   'notifications',
+  'telegram',
   'oauth',
   'security',
   'about',
@@ -93,6 +94,12 @@ const routes: RouteRecordRaw[] = [
     name: 'settings-section',
     component: () => import('@/views/SettingsView.vue'),
   },
+  {
+    path: '/tma/mail/:id',
+    name: 'tma-mail',
+    component: () => import('@/views/TelegramMailView.vue'),
+    meta: { public: true, tma: true },
+  },
   { path: '/:pathMatch(.*)*', redirect: '/inbox' },
 ];
 
@@ -102,6 +109,11 @@ export const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
+  // Telegram Mini App 查看邮件页：完全独立，不走主站登录守卫、不触发主站 session 检查
+  if (to.meta.tma) {
+    return true;
+  }
+
   const auth = useAuthStore();
   if (!auth.booted) {
     try {

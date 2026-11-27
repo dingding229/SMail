@@ -148,6 +148,8 @@ type attachmentResponse struct {
 	Size        int64   `json:"size"`
 	Inline      bool    `json:"inline"`
 	ContentID   *string `json:"contentId"`
+	DownloadURL string  `json:"downloadUrl,omitempty"`
+	InlineURL   string  `json:"inlineUrl,omitempty"`
 }
 type messageDetail struct {
 	messageSummary
@@ -312,28 +314,21 @@ func (s *server) latestOTP(w http.ResponseWriter, r *http.Request, _ auth.Sessio
 }
 
 func (s *server) getMessage(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
+	s.serveMessageDetail(w, r, time.Time{})
+}
+
+func (s *server) serveMessageDetail(w http.ResponseWriter, r *http.Request, expires time.Time) {
 	allow, err := parseBool(r.URL.Query(), "allowRemoteImages")
 	if err != nil {
 		s.mailError(w, r, err)
 		return
 	}
 	id := chi.URLParam(r, "messageId")
-	m, err := s.mail.Repo.Message(r.Context(), id)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			s.mailError(w, r, err)
-		} else {
-			s.fail(w, r, err)
-		}
+	m, ok := s.languageMessage(w, r)
+	if !ok {
 		return
 	}
-	if !m.BodyFetched {
-		m, err = s.mail.Sync.FetchBody(r.Context(), id)
-		if err != nil {
-			s.mailError(w, r, err)
-			return
-		}
-	}
+
 	parts, err := s.mail.Repo.Attachments(r.Context(), id)
 	if err != nil {
 		s.fail(w, r, err)
@@ -344,11 +339,20 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request, _ auth.Sessi
 		s.fail(w, r, err)
 		return
 	}
-	showImages := allow != nil && *allow || allow == nil && !prefs.BlockRemoteImages
-	clean, remote := s.mail.renderer.Render(id, m.HTML, parts, showImages, s.mail.now())
+	showImages := allow != nil && *allow || allow == nil && expires.IsZero() && !prefs.BlockRemoteImages
+	now := s.mail.now()
+	clean, remote := s.mail.renderer.Until(expires).Render(id, m.HTML, parts, showImages, now)
 	out := make([]attachmentResponse, 0, len(parts))
 	for _, a := range parts {
-		out = append(out, attachmentResponse{a.ID, a.Filename, a.ContentType, a.Size, a.Inline, nullable(a.ContentID)})
+		item := attachmentResponse{ID: a.ID, Filename: a.Filename, ContentType: a.ContentType, Size: a.Size, Inline: a.Inline, ContentID: nullable(a.ContentID)}
+		if !expires.IsZero() {
+			signer := s.mail.Signer.Until(expires)
+			item.DownloadURL = signer.AttachmentURL(id, a.ID, false, now)
+			if mailview.InlineType(a.ContentType) {
+				item.InlineURL = signer.AttachmentURL(id, a.ID, true, now)
+			}
+		}
+		out = append(out, item)
 	}
 	writeJSON(w, http.StatusOK, messageDetail{messageSummary: summary(m, prefs.OTPExtraction), CC: addresses(m.CC), BCC: addresses(m.BCC), ReplyTo: addresses(m.ReplyTo),
 		MessageIDHeader: m.MessageIDHeader, InReplyTo: nullable(m.InReplyTo), References: append([]string{}, m.References...), HTML: nullable(clean), Text: nullable(m.Text),
