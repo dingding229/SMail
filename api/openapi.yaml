@@ -1428,6 +1428,9 @@ components:
       properties:
         targetLang: { $ref: '#/components/schemas/TranslationLanguage' }
         engine: { $ref: '#/components/schemas/TranslationEngine' }
+        allowRemoteImages:
+          type: boolean
+          description: '与 GET /messages/{messageId} 的同名参数一致；省略时按全局拦截外部图片设置'
     MailTranslation:
       type: object
       additionalProperties: false

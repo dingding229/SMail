@@ -32,6 +32,8 @@ export type TranslationEngine = 'google' | 'bing' | 'mymemory' | 'deepl' | 'ai';
 export interface TranslateRequest {
   targetLang: string;
   engine?: TranslationEngine;
+  /** 与详情接口一致：本封邮件是否加载外部图片 */
+  allowRemoteImages?: boolean;
 }
 
 export interface MailTranslation {

@@ -131,6 +131,8 @@ func (s *server) translateMessage(w http.ResponseWriter, r *http.Request, _ auth
 	var in *struct {
 		Target string `json:"targetLang"`
 		Engine string `json:"engine"`
+		// 与详情接口的 allowRemoteImages 对应；省略时按全局“拦截外部图片”设置。
+		AllowRemoteImages *bool `json:"allowRemoteImages"`
 	}
 	if !readLanguageBody(w, r, &in) {
 		return
@@ -178,8 +180,12 @@ func (s *server) translateMessage(w http.ResponseWriter, r *http.Request, _ auth
 			s.fail(w, r, err)
 			return
 		}
+		allow := !prefs.BlockRemoteImages
+		if in.AllowRemoteImages != nil {
+			allow = *in.AllowRemoteImages
+		}
 		// 连缓存命中也按本次的图片策略重新过滤并签名，不复用旧的代理链接。
-		out.HTML, _ = s.mail.renderer.Render(m.ID, out.HTML, parts, !prefs.BlockRemoteImages, s.mail.now())
+		out.HTML, _ = s.mail.renderer.Render(m.ID, out.HTML, parts, allow, s.mail.now())
 	}
 	writeJSON(w, 200, out)
 }

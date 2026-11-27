@@ -12,6 +12,8 @@ import {
 
 const props = defineProps<{
   messageId: string;
+  /** 阅读页当前是否已允许外部图片；变化时重新取译文（服务端缓存命中，不重复调用引擎） */
+  allowRemoteImages?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -98,6 +100,7 @@ async function runTranslate(): Promise<void> {
     const res = await messagesApi.translate(props.messageId, {
       targetLang: effectiveTargetLang.value,
       engine: effectiveEngine.value,
+      allowRemoteImages: Boolean(props.allowRemoteImages),
     });
     if (seq !== reqSeq) return;
     result.value = res;
@@ -154,6 +157,15 @@ watch(
     emit('update:result', null);
     emit('update:showOriginal', false);
     void runTranslate();
+  },
+);
+
+watch(
+  () => props.allowRemoteImages,
+  (now, before) => {
+    if (Boolean(now) !== Boolean(before) && result.value) {
+      void runTranslate();
+    }
   },
 );
 

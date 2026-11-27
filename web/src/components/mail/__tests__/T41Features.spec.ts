@@ -212,6 +212,34 @@ describe('T-41 翻译卡片：原文/译文切换与错误码提示', () => {
 
     expect(wrapper.find('[data-testid="translation-error"]').text()).toContain('上限');
   });
+
+  it('阅读页点“显示图片”后，译文按 allowRemoteImages=true 重新获取', async () => {
+    const store = useAITranslationStore();
+    store.translationSettings = { ...DEFAULT_TRANS_SETTINGS };
+    store.translationLoaded = true;
+    const spy = vi.spyOn(messagesApi, 'translate').mockResolvedValue({
+      subject: 's',
+      html: '<p>译文</p>',
+      engine: 'google',
+      targetLang: 'zh-CN',
+      cached: true,
+      truncated: false,
+    });
+
+    const router = createTestRouter();
+    const wrapper = mount(MailTranslationCard, {
+      props: { messageId: 'm-3', allowRemoteImages: false },
+      global: { plugins: [router] },
+    });
+    await flushPromises();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][1]).toMatchObject({ allowRemoteImages: false });
+
+    await wrapper.setProps({ allowRemoteImages: true });
+    await flushPromises();
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls[1][1]).toMatchObject({ allowRemoteImages: true });
+  });
 });
 
 describe('T-41 AI 面板：纯文本安全渲染与链接协议白名单', () => {

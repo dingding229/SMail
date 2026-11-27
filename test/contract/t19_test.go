@@ -220,6 +220,11 @@ func TestT19MailLanguageAndOTP(t *testing.T) {
 		}
 	}
 	count := hits.Load()
+	blockedHTML, _ := obj(call("POST", uri+"/translate", `{"targetLang":"fr","allowRemoteImages":false}`, 200))["html"].(string)
+	allowedHTML, _ := obj(call("POST", uri+"/translate", `{"targetLang":"fr","allowRemoteImages":true}`, 200))["html"].(string)
+	if strings.Contains(blockedHTML, "/api/v1/proxy/image") || !strings.Contains(allowedHTML, "/api/v1/proxy/image") || strings.Contains(allowedHTML, "onerror") || hits.Load() != count {
+		t.Error("译文没有按 allowRemoteImages 改写外部图片，或重复调用了上游")
+	}
 	got = obj(call("POST", uri+"/translate", `{"targetLang":"fr"}`, 200))
 	if got["cached"] != true || hits.Load() != count || got["html"] != translatedHTML {
 		t.Error("译文缓存未命中或未保持过滤")

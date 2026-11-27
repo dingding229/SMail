@@ -80,6 +80,8 @@ const previewAttachment = ref<Attachment | null>(null);
 const translateOpen = ref(false);
 const translationResult = ref<MailTranslation | null>(null);
 const translationShowOriginal = ref(false);
+/** 当前正文是否按“显示图片”加载；译文沿用同一策略 */
+const remoteImagesAllowed = ref(false);
 const aiPanelOpen = ref(false);
 
 const showingTranslatedBody = computed(
@@ -177,6 +179,7 @@ async function loadMessage(id: string | null, allowRemoteImages = false): Promis
     return;
   }
 
+  remoteImagesAllowed.value = allowRemoteImages;
   const cached = messagesStore.getCachedDetail(id, allowRemoteImages);
   if (cached) {
     detail.value = cached;
@@ -671,6 +674,7 @@ function onMoreAction(id: string): void {
           <MailTranslationCard
             v-if="translateOpen && messageId"
             :message-id="messageId"
+            :allow-remote-images="remoteImagesAllowed"
             @update:result="translationResult = $event"
             @update:show-original="translationShowOriginal = $event"
             @close="translateOpen = false"
