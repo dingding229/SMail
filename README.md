@@ -14,58 +14,49 @@ SMail 是面向个人使用的自托管多邮箱聚合客户端，使用 Go + Vu
 
 [Docker Hub 上的 `dingding229/smail`](https://hub.docker.com/r/dingding229/smail) 支持 `linux/amd64` 和 `linux/arm64`。`latest` 方便首次体验；生产环境建议选用已发布的 `sha-<短哈希>` 或完整版本号标签，避免升级时意外切换版本。
 
-### 方式一：`docker run`
+### 方式一：Docker Compose（推荐）
 
-在部署主机的新目录中生成密钥和配置。只在首次安装时执行；如果 `.env` 已存在，以下命令不会覆盖它。
+安装 Docker 和 Compose **2.24.0 或更新版本**。把 [docker-compose.yml](docker-compose.yml) 放进一个空目录，然后执行：
 
 ```sh
-(
-  umask 077
-  set -C
-  key=$(openssl rand -hex 32) || exit 1
-  printf 'SMAIL_SECRET_KEY=%s\nSMAIL_BASE_URL=http://localhost:8080\n' "$key" > .env
-)
+docker compose up -d
+docker compose logs smail
 ```
 
-然后启动容器。`.env` 提供 `SMAIL_SECRET_KEY` 和 `SMAIL_BASE_URL`，命名卷保存 `/data`，端口只监听宿主机回环地址：
+无需 `.env`、密钥或源码。默认从 Docker Hub 拉取 `dingding229/smail:latest`，对外开放宿主机端口 `8080`（`0.0.0.0`）。注册必须使用启动日志中的一次性安装 Key，请尽快完成 [首次初始化](#首次初始化)，不要分享含安装 Key 的日志。只想本机访问时设 `SMAIL_BIND_IP=127.0.0.1`。
+
+生产环境可按 [.env.example](.env.example) 创建可选的 `.env`，在 `SMAIL_IMAGE` 中指定发布的固定标签，然后执行 `docker compose pull smail && docker compose up -d --no-build`。
+
+### 方式二：`docker run`
 
 ```sh
-docker run -d --name smail --restart unless-stopped \
-  -p 127.0.0.1:8080:8080 \
+docker run -d --name smail --restart unless-stopped --stop-timeout 35 \
+  -p 8080:8080 \
   -v smail-data:/data \
-  --env-file ./.env \
   --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
   --cap-drop ALL --security-opt no-new-privileges:true \
   dingding229/smail:latest
 ```
 
-打开 `http://localhost:8080`，首次访问时设置管理员密码。如果部署在远程主机，可先通过 SSH 端口转发访问。**完成管理员初始化前，不要开放公网访问。** 如需检查容器是否就绪，可执行 `docker exec smail /app/smail healthcheck`。
+两种方式任选其一。Compose 使用项目命名卷，不会自动接管 `docker run` 的 `smail-data` 卷。
 
-**将首次生成的密钥单独加密备份，不要提交 `.env`。** 丢失或重新生成密钥后，原来保存的邮箱凭据等加密数据将无法解密。
+### 首次初始化
 
-### 方式二：Docker Compose
+使用与后端版本匹配的前端。旧版仅提交密码的初始化或登录表单不兼容新版接口。
 
-在包含仓库 [docker-compose.yml](docker-compose.yml) 的项目根目录操作。首次安装时，从 [.env.example](.env.example) 复制 `.env` 并限制权限；如果已有 `.env`，直接编辑，不要覆盖或更换密钥。
+1. 从 `docker compose logs smail` 或 `docker logs smail` 获取安装 Key；也可从数据卷中的 `/data/install-key.txt` 安全读取。不要转发初始化日志。
+2. 打开 `http://localhost:8080`（远程主机可先用 SSH 端口转发），输入安装 Key，设置管理员用户名、密码和找回邮箱。初始化成功后安装 Key 失效。
+3. 老实例升级后的默认用户名为 `admin`，原密码和 TOTP 不变；首次登录后到资料设置完善找回邮箱，可指定系统通知发信账户。
 
-```sh
-(umask 077; set -C; cat .env.example > .env)
-chmod 600 .env
-```
+新实例的密钥保存在 `/data/secret.key`（权限 `0600`）。如需显式配置，可用 `openssl rand -hex 32` 为**新实例**生成 `SMAIL_SECRET_KEY`；老实例使用原密钥，两处同时存在且不一致时程序会拒绝启动。密钥丢失后，已保存的加密凭据无法解密。
 
-在 `.env` 中填写以下设置。把 `<随机生成>` 替换为 `openssl rand -hex 32` 的输出；生产部署时把 `latest` 替换为已发布的固定标签。
-
-```dotenv
-SMAIL_SECRET_KEY=<随机生成>
-SMAIL_BASE_URL=http://localhost:8080
-SMAIL_BIND_IP=127.0.0.1
-SMAIL_IMAGE=dingding229/smail:latest
-```
+如收不到找回邮件，可在容器内交互重置密码（密码不回显，全部会话失效，TOTP 保留）：
 
 ```sh
-docker compose pull smail && docker compose up -d --no-build
+docker exec -it smail /app/smail reset-password --username admin
 ```
 
-`SMAIL_IMAGE` 指定要拉取的镜像；`--no-build` 避免使用 Compose 文件中的源码构建配置。首次访问和 `docker run` 相同。两种方式任选其一；Compose 默认使用带项目名前缀的命名卷，不会自动接管 `docker run` 的同名逻辑卷。
+把 `admin` 替换为实际用户名。Compose 部署改用 `docker compose exec smail /app/smail reset-password --username admin`。
 
 ## HTTPS 与反向代理
 
@@ -83,7 +74,7 @@ docker compose pull smail && docker compose up -d --no-build
 
 ## 升级、备份与恢复
 
-升级前先停止服务并备份完整的 `/data`，再恢复运行或进行升级。不要只复制 SQLite 主文件而遗漏 WAL。将 `SMAIL_SECRET_KEY` 与数据归档分开加密备份；恢复时将数据还原到卷内，并使用**原密钥**启动。不要用 `docker compose down -v` 清理仍需保留的数据卷。
+升级前在备份设置中设定口令，并生成及下载 `.smailbak`。备份包含一致的 SQLite 快照和原实例密钥；请单独保存口令。可设置每日或每周备份。上传恢复需要当前管理员密码和备份口令；服务会先备份当前数据，再退出等待容器重启，恢复后需重新登录。手工备份全部 `/data` 时应先停服务，不要只复制 SQLite 主文件，也不要误删命名卷。
 
 使用预构建镜像时，在 `.env` 中把 `SMAIL_IMAGE` 改为目标标签，再执行：
 
@@ -97,18 +88,22 @@ docker compose pull smail && docker compose up -d --no-build
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `SMAIL_SECRET_KEY` | 无，必填 | 32 字节加密密钥，支持 Base64 或 64 字符十六进制。用 `openssl rand -hex 32` 生成。 |
+| `SMAIL_SECRET_KEY` | 自动生成并保存在 `/data/secret.key` | 可显式指定原实例的 32 字节密钥；文件存在时须一致。 |
 | `SMAIL_BASE_URL` | `http://localhost:8080` | 用户访问的外部源地址，影响安全 Cookie、OAuth 回调和 Telegram 小程序。 |
 | `SMAIL_LISTEN` | `:8080` | 容器内 HTTP 监听地址。通常无需修改，宿主机端口用 Compose 变量或 `docker run -p` 调整。 |
 | `SMAIL_DATA_DIR` | `/data` | 持久化目录；SQLite 默认数据库为该目录下的 `smail.db`。 |
 | `SMAIL_TRUSTED_PROXIES` | 空 | 可信反向代理 CIDR 列表，用逗号分隔。 |
 | `SMAIL_SESSION_TTL` | `720h` | 管理员会话有效期，使用 Go 时长格式。 |
 | `SMAIL_LOG_LEVEL` | `info` | 可设 `debug`、`info`、`warn` 或 `error`。 |
-| `SMAIL_IMAGE` | `smail:local` | Compose 镜像名。使用预构建镜像时设为 `dingding229/smail:<标签>`。 |
-| `SMAIL_BIND_IP` | `0.0.0.0` | Compose 的宿主机绑定地址。初次设置或同机反代时建议显式设为 `127.0.0.1`。 |
+| `SMAIL_IMAGE` | `dingding229/smail:latest` | Compose 镜像名。使用预构建镜像时设为 `dingding229/smail:<标签>`。 |
+| `SMAIL_BIND_IP` | `0.0.0.0` | Compose 的宿主机绑定地址，默认对外开放（注册需安装 Key）。只通过同机反向代理访问时建议设为 `127.0.0.1`。 |
 | `SMAIL_HOST_PORT` | `8080` | Compose 的宿主机端口，映射到容器内 `8080`。 |
 
-全部选项见[配置文档](docs/CONFIG.md)。
+| `SMAIL_BACKUP_MAX_MIB` | `2048` | 上传恢复的备份文件大小上限（MiB）。 |
+| `SMAIL_UPDATE_CHECK` | `true` | 设为 `false` 强制关闭 GitHub 更新检查。 |
+| `SMAIL_UPDATE_REPO` | `dingding229/SMail` | 更新检查用的 GitHub 仓库，格式为 `owner/repo`。 |
+
+全部选项见[配置文档](docs/CONFIG.md)。镜像内置[更新日志](CHANGELOG.md)，可在设置中管理更新检查。
 
 ## 从源码构建
 

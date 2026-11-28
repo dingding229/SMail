@@ -9,21 +9,26 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 
+	"path/filepath"
 	"smail/internal/crypto"
+	"smail/internal/localfile"
 	"smail/internal/store"
 )
 
 var (
-	ErrCredentials = errors.New("密码或二步验证码错误")
-	ErrPassword    = errors.New("新密码至少 8 个字符，且不可超过 1024 字节")
-	ErrSession     = errors.New("会话无效或已过期，请重新登录")
-	ErrTOTPCode    = errors.New("验证码无效或待确认的密钥已过期")
-	ErrBusy        = errors.New("认证请求繁忙，请稍后重试")
+	ErrCredentials     = errors.New("用户名、密码或二步验证码错误")
+	ErrCurrentPassword = errors.New("当前密码错误")
+	ErrPassword        = errors.New("新密码至少 8 个字符，且不可超过 1024 字节")
+	ErrSession         = errors.New("会话无效或已过期，请重新登录")
+	ErrTOTPCode        = errors.New("验证码无效或待确认的密钥已过期")
+	ErrBusy            = errors.New("认证请求繁忙，请稍后重试")
 )
 
 const (
@@ -40,12 +45,13 @@ type Repository interface {
 }
 
 type Service struct {
-	repo     Repository
-	cipher   *crypto.Cipher
-	csrfKey  [32]byte
-	ttl      time.Duration
-	now      func() time.Time
-	hashJobs chan struct{}
+	repo        Repository
+	cipher      *crypto.Cipher
+	csrfKey     [32]byte
+	ttl         time.Duration
+	now         func() time.Time
+	hashJobs    chan struct{}
+	installPath string
 }
 
 func New(repo Repository, cipher *crypto.Cipher, key [32]byte, ttl time.Duration) *Service {
@@ -68,16 +74,28 @@ func (s *Service) Initialized(ctx context.Context) (bool, error) {
 	return state.Revision != 0, err
 }
 
-func (s *Service) Setup(ctx context.Context, password string) (Session, string, error) {
-	if !validNewPassword(password) {
-		return Session{}, "", ErrPassword
-	}
+func (s *Service) Setup(ctx context.Context, installKey, username, password, email string) (Session, string, error) {
 	initialized, err := s.Initialized(ctx)
 	if err != nil {
 		return Session{}, "", err
 	}
 	if initialized {
 		return Session{}, "", store.ErrConflict
+	}
+	digest, err := s.repo.InstallHash(ctx)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return Session{}, "", err
+	}
+	supplied := InstallDigest(installKey)
+	if subtle.ConstantTimeCompare(digest, supplied) != 1 {
+		return Session{}, "", ErrInstall
+	}
+	username, email = strings.TrimSpace(username), strings.TrimSpace(email)
+	if !userPattern.MatchString(username) || !ValidEmail(email) {
+		return Session{}, "", ErrProfile
+	}
+	if !validNewPassword(password) {
+		return Session{}, "", ErrPassword
 	}
 	hash, err := s.hash(password)
 	if err != nil {
@@ -87,10 +105,16 @@ func (s *Service) Setup(ctx context.Context, password string) (Session, string, 
 	if err != nil {
 		return Session{}, "", err
 	}
-	return sess, token, s.repo.Initialize(ctx, hash, sess.record)
+	err = s.repo.Initialize(ctx, store.AuthState{Username: username, Email: email, PasswordHash: hash}, sess.record, supplied)
+	if err == nil && s.installPath != "" {
+		if os.Remove(s.installPath) == nil {
+			_ = localfile.SyncDir(filepath.Dir(s.installPath))
+		}
+	}
+	return sess, token, err
 }
 
-func (s *Service) Login(ctx context.Context, password, code string) (Session, string, error) {
+func (s *Service) Login(ctx context.Context, username, password, code string) (Session, string, error) {
 	state, err := s.repo.AuthState(ctx)
 	if err != nil {
 		return Session{}, "", err
@@ -100,6 +124,9 @@ func (s *Service) Login(ctx context.Context, password, code string) (Session, st
 	}
 	if err = s.checkPassword(state.PasswordHash, password); err != nil {
 		return Session{}, "", err
+	}
+	if !strings.EqualFold(state.Username, username) {
+		return Session{}, "", ErrCredentials
 	}
 	var step *int64
 	enabled := len(state.TOTP) != 0
@@ -154,11 +181,8 @@ func (s *Service) ChangePassword(ctx context.Context, sess Session, oldPassword,
 	if !validNewPassword(newPassword) {
 		return ErrPassword
 	}
-	state, err := s.repo.AuthState(ctx)
+	state, err := s.VerifyPassword(ctx, oldPassword)
 	if err != nil {
-		return err
-	}
-	if err = s.checkPassword(state.PasswordHash, oldPassword); err != nil {
 		return err
 	}
 	state.PasswordHash, err = s.hash(newPassword)

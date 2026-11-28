@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { RouterLink, useRouter } from 'vue-router';
 import { ApiError } from '@/api/client';
 import { SButton, SIcon, SInput, SPasswordInput } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/auth';
 const router = useRouter();
 const authStore = useAuthStore();
 
+const username = ref('');
 const password = ref('');
 const totpCode = ref('');
 const showTotp = ref(false);
@@ -45,14 +46,18 @@ onBeforeUnmount(() => {
 async function handleSubmit(): Promise<void> {
   if (retryRemaining.value > 0) return;
   errorMessage.value = '';
-  if (!password.value) {
-    errorMessage.value = messages.login.passwordRequired;
+  if (!username.value.trim() || !password.value) {
+    errorMessage.value = '请输入用户名和密码';
     return;
   }
 
   submitting.value = true;
   try {
-    await authStore.login(password.value, showTotp.value ? totpCode.value : undefined);
+    await authStore.login(
+      username.value.trim(),
+      password.value,
+      showTotp.value ? totpCode.value : undefined,
+    );
     await router.replace('/inbox');
   } catch (err) {
     if (err instanceof ApiError) {
@@ -96,7 +101,7 @@ async function handleSubmit(): Promise<void> {
             <SIcon name="mail" :size="24" />
           </div>
           <h1>{{ messages.login.title }}</h1>
-          <p>{{ messages.login.subtitle }}</p>
+          <p>请输入管理员用户名和密码登录 SMail</p>
         </div>
 
         <div
@@ -117,6 +122,15 @@ async function handleSubmit(): Promise<void> {
         </div>
 
         <form class="auth-form" @submit.prevent="handleSubmit">
+          <SInput
+            id="login-username"
+            v-model="username"
+            label="用户名"
+            placeholder="请输入用户名"
+            autocomplete="username"
+            required
+          />
+
           <SPasswordInput
             id="login-password"
             v-model="password"
@@ -139,9 +153,18 @@ async function handleSubmit(): Promise<void> {
             mono
           />
 
-          <button type="button" class="totp-toggle-btn" @click="showTotp = !showTotp">
-            {{ showTotp ? messages.login.totpToggleHide : messages.login.totpToggleShow }}
-          </button>
+          <div class="login-links-row">
+            <button type="button" class="totp-toggle-btn" @click="showTotp = !showTotp">
+              {{ showTotp ? messages.login.totpToggleHide : messages.login.totpToggleShow }}
+            </button>
+            <RouterLink
+              to="/forgot-password"
+              class="forgot-link"
+              data-testid="forgot-password-link"
+            >
+              忘记密码？
+            </RouterLink>
+          </div>
 
           <SButton
             type="submit"
@@ -159,6 +182,10 @@ async function handleSubmit(): Promise<void> {
             </template>
           </SButton>
         </form>
+
+        <p class="upgrade-hint" data-testid="login-upgrade-hint">
+          从旧版本升级的实例，默认用户名为 <code>admin</code>
+        </p>
 
         <div class="auth-footer">
           <span>{{ messages.login.footerLeft }}</span>
@@ -274,19 +301,44 @@ async function handleSubmit(): Promise<void> {
   gap: 16px;
 }
 
-.totp-toggle-btn {
-  align-self: flex-start;
+.login-links-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.totp-toggle-btn,
+.forgot-link {
   font-size: var(--text-xs);
   color: var(--color-brand-text);
   min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 
-.totp-toggle-btn:hover {
+.totp-toggle-btn:hover,
+.forgot-link:hover {
   text-decoration: underline;
 }
 
+.upgrade-hint {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
+
+.upgrade-hint code {
+  padding: 1px 4px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface-subtle);
+  font-family: var(--font-mono);
+}
+
 .auth-footer {
-  margin-top: 18px;
+  margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--color-border-subtle);
   display: flex;
@@ -300,7 +352,8 @@ async function handleSubmit(): Promise<void> {
   .auth-card {
     padding: 22px 18px 20px;
   }
-  .totp-toggle-btn {
+  .totp-toggle-btn,
+  .forgot-link {
     min-height: var(--touch-target);
   }
 }

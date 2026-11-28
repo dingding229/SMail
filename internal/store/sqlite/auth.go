@@ -13,7 +13,7 @@ import (
 func (d *DB) AuthState(ctx context.Context) (s store.AuthState, err error) {
 	var owner []byte
 	var until int64
-	err = d.db.QueryRowContext(ctx, `SELECT revision,password_hash,totp,pending_totp,pending_owner,pending_until,last_totp_step FROM auth_state WHERE id=1`).Scan(&s.Revision, &s.PasswordHash, &s.TOTP, &s.PendingTOTP, &owner, &until, &s.LastTOTPStep)
+	err = d.db.QueryRowContext(ctx, `SELECT revision,password_hash,username,email,notify_account_id,totp,pending_totp,pending_owner,pending_until,last_totp_step FROM auth_state WHERE id=1`).Scan(&s.Revision, &s.PasswordHash, &s.Username, &s.Email, &s.NotifyAccountID, &s.TOTP, &s.PendingTOTP, &owner, &until, &s.LastTOTPStep)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, nil
 	}
@@ -27,15 +27,20 @@ func (d *DB) AuthState(ctx context.Context) (s store.AuthState, err error) {
 	return s, nil
 }
 
-func (d *DB) Initialize(ctx context.Context, password string, session store.Session) error {
+func (d *DB) Initialize(ctx context.Context, profile store.AuthState, session store.Session, installHash []byte) error {
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err = changed(tx.ExecContext(ctx, `INSERT INTO auth_state(id,revision,password_hash) VALUES(1,1,?) ON CONFLICT(id) DO NOTHING`, password)); err != nil {
+	if err = changed(tx.ExecContext(ctx, `INSERT INTO auth_state(id,revision,password_hash,username,email)
+ SELECT 1,1,?,?,? WHERE EXISTS(SELECT 1 FROM install_key WHERE id=1 AND digest=?) ON CONFLICT(id) DO NOTHING`, profile.PasswordHash, profile.Username, profile.Email, installHash)); err != nil {
 		return err
 	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM install_key`); err != nil {
+		return err
+	}
+
 	if err = insertSession(ctx, tx, session); err != nil {
 		return err
 	}
@@ -54,7 +59,7 @@ func (d *DB) SaveAuth(ctx context.Context, s store.AuthState, actor store.Sessio
 		pendingOwner = s.PendingOwner[:]
 		until = s.PendingUntil.UnixMicro()
 	}
-	err = changed(tx.ExecContext(ctx, `UPDATE auth_state SET revision=revision+1,password_hash=?,totp=?,pending_totp=?,pending_owner=?,pending_until=?,last_totp_step=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND expires_at>?)`, s.PasswordHash, s.TOTP, s.PendingTOTP, pendingOwner, until, s.LastTOTPStep, s.Revision, actor.TokenHash[:], now.UnixMicro()))
+	err = changed(tx.ExecContext(ctx, `UPDATE auth_state SET revision=revision+1,password_hash=?,username=?,email=?,notify_account_id=?,totp=?,pending_totp=?,pending_owner=?,pending_until=?,last_totp_step=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND expires_at>?)`, s.PasswordHash, s.Username, s.Email, s.NotifyAccountID, s.TOTP, s.PendingTOTP, pendingOwner, until, s.LastTOTPStep, s.Revision, actor.TokenHash[:], now.UnixMicro()))
 	if err != nil {
 		return err
 	}
@@ -143,4 +148,46 @@ func (d *DB) SetSettingIfAbsent(ctx context.Context, key string, value json.RawM
 func (d *DB) DeleteSetting(ctx context.Context, key string) error {
 	_, err := d.db.ExecContext(ctx, `DELETE FROM settings WHERE key=?`, key)
 	return mapped(err)
+}
+
+func (d *DB) InstallHash(ctx context.Context) ([]byte, error) {
+	var digest []byte
+	err := d.db.QueryRowContext(ctx, `SELECT digest FROM install_key WHERE id=1`).Scan(&digest)
+	return digest, mapped(err)
+}
+func (d *DB) SaveInstallHash(ctx context.Context, digest []byte) error {
+	_, err := d.db.ExecContext(ctx, `INSERT INTO install_key SELECT 1,? WHERE NOT EXISTS(SELECT 1 FROM auth_state) ON CONFLICT(id) DO UPDATE SET digest=excluded.digest`, digest)
+	return mapped(err)
+}
+func (d *DB) CreatePasswordReset(ctx context.Context, rev int64, digest []byte, expires time.Time) error {
+	return changed(d.db.ExecContext(ctx, `INSERT INTO password_reset(id,revision,digest,expires_at) SELECT 1,revision,?,? FROM auth_state WHERE id=1 AND revision=? ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,digest=excluded.digest,expires_at=excluded.expires_at,attempts=0`, digest, expires.UnixMicro(), rev))
+}
+func (d *DB) PasswordReset(ctx context.Context) (r store.PasswordReset, err error) {
+	var us int64
+	err = d.db.QueryRowContext(ctx, `SELECT revision,digest,expires_at,attempts FROM password_reset WHERE id=1`).Scan(&r.Revision, &r.Digest, &us, &r.Attempts)
+	r.ExpiresAt = time.UnixMicro(us)
+	return r, mapped(err)
+}
+func (d *DB) FailPasswordReset(ctx context.Context, digest []byte) error {
+	_, err := d.db.ExecContext(ctx, `UPDATE password_reset SET attempts=attempts+1 WHERE id=1 AND digest=? AND attempts<5`, digest)
+	return mapped(err)
+}
+func (d *DB) ResetPassword(ctx context.Context, rev int64, password string, digest []byte, now time.Time) error {
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if digest != nil {
+		if err = changed(tx.ExecContext(ctx, `DELETE FROM password_reset WHERE id=1 AND digest=? AND revision=? AND expires_at>? AND attempts<5`, digest, rev, now.UnixMicro())); err != nil {
+			return err
+		}
+	}
+	if err = changed(tx.ExecContext(ctx, `UPDATE auth_state SET revision=revision+1,password_hash=?,pending_totp=NULL,pending_owner=NULL,pending_until=0 WHERE id=1 AND revision=?`, password, rev)); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM password_reset; DELETE FROM sessions;`); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

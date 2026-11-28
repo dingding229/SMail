@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
   apiRequest,
+  backupsApi,
   getCsrfToken,
   setCsrfToken,
   setUnauthorizedHandler,
@@ -71,6 +72,69 @@ describe('apiRequest', () => {
       message: '未登录',
     });
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(getCsrfToken()).toBeNull();
+  });
+
+  it('当前密码 403 不清空 CSRF 或触发未授权回调', async () => {
+    setCsrfToken('active-token');
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'current_password_invalid', message: '当前密码错误' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await expect(apiRequest('/settings/profile', { method: 'PUT' })).rejects.toMatchObject({
+      status: 403,
+      code: 'current_password_invalid',
+      message: '当前密码错误',
+    });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(getCsrfToken()).toBe('active-token');
+  });
+
+  it('恢复上传 XHR 将当前密码 403 留给对话框，只在 401 时通知会话失效', async () => {
+    setCsrfToken('active-token');
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    let status = 403;
+    class FakeXHR {
+      status = status;
+      responseText = JSON.stringify(
+        status === 403
+          ? { code: 'current_password_invalid', message: '当前密码错误' }
+          : { code: 'unauthorized', message: '请重新登录' },
+      );
+      upload = {};
+      onload: (() => void) | null = null;
+      open = vi.fn();
+      setRequestHeader = vi.fn();
+      getResponseHeader = vi.fn().mockReturnValue(null);
+      send() {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', FakeXHR);
+    const input = {
+      currentPassword: 'fake-current-password',
+      passphrase: 'fake-passphrase',
+      file: new File(['encrypted'], 'test.smailbak'),
+    };
+    await expect(backupsApi.restore(input)).rejects.toMatchObject({
+      status: 403,
+      code: 'current_password_invalid',
+      message: '当前密码错误',
+    });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(getCsrfToken()).toBe('active-token');
+
+    status = 401;
+    await expect(backupsApi.restore(input)).rejects.toMatchObject({
+      status: 401,
+      code: 'unauthorized',
+    });
+    expect(onUnauthorized).toHaveBeenCalledOnce();
     expect(getCsrfToken()).toBeNull();
   });
 

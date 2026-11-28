@@ -50,10 +50,10 @@ func TestOAuthHTTPFlow(t *testing.T) {
 	}
 	const password = `{"password":"fixture-test-password"}`
 	h := newTestAPIWithOAuth(t, t.TempDir(), provider)
-	call(h, "POST", "/setup", password, "cross-site", nil, 403)
-	cookie := call(h, "POST", "/setup", password, "same-origin", nil, 200).Result().Cookies()[0]
-	call(h, "POST", "/auth/login", password, "cross-site", nil, 403)
-	other := call(h, "POST", "/auth/login", password, "same-origin", nil, 200).Result().Cookies()[0]
+	call(h, "POST", "/setup", fixtureSetup(password), "cross-site", nil, 403)
+	cookie := call(h, "POST", "/setup", fixtureSetup(password), "same-origin", nil, 200).Result().Cookies()[0]
+	call(h, "POST", "/auth/login", fixtureLogin(password), "cross-site", nil, 403)
+	other := call(h, "POST", "/auth/login", fixtureLogin(password), "same-origin", nil, 200).Result().Cookies()[0]
 	call(h, "GET", "/oauth/gmail/start", "", "same-origin", nil, 401)
 	call(h, "GET", "/oauth/gmail/start", "", "cross-site", cookie, 403)
 	call(h, "GET", "/oauth/outlook/start", "", "same-origin", cookie, 400)
@@ -87,7 +87,7 @@ func TestOAuthHTTPFlow(t *testing.T) {
 	}
 
 	unconfigured := newTestAPI(t, t.TempDir())
-	cookie = call(unconfigured, "POST", "/setup", password, "same-origin", nil, 200).Result().Cookies()[0]
+	cookie = call(unconfigured, "POST", "/setup", fixtureSetup(password), "same-origin", nil, 200).Result().Cookies()[0]
 	if got := strings.TrimSpace(call(unconfigured, "GET", "/oauth/config", "", "same-origin", cookie, 200).Body.String()); got != `{"gmail":false,"outlook":false}` {
 		t.Fatal("未配置服务商时应返回两个 false")
 	}

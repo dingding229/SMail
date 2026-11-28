@@ -62,11 +62,8 @@ func (s *Service) EnableTOTP(ctx context.Context, sess Session, code string) err
 }
 
 func (s *Service) DisableTOTP(ctx context.Context, sess Session, password string) error {
-	state, err := s.repo.AuthState(ctx)
+	state, err := s.VerifyPassword(ctx, password)
 	if err != nil {
-		return err
-	}
-	if err = s.checkPassword(state.PasswordHash, password); err != nil {
 		return err
 	}
 	state.TOTP, state.LastTOTPStep = nil, -1

@@ -196,6 +196,7 @@ export const messages = {
     updatingPasswordBtn: '正在更新…',
     passwordUpdated: '管理员密码已更新',
     oldPasswordRequired: '请输入当前密码',
+    currentPasswordInvalid: '当前密码错误',
     logoutTitle: '会话管理',
     logoutDesc: '退出当前浏览器会话并清除登录状态。',
     logoutBtn: '退出登录',

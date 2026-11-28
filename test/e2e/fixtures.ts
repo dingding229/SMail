@@ -11,7 +11,7 @@ export const INITIAL_PASSWORD = 'Smail-E2E-Initial-2026';
 export const NEXT_PASSWORD = 'Smail-E2E-Changed-2026';
 
 type Fixtures = {
-  server: { url: string; secret: Buffer };
+  server: { url: string; secret: Buffer; installKey: string; restartAfterRestore: () => Promise<void> };
   authenticated: { csrf: string };
   mailbox: { accountId: string; csrf: string };
   cspGuard: void;
@@ -75,7 +75,7 @@ export const test = base.extend<Fixtures>({
       await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
       const address = proxy.address();
       if (!address || typeof address === 'string') throw new Error('无法启动本地镜像代理');
-      try { await use({ url: `http://127.0.0.1:${address.port}`, secret }); }
+      try { await use({ url: `http://127.0.0.1:${address.port}`, secret, installKey: (await readFile(`/work/install-keys/${index}`, 'utf8')).trim(), restartAfterRestore: async () => {} }); }
       finally { proxy.closeAllConnections(); await new Promise<void>((resolve) => proxy.close(() => resolve())); }
       return;
     }
@@ -86,24 +86,26 @@ export const test = base.extend<Fixtures>({
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
     const secret = randomBytes(32);
-    const child = spawn(binary, [], {
+    const options = {
       env: { ...process.env, SMAIL_LISTEN: `127.0.0.1:${port}`, SMAIL_BASE_URL: url,
         SMAIL_DATA_DIR: dir, SMAIL_DB_DSN: join(dir, 'smail.db'), SMAIL_WEB_DIR: web,
-        SMAIL_SECRET_KEY: secret.toString('hex'), SMAIL_ALLOW_LOOPBACK_MAIL: 'true' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let logs = '';
-    child.stdout?.on('data', (chunk) => { logs += chunk.toString(); });
-    child.stderr?.on('data', (chunk) => { logs += chunk.toString(); });
+        SMAIL_SECRET_KEY: secret.toString('hex'), SMAIL_ALLOW_LOOPBACK_MAIL: 'true', SMAIL_UPDATE_CHECK: 'false' },
+      stdio: ['ignore', 'pipe', 'pipe'] as const,
+    };
+    let child = spawn(binary, [], options);
+    const restartAfterRestore = async () => {
+      if (child.exitCode === null && child.signalCode === null) await new Promise<void>(resolve => child.once('exit', () => resolve()));
+      child = spawn(binary, [], options);
+    };
     try {
       await expect.poll(async () => {
         if (child.exitCode !== null) throw new Error('后端启动失败');
         try { return (await fetch(`${url}/api/v1/health`)).status; } catch { return 0; }
       }, { timeout: 30_000, intervals: [100, 250, 500] }).toBe(200);
-      await use({ url, secret });
+      await use({ url, secret, installKey: (await readFile(join(dir, 'install-key.txt'), 'utf8')).trim(), restartAfterRestore });
     } catch (error) {
       // 后端日志不应含凭据；测试只使用固定虚构数据。
-      console.error('隔离后端执行失败', logs.replaceAll('testpass', '[已隐藏]'));
+      console.error('隔离后端执行失败（后端日志已隐藏）');
       throw error;
     } finally {
       await stop(child);
@@ -114,7 +116,7 @@ export const test = base.extend<Fixtures>({
   authenticated: async ({ page, server }, use) => {
     // 测试不能因桌面自动预览而改动播种样例的已读状态。
     await page.addInitScript(() => { try { if (window === window.top && localStorage.getItem('smail-mark-read-on-open') === null) localStorage.setItem('smail-mark-read-on-open', '0'); } catch { /* 忽略 sandbox iframe */ } });
-    const response = await page.request.post(`${server.url}/api/v1/setup`, { data: { password: INITIAL_PASSWORD } });
+    const response = await page.request.post(`${server.url}/api/v1/setup`, { data: { installKey: server.installKey, username: 'admin', password: INITIAL_PASSWORD, email: 'owner@example.invalid' } });
     expect(response.status()).toBe(200);
     const session = await response.json();
     expect(session.csrfToken).toBeTruthy();

@@ -4,27 +4,18 @@ SMail 的容器同时提供 Web 界面和 API。容器以 UID/GID `65532:65532` 
 
 ## 快速开始
 
-在部署主机安装 Docker 与 Compose，在项目根目录执行：
+只需 Docker 和 Compose 2.24.0 或更新版本。将 `docker-compose.yml` 放到空目录，然后执行：
 
-1. 复制配置示例并限制权限：
+```sh
+docker compose up -d
+docker compose logs smail
+```
 
-   ```sh
-   cp .env.example .env
-   chmod 600 .env
-   ```
+默认拉取 `dingding229/smail:latest` 并对外开放 `0.0.0.0:8080`（只想本机访问可设 `SMAIL_BIND_IP=127.0.0.1`）。打开 `http://localhost:8080`，用启动日志或 `/data/install-key.txt` 中的一次性安装 Key 设置管理员用户名、密码和找回邮箱。注册必须使用安装 Key，请尽快完成初始化，不要分享包含安装 Key 的日志。老实例默认用户名为 `admin`，原密码与 TOTP 不变。
 
-2. 用 `openssl rand -hex 32` 生成 32 字节密钥，填入 `.env` 的 `SMAIL_SECRET_KEY`；不要把密钥提交到版本库。将 `SMAIL_BASE_URL` 填为浏览器实际访问的完整源地址。默认 `http://localhost:8080` 适用于同一台机器访问。
-3. 首次设置前不要将服务直接暴露到公网。可先设 `SMAIL_BIND_IP=127.0.0.1` 并本机访问或通过 SSH 隧道访问，然后启动：
+`.env` 可选；通常只在设置外部 HTTPS 地址、调整监听或固定镜像标签时创建。首次启动会生成或保存 `/data/secret.key`（`0600`）。老实例必须保留原 `SMAIL_SECRET_KEY`；若文件与环境变量不一致，停止启动而不改写密钥。
 
-   ```sh
-   docker compose up -d --build
-   docker compose ps
-   ```
-
-   若使用已发布的镜像，先在 `.env` 中把 `SMAIL_IMAGE` 设为对应镜像及固定标签，再运行 `docker compose pull smail && docker compose up -d --no-build`。
-4. 打开 `http://localhost:8080`，首次进入时设置管理员密码。完成初始化后再对外开放。`docker compose logs smail` 可查版本、监听地址和数据目录；不会打印密钥。
-
-镜像内的 `/app/smail healthcheck` 直接访问本机 HTTP 接口，不依赖 `curl`、Shell 或管理员会话。可用 `docker compose exec -T smail /app/smail healthcheck` 查看退出状态。
+健康检查可执行 `docker compose exec -T smail /app/smail healthcheck`。无法使用邮件找回密码时，使用 `docker compose exec smail /app/smail reset-password --username admin`；改用实际用户名。配合 `--password-stdin` 可从标准输入读取密码，避免将密码放进命令行参数。重置会注销全部会话，保留已生效的 TOTP。
 
 ## HTTPS 与反向代理
 
@@ -44,8 +35,11 @@ SMail 的容器同时提供 Web 界面和 API。容器以 UID/GID `65532:65532` 
 
 ## 备份与恢复
 
+- 优先使用设置页生成 `.smailbak`：它包含一致性 SQLite 快照、实例密钥和版本信息，由独立口令加密。备份口令不保存在服务器，遗失后无法解密。下载后应移到独立介质，但不要把口令与文件放在一起。
+- 定时备份用 UTC，每日或每周一按设置时间执行，同一日期至多一次；只清理超出保留数的定时备份。成功上传会先生成当前实例的保护备份，再写待恢复标记并优雅退出；容器在重启时完成替换。若没有自动重启策略，请手动启动容器。恢复后重新登录；如果用了显式的 `SMAIL_SECRET_KEY`，它必须与备份中的密钥匹配。
+
 - 备份完整的 `/data`，包括 SQLite 数据、缓存和尚未使用的上传。建议先停止 SMail，避免只复制主数据库而遗漏 WAL 或正在写入的文件。不要在备份期间执行 `docker compose down -v`。
-- 单独、加密备份 `SMAIL_SECRET_KEY`，不要把含密钥的 `.env` 和数据归档放在一起。恢复需要原密钥，否则已有邮箱凭据和 VAPID 密钥无法解密。
+- 手工归档包含 `/data/secret.key`，文件本身**未加密**，必须保护或另行加密。使用环境变量显式设置密钥时，请另外备份原配置，并避免把明文 `.env` 与归档放在一起。
 - 可在部署主机上用临时容器生成归档。以下命令用同一 UID 读取挂载，归档写到当前目录：
 
   ```sh
@@ -61,7 +55,7 @@ SMail 的容器同时提供 Web 界面和 API。容器以 UID/GID `65532:65532` 
 
 ## 升级与多架构构建
 
-升级前先做备份。预构建镜像通过更新 `.env` 的 `SMAIL_IMAGE` 固定到目标版本，执行 `docker compose pull smail && docker compose up -d --no-build`；源码部署则切换到目标源码后执行 `docker compose up -d --build`。容器启动时自动迁移数据库；如果新版本改了数据库结构，不要直接用旧二进制打开新数据库，必要时从升级前的备份恢复。
+升级前先做备份。预构建镜像通过更新 `.env` 的 `SMAIL_IMAGE` 固定到目标版本，执行 `docker compose pull smail && docker compose up -d --no-build`；源码部署则切换到目标源码后执行 `SMAIL_IMAGE=smail:local docker compose up -d --build`。容器启动时自动迁移数据库；如果新版本改了数据库结构，不要直接用旧二进制打开新数据库，必要时从升级前的备份恢复。
 
 版本可以用 `--build-arg VERSION=...` 注入，二进制和 OCI 标签使用同一值。发布构建可用 `make image VERSION=<版本> SOURCE=<源仓库地址>`；不指定版本时，`make image` 从带 Git 元数据的发布源码取得 `git describe`，没有元数据则使用 `dev`。直接运行 `docker build` 时，`.git` 不进入构建上下文，未显式传入 `VERSION` 就使用 `dev`。设置 `SOURCE`（Compose 用 `SMAIL_SOURCE`）可把默认的源占位标签替换成实际仓库地址。
 

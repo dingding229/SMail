@@ -14,14 +14,17 @@ WORKDIR /src
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
+ARG COMMIT
+ARG BUILD_TIME
 ENV CGO_ENABLED=0
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/ ./cmd/
+COPY CHANGELOG.md ./cmd/smail/changelog.md
 COPY internal/ ./internal/
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -buildvcs=false -trimpath \
-    -ldflags="-s -w -X main.version=$VERSION" -o /out/smail ./cmd/smail \
+    -ldflags="-s -w -X main.version=$VERSION -X main.commit=$COMMIT -X main.builtAt=$BUILD_TIME" -o /out/smail ./cmd/smail \
     && install -d -o 65532 -g 65532 -m 0700 /out/data
 
 FROM gcr.io/distroless/static-debian12:nonroot

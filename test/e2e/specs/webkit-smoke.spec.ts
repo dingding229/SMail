@@ -13,6 +13,7 @@ test('WebKit iPhone 登录、列表、阅读、发信与 manifest', async ({ pag
     await expect.poll(async () => { const r=await page.request.get(`${server.url}/api/v1/messages`,{params:{q:marker}}); return r.ok() && (await r.json()).items.some((m:{subject:string})=>m.subject.includes(marker)); }, { timeout: 30_000 }).toBe(true);
     expect((await page.request.post(`${server.url}/api/v1/auth/logout`,{headers:{'X-CSRF-Token':mailbox.csrf}})).status()).toBe(204);
     await page.goto('/login'); await page.waitForLoadState('networkidle');
+    await page.locator('#login-username').fill('admin');
     await page.locator('#login-password').fill(INITIAL_PASSWORD); await expect(page.locator('#login-password')).toHaveValue(INITIAL_PASSWORD);
     const login = page.waitForResponse((r) => r.url().endsWith('/api/v1/auth/login') && r.request().method() === 'POST');
     await page.locator('button[type="submit"]').click(); expect((await login).status()).toBe(200); await expect(page).toHaveURL(/\/inbox$/);

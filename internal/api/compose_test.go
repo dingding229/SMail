@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"smail/internal/account"
 	"smail/internal/auth"
@@ -45,9 +44,9 @@ func composeDependencies(t *testing.T, db *sqlite.DB) composeTestParts {
 
 func newComposeFixture(t *testing.T, db *sqlite.DB, dep composeTestParts, service *compose.Service, mail *MailOptions) *httpMailFixture {
 	t.Helper()
-	f := &httpMailFixture{Handler: New(auth.New(db, dep.cipher, dep.key, time.Hour), dep.catalog, dep.logger,
+	f := &httpMailFixture{Handler: New(fixtureAuth(t, db, dep.cipher, dep.key), dep.catalog, dep.logger,
 		Options{Accounts: dep.accounts, Compose: service, Mail: mail, WebDir: t.TempDir()})}
-	resp := f.call(t, "POST", "/api/v1/setup", `{"password":"fixture-admin-2026"}`, false, 200)
+	resp := f.call(t, "POST", "/api/v1/setup", fixtureSetup(`{"password":"fixture-admin-2026"}`), false, 200)
 	f.cookie = resp.Result().Cookies()[0]
 	var session auth.Session
 	mustMail(t, json.Unmarshal(resp.Body.Bytes(), &session))

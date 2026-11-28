@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,8 +15,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"smail/internal/about"
 	"smail/internal/account"
 	"smail/internal/auth"
+	"smail/internal/backup"
 	"smail/internal/compose"
 	"smail/internal/mailintel"
 	"smail/internal/oauth"
@@ -30,6 +33,11 @@ const (
 )
 
 type Options struct {
+	About          *about.Service
+	Backup         *backup.Service
+	Restart        func()
+	PasswordMailer PasswordMailer
+	WorkerContext  context.Context
 	Contacts       store.ContactRepository
 	Version        string
 	SecureCookie   bool
@@ -45,26 +53,34 @@ type Options struct {
 }
 
 type server struct {
-	contacts       store.ContactRepository
-	auth           *auth.Service
-	providers      *account.Catalog
-	accounts       *account.Service
-	oauth          *oauth.Service
-	mail           *mailEndpoints
-	compose        *compose.Service
-	realtime       *RealtimeOptions
-	language       *mailintel.Service
-	telegram       *telegram.Service
-	logger         *slog.Logger
-	secure         bool
-	trustedProxies []netip.Prefix
-	limiter        loginLimiter
+	about                                          *about.Service
+	backup                                         *backup.Service
+	restart                                        func()
+	passwordMailer                                 PasswordMailer
+	workerContext                                  context.Context
+	resetJobs                                      chan struct{}
+	contacts                                       store.ContactRepository
+	auth                                           *auth.Service
+	providers                                      *account.Catalog
+	accounts                                       *account.Service
+	oauth                                          *oauth.Service
+	mail                                           *mailEndpoints
+	compose                                        *compose.Service
+	realtime                                       *RealtimeOptions
+	language                                       *mailintel.Service
+	telegram                                       *telegram.Service
+	logger                                         *slog.Logger
+	secure                                         bool
+	trustedProxies                                 []netip.Prefix
+	limiter                                        loginLimiter
+	installLimiter, resetLimiter, resetUserLimiter loginLimiter
 }
 
 func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger, opts Options) http.Handler {
-	s := &server{contacts: opts.Contacts, auth: service, providers: providers, accounts: opts.Accounts, oauth: opts.OAuth, compose: opts.Compose, realtime: opts.Realtime, language: opts.Language, telegram: opts.Telegram, logger: logger, secure: opts.SecureCookie,
+	s := &server{about: opts.About, backup: opts.Backup, restart: opts.Restart, passwordMailer: opts.PasswordMailer, workerContext: opts.WorkerContext, resetJobs: make(chan struct{}, 1), contacts: opts.Contacts, auth: service, providers: providers, accounts: opts.Accounts, oauth: opts.OAuth, compose: opts.Compose, realtime: opts.Realtime, language: opts.Language, telegram: opts.Telegram, logger: logger, secure: opts.SecureCookie,
 		trustedProxies: append([]netip.Prefix(nil), opts.TrustedProxies...),
-		limiter:        loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
+		installLimiter: windowLimiter(10, 15*time.Minute), resetLimiter: windowLimiter(5, 15*time.Minute), resetUserLimiter: windowLimiter(5, 15*time.Minute),
+		limiter: loginLimiter{ips: make(map[string]*loginBucket), now: time.Now}}
 	r := chi.NewRouter()
 	r.Use(s.securityHeaders, s.observe)
 	r.Route("/api", func(r chi.Router) {
@@ -72,7 +88,11 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 		if opts.Compose != nil {
 			uploadLimit = opts.Compose.Uploads().MaxBytes() + (256 << 10)
 		}
-		r.Use(apiHeaderLimits(uploadLimit))
+		var backupLimit int64
+		if opts.Backup != nil {
+			backupLimit = opts.Backup.MaxBytes() + 8192
+		}
+		r.Use(apiHeaderLimits(uploadLimit, backupLimit))
 		r.NotFound(notFound)
 		r.MethodNotAllowed(methodNotAllowed)
 		r.Route("/v1", func(r chi.Router) {
@@ -100,16 +120,27 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 			if s.telegram != nil {
 				s.mountTelegram(r)
 			}
+			if s.backup != nil {
+				s.mountBackup(r)
+			}
+			if s.about != nil {
+				s.mountAbout(r)
+			}
 			r.Get("/health", health(opts.Version))
 			r.Get("/setup", s.setupStatus)
 			r.Post("/setup", s.setup)
 			r.Post("/auth/login", s.login)
+			r.Post("/login", s.login)
 			r.Get("/auth/session", s.protected(s.session))
 			r.Post("/auth/logout", s.protected(s.logout))
 			r.Put("/auth/password", s.protected(s.password))
 			r.Post("/auth/totp", s.protected(s.prepareTOTP))
 			r.Post("/auth/totp/enable", s.protected(s.enableTOTP))
 			r.Delete("/auth/totp", s.protected(s.disableTOTP))
+			r.Get("/settings/profile", s.protected(s.profile))
+			r.Put("/settings/profile", s.protected(s.saveProfile))
+			r.Post("/auth/password-reset/request", s.requestReset)
+			r.Post("/auth/password-reset/confirm", s.confirmReset)
 			r.Get("/providers", s.protected(s.listProviders))
 			r.Get("/providers/detect", s.protected(s.detectProvider))
 			r.Get("/accounts", s.protected(s.listAccounts))
@@ -126,12 +157,15 @@ func New(service *auth.Service, providers *account.Catalog, logger *slog.Logger,
 	return r
 }
 
-func apiHeaderLimits(uploadLimit int64) func(http.Handler) http.Handler {
+func apiHeaderLimits(uploadLimit int64, restoreLimit ...int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			limit := int64(maxBody)
 			if uploadLimit > 0 && r.Method == http.MethodPost && r.URL.Path == "/api/v1/uploads" {
 				limit = uploadLimit
+			}
+			if len(restoreLimit) == 1 && restoreLimit[0] > 0 && r.Method == http.MethodPost && r.URL.Path == "/api/v1/backups/restore" {
+				limit = restoreLimit[0]
 			}
 			if r.ContentLength > limit {
 				writeError(w, http.StatusRequestEntityTooLarge, "invalid_input", "请求体超过允许的大小")
@@ -199,6 +233,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, auth.ErrSession):
 		writeError(w, http.StatusUnauthorized, "unauthorized", err.Error())
+	case errors.Is(err, auth.ErrInstall):
+		writeError(w, 403, "install_key_invalid", err.Error())
+	case errors.Is(err, auth.ErrReset):
+		writeError(w, 400, "reset_code_invalid", err.Error())
+	case errors.Is(err, auth.ErrProfile):
+		writeError(w, 400, "invalid_input", err.Error())
+	case errors.Is(err, auth.ErrCurrentPassword):
+		writeError(w, http.StatusForbidden, "current_password_invalid", err.Error())
 	case errors.Is(err, auth.ErrCredentials):
 		writeError(w, http.StatusUnauthorized, "auth_failed", err.Error())
 	case errors.Is(err, auth.ErrPassword), errors.Is(err, account.ErrEmail):

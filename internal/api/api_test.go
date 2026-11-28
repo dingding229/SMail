@@ -43,7 +43,7 @@ func newTestAPIWithOAuth(t *testing.T, root string, oauthService *oauth.Service)
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return New(auth.New(db, cipher, key, time.Hour), catalog, logger, Options{SecureCookie: true, WebDir: root, OAuth: oauthService, Contacts: db,
+	return New(fixtureAuth(t, db, cipher, key), catalog, logger, Options{SecureCookie: true, WebDir: root, OAuth: oauthService, Contacts: db,
 		Accounts: account.NewService(db, cipher, catalog, transport.Dialer{}, Version, logger)})
 }
 
@@ -86,9 +86,9 @@ func TestAPIAuthFlow(t *testing.T) {
 	const password = `{"password":"test-password-1"}`
 	call("GET", "/setup", "", "", 200)
 	call("GET", "/providers", "", "", 401)
-	getSession(call("POST", "/setup", password, "", 200))
-	call("POST", "/setup", password, "", 409)
-	getSession(call("POST", "/auth/login", password, "", 200))
+	getSession(call("POST", "/setup", fixtureSetup(password), "", 200))
+	call("POST", "/setup", fixtureSetup(password), "", 409)
+	getSession(call("POST", "/auth/login", fixtureLogin(password), "", 200))
 	original := csrf
 	getSession(call("GET", "/auth/session", "", "", 200))
 	if csrf != original {
@@ -110,9 +110,9 @@ func TestAPIAuthFlow(t *testing.T) {
 	}
 	call("GET", "/auth/session", "", "", 401)
 	for i := 0; i < loginFailures; i++ {
-		call("POST", "/auth/login", `{"password":"wrong"}`, "", 401)
+		call("POST", "/auth/login", fixtureLogin(`{"password":"wrong"}`), "", 401)
 	}
-	w = call("POST", "/auth/login", `{"password":"wrong"}`, "", 429)
+	w = call("POST", "/auth/login", fixtureLogin(`{"password":"wrong"}`), "", 429)
 	if w.Header().Get("Retry-After") == "" {
 		t.Fatal("限流未返回重试时间")
 	}
@@ -199,3 +199,17 @@ func TestLoginLimiterWindow(t *testing.T) {
 		finish(false)
 	}
 }
+
+const fixtureInstallKey = "synthetic-install-key-for-tests"
+
+func fixtureAuth(t *testing.T, db *sqlite.DB, cipher *crypto.Cipher, key [32]byte) *auth.Service {
+	t.Helper()
+	if err := db.SaveInstallHash(context.Background(), auth.InstallDigest(fixtureInstallKey)); err != nil {
+		t.Fatal(err)
+	}
+	return auth.New(db, cipher, key, time.Hour)
+}
+func fixtureSetup(body string) string {
+	return `{"installKey":"` + fixtureInstallKey + `","username":"admin","email":"admin@example.invalid",` + strings.TrimPrefix(body, "{")
+}
+func fixtureLogin(body string) string { return `{"username":"admin",` + strings.TrimPrefix(body, "{") }

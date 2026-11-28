@@ -1,9 +1,12 @@
 import { test, expect, INITIAL_PASSWORD, NEXT_PASSWORD } from '../fixtures';
 import { openSettings } from '../settings';
 
-test('首次设置、退出、登录和修改密码', async ({ page }) => {
+test('首次设置、退出、登录和修改密码', async ({ page, server }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/setup$/);
+  await page.locator('#setup-install-key').fill(server.installKey);
+  await page.locator('#setup-username').fill('admin');
+  await page.locator('#setup-email').fill('owner@example.invalid');
   await page.locator('#setup-password').fill(INITIAL_PASSWORD);
   await page.locator('#setup-confirm').fill(INITIAL_PASSWORD);
   await page.locator('button[type="submit"]').click();
@@ -11,6 +14,7 @@ test('首次设置、退出、登录和修改密码', async ({ page }) => {
   await openSettings(page, 'security');
   await page.getByRole('button', { name: '退出登录' }).click();
   await expect(page).toHaveURL(/\/login$/);
+  await page.locator('#login-username').fill('admin');
   await page.locator('#login-password').fill(INITIAL_PASSWORD);
   await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/inbox$/);
@@ -22,6 +26,7 @@ test('首次设置、退出、登录和修改密码', async ({ page }) => {
   await expect(page.locator('.alert--success')).toBeVisible();
   await page.getByRole('button', { name: '退出登录' }).click();
   await expect(page).toHaveURL(/\/login$/);
+  await page.locator('#login-username').fill('admin');
   await page.locator('#login-password').fill(NEXT_PASSWORD);
   await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/inbox$/);
@@ -33,7 +38,8 @@ test('错误密码触发 429 和递减倒计时', async ({ page, authenticated }
   await page.getByRole('button', { name: '退出登录' }).click();
   await expect(page).toHaveURL(/\/login$/);
   for (let i = 0; i < 6; i++) {
-    await page.locator('#login-password').fill('wrong-e2e-password');
+    await page.locator('#login-username').fill('admin');
+  await page.locator('#login-password').fill('wrong-e2e-password');
     const response = page.waitForResponse((r) => r.url().endsWith('/api/v1/auth/login') && r.request().method() === 'POST');
     await page.locator('button[type="submit"]').click();
     expect((await response).status()).toBe(i < 5 ? 401 : 429);

@@ -14,9 +14,11 @@ import (
 	"syscall"
 	"time"
 
+	"smail/internal/about"
 	"smail/internal/account"
 	"smail/internal/api"
 	"smail/internal/auth"
+	"smail/internal/backup"
 	"smail/internal/compose"
 	"smail/internal/config"
 	"smail/internal/crypto"
@@ -38,8 +40,15 @@ var version = "dev"
 
 func main() {
 	if len(os.Args) > 1 {
+		if os.Args[1] == "reset-password" {
+			if err := resetPassword(os.Args[2:]); err != nil {
+				slog.Error("密码重置失败", "error", err)
+				os.Exit(1)
+			}
+			return
+		}
 		if len(os.Args) != 2 || os.Args[1] != "healthcheck" {
-			slog.Error("未知命令：用法为 smail [healthcheck]")
+			slog.Error("未知命令：用法为 smail [healthcheck|reset-password]")
 			os.Exit(1)
 		}
 		if err := healthcheck(os.Getenv("SMAIL_LISTEN")); err != nil {
@@ -68,6 +77,22 @@ func run() error {
 	if err := checkDataDir(cfg.DataDir); err != nil {
 		return err
 	}
+	restored, err := backup.ApplyPending(cfg)
+	if err != nil {
+		return err
+	}
+	if restored {
+		logger.Info("待恢复数据库与密钥已应用，旧会话已作废")
+	}
+	source, err := cfg.ResolveSecret()
+	if err != nil {
+		return err
+	}
+	logger.Info("实例密钥已就绪", "来源", source)
+	if !cfg.BaseURLExplicit {
+		logger.Info("使用默认访问地址；公网部署请设置 SMAIL_BASE_URL 为实际 HTTPS 地址")
+	}
+
 	repo, search, err := factory.Open(sigCtx, cfg.DBDriver, cfg.DBDSN)
 	if err != nil {
 		return errors.New("打开数据库失败；请检查数据库类型、文件权限和连接配置")
@@ -82,6 +107,37 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("初始化加密失败: %w", err)
 	}
+	aboutService, err := about.New(repo, cfg.UpdateRepo, cfg.UpdateCheck, about.Info{Version: version, Commit: commit, BuiltAt: builtAt, Changelog: about.Parse(changelog)})
+	if err != nil {
+		return err
+	}
+	authService := auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL)
+	installKey, err := authService.PrepareInstall(ctx, cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	if installKey != "" {
+		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Warn("首次安装：请用下列安装 Key 注册管理员，勿分享日志", "安装 Key", installKey)
+	}
+	backupRepo, ok := repo.(backup.Repository)
+	if !ok {
+		return errors.New("当前数据库不支持一致性备份")
+	}
+	backupService, err := backup.New(backupRepo, cfg, version)
+	if err != nil {
+		return err
+	}
+	backupCtx, cancelBackup := context.WithCancel(ctx)
+	backupDone := make(chan struct{})
+	go func() { defer close(backupDone); backupService.Run(backupCtx) }()
+	defer func() {
+		if !started {
+			cancelBackup()
+			<-backupDone
+		}
+	}()
+	restart := make(chan struct{}, 1)
+
 	providers, err := account.LoadProviders()
 	if err != nil {
 		return fmt.Errorf("加载服务商预设失败: %w", err)
@@ -182,7 +238,13 @@ func run() error {
 	defer cancelRequests()
 	srv := &http.Server{
 		BaseContext: func(net.Listener) context.Context { return requestCtx },
-		Handler: api.New(auth.New(repo, cipher, cfg.SecretKey, cfg.SessionTTL), providers, logger, api.Options{
+		Handler: api.New(authService, providers, logger, api.Options{
+			About: aboutService, PasswordMailer: accounts, WorkerContext: ctx, Backup: backupService, Restart: func() {
+				select {
+				case restart <- struct{}{}:
+				default:
+				}
+			},
 			Contacts:     repo,
 			Language:     language,
 			Telegram:     telegramService,
@@ -214,17 +276,20 @@ func run() error {
 		}
 	case <-sigCtx.Done():
 		stop()
+	case <-restart:
+		logger.Info("已收到恢复请求，服务将退出并等待容器重启")
 	}
 	logger.Info("SMail 正在关闭")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownLimit)
 	defer cancel()
 	stopWorkers := func(ctx context.Context) error {
 		cancelRuntime()
+		cancelBackup()
 		cancelPush()
 		cancelCleanup()
 		cancelTelegram()
 		err := manager.Stop(ctx)
-		for _, done := range []<-chan struct{}{pushDone, cleanupDone, telegramDone} {
+		for _, done := range []<-chan struct{}{pushDone, cleanupDone, telegramDone, backupDone} {
 			select {
 			case <-done:
 			case <-ctx.Done():

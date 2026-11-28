@@ -24,20 +24,27 @@ type loginLimiter struct {
 	ips       map[string]*loginBucket
 	now       func() time.Time
 	nextSweep time.Time
+	maximum   int
+	window    time.Duration
 }
 
 func (l *loginLimiter) begin(ip string) (finish func(failed bool), retry time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
+	maximum, window := l.maximum, l.window
+	if maximum <= 0 {
+		maximum = loginFailures
+		window = loginWindow
+	}
 	if !now.Before(l.nextSweep) {
 		for key, bucket := range l.ips {
-			bucket.expire(now)
+			bucket.expire(now, window)
 			if len(bucket.failures) == 0 && bucket.pending == 0 {
 				delete(l.ips, key)
 			}
 		}
-		l.nextSweep = now.Add(loginWindow)
+		l.nextSweep = now.Add(window)
 	}
 	b := l.ips[ip]
 	if b == nil {
@@ -47,10 +54,10 @@ func (l *loginLimiter) begin(ip string) (finish func(failed bool), retry time.Du
 		b = &loginBucket{}
 		l.ips[ip] = b
 	}
-	b.expire(now)
-	if len(b.failures)+b.pending >= loginFailures {
-		if len(b.failures) == loginFailures {
-			return nil, b.failures[0].Add(loginWindow).Sub(now)
+	b.expire(now, window)
+	if len(b.failures)+b.pending >= maximum {
+		if len(b.failures) == maximum {
+			return nil, b.failures[0].Add(window).Sub(now)
 		}
 		return nil, time.Second
 	}
@@ -68,8 +75,8 @@ func (l *loginLimiter) begin(ip string) (finish func(failed bool), retry time.Du
 	}, 0
 }
 
-func (b *loginBucket) expire(now time.Time) {
-	for len(b.failures) > 0 && !b.failures[0].Add(loginWindow).After(now) {
+func (b *loginBucket) expire(now time.Time, window time.Duration) {
+	for len(b.failures) > 0 && !b.failures[0].Add(window).After(now) {
 		b.failures = b.failures[1:]
 	}
 }
@@ -110,4 +117,16 @@ func clientIP(r *http.Request, trusted []netip.Prefix) string {
 		}
 	}
 	return peer.String()
+}
+
+func windowLimiter(maximum int, window time.Duration) loginLimiter {
+	return loginLimiter{ips: make(map[string]*loginBucket), now: time.Now, maximum: maximum, window: window}
+}
+func (l *loginLimiter) take(key string) bool {
+	finish, _ := l.begin(key)
+	if finish == nil {
+		return false
+	}
+	finish(true)
+	return true
 }

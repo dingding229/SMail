@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"smail/internal/auth"
 	"smail/internal/config"
@@ -24,7 +23,7 @@ func TestOAuthClientsAPI(t *testing.T) {
 	svc := oauth.New(config.Config{BaseURL: base, Gmail: config.OAuth{ClientID: "env-gmail", ClientSecret: "env-fixture-secret"}})
 	mustMail(t, svc.LoadClients(context.Background(), db, dep.cipher))
 	var logs bytes.Buffer
-	h := New(auth.New(db, dep.cipher, dep.key, time.Hour), dep.catalog, slog.New(slog.NewJSONHandler(&logs, nil)), Options{OAuth: svc, Accounts: dep.accounts})
+	h := New(fixtureAuth(t, db, dep.cipher, dep.key), dep.catalog, slog.New(slog.NewJSONHandler(&logs, nil)), Options{OAuth: svc, Accounts: dep.accounts})
 	const secret = "oauth-client-log-private"
 	var cookie *http.Cookie
 	var csrf string
@@ -55,7 +54,7 @@ func TestOAuthClientsAPI(t *testing.T) {
 		return w
 	}
 	call("GET", "/oauth/clients", "", "", "", false, 401)
-	w := call("POST", "/setup", `{"password":"fixture-test-password"}`, "", "", false, 200)
+	w := call("POST", "/setup", fixtureSetup(`{"password":"fixture-test-password"}`), "", "", false, 200)
 	cookie = w.Result().Cookies()[0]
 	var sess auth.Session
 	mustMail(t, json.Unmarshal(w.Body.Bytes(), &sess))

@@ -58,9 +58,9 @@ func newMailFixture(t *testing.T, db *sqlite.DB, sync MailSync, cache *mailview.
 	if control, ok := sync.(account.SyncControl); ok {
 		accounts.SetSyncControl(control)
 	}
-	f := &httpMailFixture{Handler: New(auth.New(db, cipher, key, time.Hour), providers, logger, Options{Accounts: accounts, WebDir: t.TempDir(),
+	f := &httpMailFixture{Handler: New(fixtureAuth(t, db, cipher, key), providers, logger, Options{Accounts: accounts, WebDir: t.TempDir(),
 		Mail: &MailOptions{Repo: db, Search: db, Sync: sync, Signer: signer, Cache: cache}}), signer: signer}
-	resp := f.call(t, "POST", "/api/v1/setup", `{"password":"test-admin-2026"}`, false, 200)
+	resp := f.call(t, "POST", "/api/v1/setup", fixtureSetup(`{"password":"test-admin-2026"}`), false, 200)
 	f.cookie = resp.Result().Cookies()[0]
 	var session auth.Session
 	mustMail(t, json.Unmarshal(resp.Body.Bytes(), &session))

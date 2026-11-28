@@ -217,7 +217,33 @@ export interface SessionData {
 
 export interface SetupStatus {
   initialized: boolean;
+  installKeyRequired?: boolean;
 }
+
+export interface SetupInput {
+  installKey: string;
+  username: string;
+  password: string;
+  email: string;
+}
+
+export type ResetIdentity = { username: string } | { email: string };
+
+export type PasswordResetConfirmInput = ResetIdentity & {
+  code: string;
+  newPassword: string;
+};
+
+export type Profile = components['schemas']['Profile'];
+export type ProfileUpdate = components['schemas']['ProfileUpdate'];
+export type BackupSchedule = components['schemas']['BackupSchedule'];
+export type BackupInfo = components['schemas']['BackupInfo'];
+export type BackupSettings = components['schemas']['BackupSettings'];
+export type BackupSettingsUpdate = components['schemas']['BackupSettingsUpdate'];
+export type BackupRestoreResult = components['schemas']['BackupRestoreResult'];
+export type AboutSettings = components['schemas']['AboutSettings'];
+export type AboutInfo = components['schemas']['AboutInfo'];
+export type AboutUpdate = components['schemas']['AboutUpdate'];
 
 export interface MessageListParams {
   accountId?: string;
@@ -269,6 +295,12 @@ export class ApiError extends Error {
     this.retryAfter = options?.retryAfter;
     this.testResult = options?.testResult;
   }
+}
+
+export function isCurrentPasswordInvalid(error: unknown): boolean {
+  return (
+    error instanceof ApiError && error.status === 403 && error.code === 'current_password_invalid'
+  );
 }
 
 let csrfTokenInMemory: string | null = null;
@@ -397,24 +429,41 @@ export const authApi = {
   getSetupStatus(): Promise<SetupStatus> {
     return apiRequest<SetupStatus>('/setup', { skipAuthRedirect: true });
   },
-  setup(password: string): Promise<SessionData> {
+  setup(input: SetupInput): Promise<SessionData> {
     return apiRequest<SessionData>('/setup', {
       method: 'POST',
-      body: { password },
+      body: input,
       skipAuthRedirect: true,
     });
   },
   getSession(): Promise<SessionData> {
     return apiRequest<SessionData>('/auth/session', { skipAuthRedirect: true });
   },
-  login(password: string, totpCode?: string): Promise<SessionData> {
-    const body: { password: string; totpCode?: string } = { password };
+  login(username: string, password: string, totpCode?: string): Promise<SessionData> {
+    const body: { username: string; password: string; totpCode?: string } = {
+      username: username.trim(),
+      password,
+    };
     if (totpCode && totpCode.trim().length > 0) {
       body.totpCode = totpCode.trim();
     }
     return apiRequest<SessionData>('/auth/login', {
       method: 'POST',
       body,
+      skipAuthRedirect: true,
+    });
+  },
+  requestPasswordReset(identity: ResetIdentity): Promise<void> {
+    return apiRequest<void>('/auth/password-reset/request', {
+      method: 'POST',
+      body: identity,
+      skipAuthRedirect: true,
+    });
+  },
+  confirmPasswordReset(input: PasswordResetConfirmInput): Promise<void> {
+    return apiRequest<void>('/auth/password-reset/confirm', {
+      method: 'POST',
+      body: input,
       skipAuthRedirect: true,
     });
   },
@@ -915,5 +964,163 @@ export const telegramWebAppApi = {
       `/telegram/webapp/messages/${encodeURIComponent(messageId)}/ai/summary?${sp.toString()}`,
       { method: 'POST', body: input },
     );
+  },
+};
+
+export const profileApi = {
+  get(): Promise<Profile> {
+    return apiRequest<Profile>('/settings/profile');
+  },
+  update(input: ProfileUpdate): Promise<Profile> {
+    return apiRequest<Profile>('/settings/profile', {
+      method: 'PUT',
+      body: input,
+    });
+  },
+};
+
+export const backupSettingsApi = {
+  get(): Promise<BackupSettings> {
+    return apiRequest<BackupSettings>('/settings/backup');
+  },
+  update(input: BackupSettingsUpdate): Promise<BackupSettings> {
+    return apiRequest<BackupSettings>('/settings/backup', {
+      method: 'PUT',
+      body: input,
+    });
+  },
+};
+
+export function buildRestoreFormData(input: {
+  currentPassword: string;
+  passphrase: string;
+  file: File;
+}): FormData {
+  const form = new FormData();
+  // 严格字段顺序：currentPassword、passphrase 在前，file 在后
+  form.append('currentPassword', input.currentPassword);
+  form.append('passphrase', input.passphrase);
+  form.append('file', input.file);
+  return form;
+}
+
+export const backupsApi = {
+  list(): Promise<BackupInfo[]> {
+    const headers: Record<string, string> = {};
+    if (csrfTokenInMemory) {
+      headers['X-CSRF-Token'] = csrfTokenInMemory;
+    }
+    return apiRequest<BackupInfo[]>('/backups', { headers });
+  },
+  create(): Promise<BackupInfo> {
+    return apiRequest<BackupInfo>('/backups', { method: 'POST' });
+  },
+  async download(name: string): Promise<Blob> {
+    const headers: Record<string, string> = {};
+    if (csrfTokenInMemory) {
+      headers['X-CSRF-Token'] = csrfTokenInMemory;
+    }
+    const response = await fetch(`${API_BASE}/backups/${encodeURIComponent(name)}/download`, {
+      method: 'GET',
+      credentials: 'include',
+      headers,
+    });
+    if (!response.ok) {
+      let errBody: Partial<ApiErrorBody> | null = null;
+      try {
+        errBody = (await response.json()) as Partial<ApiErrorBody>;
+      } catch {
+        errBody = null;
+      }
+      if (response.status === 401) {
+        csrfTokenInMemory = null;
+        unauthorizedHandler?.();
+      }
+      throw new ApiError(
+        response.status,
+        typeof errBody?.code === 'string' ? errBody.code : `http_${response.status}`,
+        typeof errBody?.message === 'string' ? errBody.message : messages.common.unknownError,
+        { details: errBody?.details },
+      );
+    }
+    return response.blob();
+  },
+  remove(name: string): Promise<void> {
+    return apiRequest<void>(`/backups/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+    });
+  },
+  restore(
+    input: { currentPassword: string; passphrase: string; file: File },
+    onProgress?: (percent: number) => void,
+  ): Promise<BackupRestoreResult> {
+    const form = buildRestoreFormData(input);
+    return new Promise<BackupRestoreResult>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/backups/restore`, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Accept', 'application/json');
+      if (csrfTokenInMemory) {
+        xhr.setRequestHeader('X-CSRF-Token', csrfTokenInMemory);
+      }
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && ev.total > 0) {
+          onProgress?.(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+        }
+      };
+      xhr.onload = () => {
+        let payload: unknown = null;
+        if (xhr.responseText) {
+          try {
+            payload = JSON.parse(xhr.responseText);
+          } catch {
+            payload = null;
+          }
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onProgress?.(100);
+          resolve(payload as BackupRestoreResult);
+          return;
+        }
+        if (xhr.status === 401) {
+          csrfTokenInMemory = null;
+          unauthorizedHandler?.();
+        }
+        const errBody = payload as Partial<ApiErrorBody> | null;
+        reject(
+          new ApiError(
+            xhr.status,
+            typeof errBody?.code === 'string' ? errBody.code : `http_${xhr.status}`,
+            typeof errBody?.message === 'string' ? errBody.message : messages.common.unknownError,
+            {
+              details: errBody?.details,
+              retryAfter: parseRetryAfter(xhr.getResponseHeader('Retry-After')),
+            },
+          ),
+        );
+      };
+      xhr.onerror = () => {
+        reject(new ApiError(0, 'network_error', '上传失败，请检查网络连接'));
+      };
+      xhr.send(form);
+    });
+  },
+};
+
+export const aboutApi = {
+  get(): Promise<AboutInfo> {
+    return apiRequest<AboutInfo>('/about', { skipAuthRedirect: true });
+  },
+  checkUpdate(): Promise<AboutUpdate> {
+    return apiRequest<AboutUpdate>('/about/update');
+  },
+  getSettings(): Promise<AboutSettings> {
+    return apiRequest<AboutSettings>('/settings/about');
+  },
+  updateSettings(input: AboutSettings): Promise<AboutSettings> {
+    return apiRequest<AboutSettings>('/settings/about', {
+      method: 'PUT',
+      body: input,
+    });
   },
 };

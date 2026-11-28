@@ -23,6 +23,10 @@ type OAuth struct{ ClientID, ClientSecret string }
 type Config struct {
 	Listen, DataDir, WebDir, DBDriver, DBDSN string
 	SecretKey                                [32]byte
+	SecretFromEnv, BaseURLExplicit           bool
+	UpdateRepo                               string
+	UpdateCheck                              bool
+	BackupUploadBytes                        int64
 	BaseURL                                  *url.URL
 	SessionTTL                               time.Duration
 	LogLevel                                 slog.Level
@@ -65,11 +69,26 @@ func load(env func(string) string) (Config, error) {
 	if n, e := strconv.Atoi(port); err != nil || e != nil || n < 0 || n > 65535 {
 		return c, errors.New("SMAIL_LISTEN 必须是有效的主机:端口")
 	}
-	key, err := DecodeKey(env("SMAIL_SECRET_KEY"))
-	if err != nil {
-		return c, err
+	if raw := env("SMAIL_SECRET_KEY"); raw != "" {
+		key, err := DecodeKey(raw)
+		if err != nil {
+			return c, err
+		}
+		c.SecretKey = key
+		c.SecretFromEnv = true
 	}
-	c.SecretKey = key
+	c.BaseURLExplicit = env("SMAIL_BASE_URL") != ""
+	c.UpdateRepo = get("SMAIL_UPDATE_REPO", "dingding229/SMail")
+	c.UpdateCheck, err = strconv.ParseBool(get("SMAIL_UPDATE_CHECK", "true"))
+	if err != nil {
+		return c, errors.New("SMAIL_UPDATE_CHECK 必须是布尔值")
+	}
+	limit, err := strconv.ParseInt(get("SMAIL_BACKUP_MAX_MIB", "2048"), 10, 64)
+	if err != nil || limit < 1 || limit > 16384 {
+		return c, errors.New("SMAIL_BACKUP_MAX_MIB 必须在 1–16384 之间")
+	}
+	c.BackupUploadBytes = limit << 20
+
 	switch c.DBDriver {
 	case "sqlite":
 		if c.DBDSN == "" {

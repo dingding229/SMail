@@ -1,0 +1,9 @@
+ALTER TABLE auth_state ADD COLUMN username TEXT NOT NULL COLLATE NOCASE DEFAULT 'admin';
+ALTER TABLE auth_state ADD COLUMN email TEXT NOT NULL DEFAULT '';
+ALTER TABLE auth_state ADD COLUMN notify_account_id TEXT NOT NULL DEFAULT '';
+CREATE TABLE install_key (id INTEGER PRIMARY KEY CHECK(id=1), digest BLOB NOT NULL CHECK(length(digest)=32));
+CREATE TABLE password_reset (
+ id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL,
+ digest BLOB NOT NULL CHECK(length(digest)=32), expires_at INTEGER NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 5)
+);

@@ -17,7 +17,6 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/go-chi/chi/v5"
 
-	"smail/internal/auth"
 	"smail/internal/mailview"
 )
 
@@ -86,7 +85,7 @@ func TestLogsDoNotExposeRequestAndUpstreamSecrets(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	db := testMailDB(t)
 	dep := composeDependencies(t, db)
-	service := auth.New(db, dep.cipher, dep.key, time.Hour)
+	service := fixtureAuth(t, db, dep.cipher, dep.key)
 	h := New(service, dep.catalog, logger, Options{Mail: &MailOptions{Signer: mailview.NewSigner(dep.key)}})
 	const pass = "fixture-private-password"
 	const token = "fixture-private-token"
@@ -108,8 +107,8 @@ func TestLogsDoNotExposeRequestAndUpstreamSecrets(t *testing.T) {
 			t.Fatalf("状态为 %d，预期 %d", w.Code, status)
 		}
 	}
-	call(h, "POST", "/api/v1/setup", `{"password":"fixture-initial-password"}`, 200)
-	call(h, "POST", "/api/v1/auth/login", `{"password":"`+pass+`"}`, 401)
+	call(h, "POST", "/api/v1/setup", fixtureSetup(`{"password":"fixture-initial-password"}`), 200)
+	call(h, "POST", "/api/v1/auth/login", fixtureLogin(`{"password":"`+pass+`"}`), 401)
 	call(h, "GET", mailview.ProxyPath+"?sig="+sig, "", 403)
 	call(h, "GET", "/api/v1/oauth/gmail/callback?code="+token, "", 302)
 	call(h, token, "/assets/"+body, "", 405)

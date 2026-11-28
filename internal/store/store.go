@@ -19,12 +19,19 @@ var (
 )
 
 type AuthState struct {
-	Revision          int64
-	PasswordHash      string
-	TOTP, PendingTOTP []byte
-	PendingOwner      [32]byte
-	PendingUntil      time.Time
-	LastTOTPStep      int64
+	Revision                         int64
+	PasswordHash                     string
+	Username, Email, NotifyAccountID string
+	TOTP, PendingTOTP                []byte
+	PendingOwner                     [32]byte
+	PendingUntil                     time.Time
+	LastTOTPStep                     int64
+}
+type PasswordReset struct {
+	Revision  int64
+	Digest    []byte
+	ExpiresAt time.Time
+	Attempts  int
 }
 type Session struct {
 	TokenHash            [32]byte
@@ -33,7 +40,13 @@ type Session struct {
 
 type AuthRepository interface {
 	AuthState(context.Context) (AuthState, error)
-	Initialize(context.Context, string, Session) error
+	Initialize(context.Context, AuthState, Session, []byte) error
+	InstallHash(context.Context) ([]byte, error)
+	SaveInstallHash(context.Context, []byte) error
+	CreatePasswordReset(context.Context, int64, []byte, time.Time) error
+	PasswordReset(context.Context) (PasswordReset, error)
+	FailPasswordReset(context.Context, []byte) error
+	ResetPassword(context.Context, int64, string, []byte, time.Time) error
 	// SaveAuth 校验版本和当前会话，并在同一事务内按需清除会话。
 	SaveAuth(context.Context, AuthState, Session, time.Time, SessionPolicy) error
 }

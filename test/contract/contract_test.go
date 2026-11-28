@@ -170,6 +170,8 @@ type app struct {
 	responses  [][]byte
 	ciphertext [][]byte
 	secret     [32]byte
+	installKey string
+	done       chan error
 }
 type session struct {
 	cookie *http.Cookie
@@ -179,6 +181,10 @@ type session struct {
 func start(t *testing.T) *app                         { return startWithLoopback(t, true) }
 func startWithLoopback(t *testing.T, allow bool) *app { return startConfigured(t, allow) }
 func startConfigured(t *testing.T, allow bool, extra ...string) *app {
+	t.Helper()
+	return startInDirectory(t, t.TempDir(), allow, extra...)
+}
+func startInDirectory(t *testing.T, dir string, allow bool, extra ...string) *app {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -190,26 +196,24 @@ func startConfigured(t *testing.T, allow bool, extra ...string) *app {
 	if _, err = rand.Read(key[:]); err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
 	cmd := exec.Command(binaryPath)
 	cmd.Env = append(os.Environ(), "SMAIL_LISTEN="+addr, "SMAIL_BASE_URL=http://"+addr, "SMAIL_DATA_DIR="+dir, "SMAIL_SECRET_KEY="+hex.EncodeToString(key[:]), "SMAIL_WEB_DIR="+filepath.Join(dir, "missing"), "SMAIL_DB_DSN="+filepath.Join(dir, "test.db"), fmt.Sprintf("SMAIL_ALLOW_LOOPBACK_MAIL=%t", allow))
 	cmd.Env = append(cmd.Env, extra...)
 	output := &lockedBuffer{}
 	cmd.Stdout = output
 	cmd.Stderr = output
-	a := &app{base: "http://" + addr, client: &http.Client{Timeout: 40 * time.Second}, dbPath: filepath.Join(dir, "test.db"), log: output, secret: key}
+	a := &app{base: "http://" + addr, client: &http.Client{Timeout: 40 * time.Second}, dbPath: filepath.Join(dir, "test.db"), log: output, secret: key, done: make(chan error, 1)}
 	if err = cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	go func() { a.done <- cmd.Wait(); close(a.done) }()
 	t.Cleanup(func() {
 		_ = cmd.Process.Signal(os.Interrupt)
-		done := make(chan error, 1)
-		go func() { done <- cmd.Wait() }()
 		select {
-		case <-done:
+		case <-a.done:
 		case <-time.After(5 * time.Second):
 			_ = cmd.Process.Kill()
-			<-done
+			<-a.done
 		}
 		a.assertCapturedSafe(t)
 	})
@@ -217,6 +221,10 @@ func startConfigured(t *testing.T, allow bool, extra ...string) *app {
 		resp, err := a.client.Get(a.base + "/api/v1/health")
 		if err == nil {
 			resp.Body.Close()
+			if key, err := os.ReadFile(filepath.Join(dir, "install-key.txt")); err == nil {
+				a.installKey = strings.TrimSpace(string(key))
+				sensitive = append(sensitive, a.installKey)
+			}
 			return a
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -292,7 +300,11 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 		t.Error("响应泄露测试 SMTP 密码")
 	}
 	if resp.StatusCode != want {
-		t.Fatalf("%s 状态码=%d, 期望=%d", key, resp.StatusCode, want)
+		var e struct {
+			Code string `json:"code"`
+		}
+		_ = json.Unmarshal(data, &e)
+		t.Fatalf("%s 状态码=%d，期望=%d，错误码=%s", key, resp.StatusCode, want, redact(e.Code))
 	}
 	if operation != "" {
 		covered[operation] = true
@@ -323,7 +335,7 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	} else if !valid {
 		t.Errorf("%s: 响应契约错误: %v", gap, redact(fmt.Sprint(issues)))
 	}
-	if len(data) > 0 && want != 204 && want != 202 && !(want == 200 && (strings.HasSuffix(req.URL.Path, "/raw") || strings.Contains(req.URL.Path, "/attachments/") || req.URL.Path == "/api/v1/proxy/image")) {
+	if len(data) > 0 && want != 204 && want != 202 && !(want == 200 && (strings.HasSuffix(req.URL.Path, "/raw") || strings.HasSuffix(req.URL.Path, "/download") || strings.Contains(req.URL.Path, "/attachments/") || req.URL.Path == "/api/v1/proxy/image")) {
 		media, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 		if err != nil || media != "application/json" {
 			t.Errorf("%s: Content-Type=%q", key, resp.Header.Get("Content-Type"))
@@ -376,7 +388,7 @@ func checkError(t *testing.T, b []byte, contentType string) {
 }
 func (a *app) setup(t *testing.T) *session {
 	t.Helper()
-	b, r := a.call(t, "POST", "/setup", `{"password":"`+password+`"}`, "application/json", nil, false, nil, 200, false)
+	b, r := a.call(t, "POST", "/setup", a.setupPayload(password), "application/json", nil, false, nil, 200, false)
 	var result struct {
 		CSRF string `json:"csrfToken"`
 	}
@@ -397,7 +409,7 @@ func (a *app) setup(t *testing.T) *session {
 }
 func (a *app) login(t *testing.T, pass, code string, want int) *session {
 	t.Helper()
-	b, r := a.call(t, "POST", "/auth/login", fmt.Sprintf(`{"password":%q,"totpCode":%q}`, pass, code), "application/json", nil, false, nil, want, false)
+	b, r := a.call(t, "POST", "/auth/login", fmt.Sprintf(`{"username":"AdMiN","password":%q,"totpCode":%q}`, pass, code), "application/json", nil, false, nil, want, false)
 	if want != 200 {
 		return nil
 	}
@@ -428,9 +440,9 @@ func TestSetupAndSession(t *testing.T) {
 	if !bytes.Contains(b, []byte(`"initialized":false`)) {
 		t.Fatal("首次 setup 状态错误")
 	}
-	a.call(t, "POST", "/setup", `{"password":"short"}`, "application/json", nil, false, nil, 400, true)
+	a.call(t, "POST", "/setup", a.setupPayload("short"), "application/json", nil, false, nil, 400, true)
 	s := a.setup(t)
-	a.call(t, "POST", "/setup", `{"password":"`+password+`"}`, "application/json", nil, false, nil, 409, false)
+	a.call(t, "POST", "/setup", a.setupPayload(password), "application/json", nil, false, nil, 409, false)
 	a.call(t, "GET", "/auth/session", "", "", nil, false, nil, 401, false)
 	a.call(t, "GET", "/auth/session", "", "", s, false, nil, 200, false)
 	a.call(t, "POST", "/auth/logout", "", "", s, false, nil, 403, false)
@@ -442,9 +454,9 @@ func TestLoginAndBody(t *testing.T) {
 	a.setup(t)
 	a.login(t, "wrong-password", "", 401)
 	a.login(t, password, "", 200)
-	a.call(t, "POST", "/auth/login", `{"password":"`+password+`"}`, "application/json", nil, false, map[string]string{"Sec-Fetch-Site": "cross-site"}, 403, false)
+	a.call(t, "POST", "/auth/login", `{"username":"admin","password":"`+password+`"}`, "application/json", nil, false, map[string]string{"Sec-Fetch-Site": "cross-site"}, 403, false)
 	a.call(t, "POST", "/auth/login", "password=secret-test-value", "text/plain", nil, false, nil, 400, true)
-	huge := `{"password":"` + strings.Repeat("x", (1<<20)+1) + `"}`
+	huge := `{"username":"admin","password":"` + strings.Repeat("x", (1<<20)+1) + `"}`
 	a.call(t, "POST", "/auth/login", huge, "application/json", nil, false, nil, 413, false)
 }
 func TestRateLimit(t *testing.T) {
@@ -453,7 +465,7 @@ func TestRateLimit(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		a.login(t, "wrong-password", "", 401)
 	}
-	_, r := a.call(t, "POST", "/auth/login", `{"password":"bad-password"}`, "application/json", nil, false, nil, 429, false)
+	_, r := a.call(t, "POST", "/auth/login", `{"username":"admin","password":"bad-password"}`, "application/json", nil, false, nil, 429, false)
 	if r.Header.Get("Retry-After") == "" {
 		t.Error("429 缺少 Retry-After")
 	}
@@ -462,7 +474,8 @@ func TestPassword(t *testing.T) {
 	a := start(t)
 	owner := a.setup(t)
 	other := a.login(t, password, "", 200)
-	jsonCall(t, a, "PUT", "/auth/password", `{"oldPassword":"bad-password","newPassword":"`+newPassword+`"}`, owner, true, 401)
+	assertCurrentPasswordError(t, jsonCall(t, a, "PUT", "/auth/password", `{"oldPassword":"bad-password","newPassword":"`+newPassword+`"}`, owner, true, 403))
+	jsonCall(t, a, "GET", "/auth/session", "", owner, false, 200)
 	jsonCall(t, a, "PUT", "/auth/password", `{"oldPassword":"`+password+`","newPassword":"`+newPassword+`"}`, owner, true, 204)
 	a.call(t, "GET", "/auth/session", "", "", other, false, nil, 401, false)
 	t.Log("修改密码后其他会话失效；当前会话保留")
@@ -510,6 +523,8 @@ func TestTOTP(t *testing.T) {
 	a.login(t, password, "", 401)
 	logged := a.login(t, password, next, 200)
 	a.login(t, password, next, 401)
+	assertCurrentPasswordError(t, jsonCall(t, a, "DELETE", "/auth/totp", `{"password":"bad-password"}`, logged, true, 403))
+	jsonCall(t, a, "GET", "/auth/session", "", logged, false, 200)
 	jsonCall(t, a, "DELETE", "/auth/totp", `{"password":"`+password+`"}`, logged, true, 204)
 }
 func TestStaticAndUnknownAPI(t *testing.T) {
@@ -554,5 +569,17 @@ func TestValidatorRejectsInvalid(t *testing.T) {
 				t.Errorf("校验器错误接受无效响应")
 			}
 		})
+	}
+}
+
+func (a *app) setupPayload(pass string) string {
+	return fmt.Sprintf(`{"installKey":%q,"username":"admin","password":%q,"email":"owner@example.invalid"}`, a.installKey, pass)
+}
+
+func assertCurrentPasswordError(t *testing.T, response []byte) {
+	t.Helper()
+	var detail struct{ Code, Message string }
+	if json.Unmarshal(response, &detail) != nil || detail.Code != "current_password_invalid" || detail.Message != "当前密码错误" {
+		t.Fatal("当前密码错误响应与契约不一致")
 	}
 }

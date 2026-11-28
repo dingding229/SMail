@@ -6,7 +6,10 @@
 | --- | --- | --- |
 | `SMAIL_LISTEN` | `:8080` | HTTP 监听地址，格式为 `主机:端口`。 |
 | `SMAIL_DATA_DIR` | `/data` | 持久化数据目录，运行用户需要写权限。 |
-| `SMAIL_SECRET_KEY` | 无，必填 | 32 字节密钥，以 Base64 或 64 位十六进制字符串提供。用 `openssl rand -hex 32` 生成。 |
+| `SMAIL_SECRET_KEY` | 自动生成，存入 `/data/secret.key` | 可显式提供 Base64 或 64 字符十六进制的 32 字节密钥。两处同时存在且不同则拒绝启动。已有数据库缺少文件时必须提供原密钥。 |
+| `SMAIL_BACKUP_MAX_MIB` | `2048` | 单个备份恢复上传上限（MiB），可设 `1`–`16384`。 |
+| `SMAIL_UPDATE_CHECK` | `true` | `false` 强制关闭外网更新检查，设置页不能重新启用；`true` 时由设置页开关决定。 |
+| `SMAIL_UPDATE_REPO` | `dingding229/SMail` | GitHub 更新来源，限 `owner/repo` 格式。 |
 | `SMAIL_DB_DRIVER` | `sqlite` | `sqlite` 或 `postgres`。PostgreSQL 入口已预留，但当前版本启动时会提示暂未实现。 |
 | `SMAIL_DB_DSN` | SQLite：`$SMAIL_DATA_DIR/smail.db` | SQLite 使用本地数据库文件路径（可为绝对或相对路径，不是 URI）。选择 `postgres` 时必填。 |
 | `SMAIL_BASE_URL` | `http://localhost:8080` | 浏览器访问的外部 HTTP(S) 源地址，不含子路径、查询参数或凭据。用于决定 Cookie 的 `Secure` 属性，并为 OAuth 回调提供基地址。HTTPS 反向代理部署时应填外部 HTTPS 地址。 |
@@ -179,3 +182,12 @@ scripts/remote.sh go 'go test -count=1 -v -run "^(TestBodyPhaseTimingsColdAndReu
 - `webAppAvailable` 表示 `SMAIL_BASE_URL` 是否已配置为 HTTPS，而非是否已绑定。`/tma/mail/{id}` 仅在 HTTPS 下收到 Bot 按钮；只有该页面可加载 Telegram 的官方 Web App 脚本，并允许 Telegram Web 嵌入。其他页面保持原 CSP。
 - TMA 前端将未经修改的 `Telegram.WebApp.initData` 和路径里的 `messageId` 发送到 `POST /api/v1/telegram/webapp/session`。返回 `ticket`、`expiresAt`，票据有效 15 分钟，只用于同一个 `messageId` 的详情、翻译和 AI 总结；不应存入本地持久存储、日志或分析事件。TMA 不使用主站登录 Cookie，也不会更改邮件已读状态。
 - TMA 详情默认拦截外部图片，可按次显式传 `allowRemoteImages=true`。附件直接使用返回的短时 `downloadUrl` 或 `inlineUrl`，不拼接主站下载路由、不自行附加票据。票据过期或解绑时用 `telegram_ticket_invalid` 提示重新开启或校验。设置、错误码和 TMA 请求契约见 `api/openapi.yaml`。
+
+
+### 单用户注册、找回与备份
+
+`/setup` 只允许一次安装，安装 Key 在数据卷和启动日志中提供。老实例自动迁移为用户名 `admin`，找回邮箱为空；资料设置需要当前密码。密码找回选择启用且有凭据的系统通知发信账户，未指定时按账户顺序尝试；找回邮箱和账户均可在资料页修改。验证码仅存带服务密钥的校验摘要，10 分钟有效，最多尝试 5 次。找回和本地重置保留 TOTP，并使旧会话失效。
+
+备份格式 `SMAILBK1` 使用 scrypt 派生口令私钥；仅存随机盐及 X25519 公钥，定时任务无需保存口令或解密密钥。每份文件使用新的临时公钥及随机 nonce 前缀，经 HKDF 派生 AES-256-GCM 密钥，按 1 MiB 分块鉴别并设置认证结束块。应用备份保留 SQLite 邮件数据、账户、凭据及持久设置；不包含附件文件缓存、临时上传、语言结果缓存、旧会话、待确认验证码及 Telegram 待发/按钮引用。恢复上传字段顺序为 `currentPassword`、`passphrase`（两者可互换）、`file`；下载和备份列表也必须提供 `X-CSRF-Token`。若当前实例尚未设备份口令，恢复前保护备份使用本次上传口令。
+
+更新检查仅在登录后访问 `/about/update` 时联网。成功结果缓存 6 小时，设置关闭后即不再访问外网。镜像构建把根目录 CHANGELOG 嵌入二进制；`/about` 返回结构化纯文本，发布镜像同时提供完整提交号、UTC 构建时间。

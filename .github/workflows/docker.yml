@@ -52,6 +52,19 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
 
+      - name: 生成构建信息
+        id: buildinfo
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            echo "version=$REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=main-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: 构建并推送（linux/amd64、linux/arm64）
         uses: docker/build-push-action@v6
         with:
@@ -61,7 +74,9 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
+            VERSION=${{ steps.buildinfo.outputs.version }}
+            COMMIT=${{ github.sha }}
+            BUILD_TIME=${{ steps.buildinfo.outputs.utc }}
             SOURCE=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

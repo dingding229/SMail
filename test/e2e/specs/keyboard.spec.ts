@@ -21,6 +21,7 @@ test('桌面仅键盘：登录、首封邮件、回复并发送',async({page,ser
     await expect.poll(async()=>{const r=await page.request.get(`${server.url}/api/v1/messages`,{params:{q:marker}});return r.ok()&&(await r.json()).items.some((m:{subject:string})=>m.subject.includes(marker));},{timeout:30_000}).toBe(true);
     expect((await page.request.post(`${server.url}/api/v1/auth/logout`,{headers:{'X-CSRF-Token':mailbox.csrf}})).status()).toBe(204);
     await page.goto('/login'); await page.waitForLoadState('networkidle'); await expect(page).toHaveURL(/\/login$/);
+    await tabTo(page,page.locator('#login-username'));await page.keyboard.type('admin');
     await tabTo(page,page.locator('#login-password'));await page.keyboard.type(INITIAL_PASSWORD);
     await tabTo(page,page.locator('button[type="submit"]'));await page.keyboard.press('Enter');await expect(page).toHaveURL(/\/inbox$/);
     await expect(page.locator('.mail-wrap').first()).toContainText(marker);

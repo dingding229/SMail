@@ -1,13 +1,16 @@
 services:
   smail:
-    image: ${SMAIL_IMAGE:-smail:local}
+    image: ${SMAIL_IMAGE:-dingding229/smail:latest}
     build:
       context: .
       args:
         VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-}
+        BUILD_TIME: ${BUILD_TIME:-}
         SOURCE: ${SMAIL_SOURCE:-urn:smail:source}
     env_file:
-      - .env
+      - path: .env
+        required: false
     ports:
       - "${SMAIL_BIND_IP:-0.0.0.0}:${SMAIL_HOST_PORT:-8080}:8080"
     volumes:

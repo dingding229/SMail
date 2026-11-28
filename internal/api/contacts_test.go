@@ -27,7 +27,7 @@ func TestContactsRouteValidation(t *testing.T) {
 		return w
 	}
 	call("GET", "/contacts?q=test", "", nil, 401)
-	cookie := call("POST", "/setup", `{"password":"fixture-test-password"}`, nil, 200).Result().Cookies()[0]
+	cookie := call("POST", "/setup", fixtureSetup(`{"password":"fixture-test-password"}`), nil, 200).Result().Cookies()[0]
 	for _, q := range []string{"", "?q=", "?q=x&q=y", "?q=%00", "?q=%ff", "?q=a&limit=0", "?q=a&limit=51", "?q=a&limit=x", "?q=" + url.QueryEscape(strings.Repeat("中", 101))} {
 		call("GET", "/contacts"+q, "", cookie, 400)
 	}

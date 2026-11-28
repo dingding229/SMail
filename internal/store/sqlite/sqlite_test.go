@@ -38,7 +38,7 @@ func TestMigrationsAndPragmas(t *testing.T) {
 	if mode != "wal" {
 		t.Fatalf("未启用 WAL：%s", mode)
 	}
-	for query, want := range map[string]int{"PRAGMA foreign_keys": 1, "PRAGMA busy_timeout": 5000, "PRAGMA synchronous": 1, "PRAGMA wal_autocheckpoint": 1000, "PRAGMA journal_size_limit": 8388608, "PRAGMA user_version": 12} {
+	for query, want := range map[string]int{"PRAGMA foreign_keys": 1, "PRAGMA busy_timeout": 5000, "PRAGMA synchronous": 1, "PRAGMA wal_autocheckpoint": 1000, "PRAGMA journal_size_limit": 8388608, "PRAGMA user_version": 13} {
 		var got int
 		requireOK(t, d.db.QueryRowContext(ctx, query).Scan(&got))
 		if got != want {
@@ -151,7 +151,9 @@ func TestAuthTransactions(t *testing.T) {
 	first := session(1)
 	invalid := session(9)
 	invalid.ExpiresAt = now
-	if err := d.Initialize(ctx, "mock-hash", invalid); !errors.Is(err, store.ErrInvalid) {
+	installHash := make([]byte, 32)
+	requireOK(t, d.SaveInstallHash(ctx, installHash))
+	if err := d.Initialize(ctx, store.AuthState{Username: "admin", PasswordHash: "mock-hash"}, invalid, installHash); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("无效会话未被拒绝：%v", err)
 	}
 	st, err := d.AuthState(ctx)
@@ -159,8 +161,8 @@ func TestAuthTransactions(t *testing.T) {
 	if st.Revision != 0 {
 		t.Fatal("会话创建失败时未回滚初始化")
 	}
-	requireOK(t, d.Initialize(ctx, "mock-hash", first))
-	if err := d.Initialize(ctx, "another-mock-hash", session(2)); !errors.Is(err, store.ErrConflict) {
+	requireOK(t, d.Initialize(ctx, store.AuthState{Username: "admin", PasswordHash: "mock-hash"}, first, installHash))
+	if err := d.Initialize(ctx, store.AuthState{Username: "admin", PasswordHash: "another-mock-hash"}, session(2), installHash); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("重复初始化未被拒绝：%v", err)
 	}
 	st, err = d.AuthState(ctx)

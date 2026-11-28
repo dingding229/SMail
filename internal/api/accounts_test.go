@@ -39,7 +39,7 @@ func TestAccountRoutesValidationAndCSRF(t *testing.T) {
 	}
 	const body = `{"email":"fixture@test.local","authType":"password","password":"dummy-fixture-only","imap":{"host":"127.1.2.3","port":993,"security":"tls"},"smtp":{"host":"169.254.169.254","port":465,"security":"tls"}}`
 	call("GET", "/accounts", "", "", 401)
-	call("POST", "/setup", `{"password":"fixture-admin-password"}`, "", 200)
+	call("POST", "/setup", fixtureSetup(`{"password":"fixture-admin-password"}`), "", 200)
 	call("POST", "/accounts/test", body, "", 403)
 	result := call("POST", "/accounts/test", body, csrf, 200)
 	if strings.Count(result, `"code":"connect_failed"`) != 2 || strings.Contains(result, "dummy-fixture-only") {

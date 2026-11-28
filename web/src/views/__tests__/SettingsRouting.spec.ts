@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { isSettingsSection, resolveSettingsRedirect, SETTINGS_SECTIONS } from '@/router';
 
-describe('设置页 9 模块路由与旧链接兼容跳转', () => {
-  it('校验 9 个合法设置模块标识', () => {
+describe('设置页 10 模块路由与旧链接兼容跳转', () => {
+  it('校验 10 个合法设置模块标识', () => {
     expect(SETTINGS_SECTIONS).toEqual([
       'appearance',
       'reading',
@@ -12,6 +12,7 @@ describe('设置页 9 模块路由与旧链接兼容跳转', () => {
       'telegram',
       'oauth',
       'security',
+      'backup',
       'about',
     ]);
     for (const s of SETTINGS_SECTIONS) {

@@ -23,9 +23,9 @@ import (
 
 func newRealtimeFixture(t *testing.T, db *sqlite.DB, dep composeTestParts, rt *RealtimeOptions, mail *MailOptions) *httpMailFixture {
 	t.Helper()
-	f := &httpMailFixture{Handler: New(auth.New(db, dep.cipher, dep.key, time.Hour), dep.catalog, dep.logger,
+	f := &httpMailFixture{Handler: New(fixtureAuth(t, db, dep.cipher, dep.key), dep.catalog, dep.logger,
 		Options{Accounts: dep.accounts, Realtime: rt, Mail: mail, WebDir: t.TempDir()})}
-	resp := f.call(t, "POST", "/api/v1/setup", `{"password":"realtime-fixture-admin"}`, false, 200)
+	resp := f.call(t, "POST", "/api/v1/setup", fixtureSetup(`{"password":"realtime-fixture-admin"}`), false, 200)
 	f.cookie = resp.Result().Cookies()[0]
 	var session auth.Session
 	mustMail(t, json.Unmarshal(resp.Body.Bytes(), &session))

@@ -30,7 +30,6 @@ func TestLoad(t *testing.T) {
 
 func TestValidation(t *testing.T) {
 	for _, tc := range []struct{ key, value, want string }{
-		{"SMAIL_SECRET_KEY", "", "openssl rand -hex 32"},
 		{"SMAIL_SECRET_KEY", "wrong", "SMAIL_SECRET_KEY"},
 		{"SMAIL_LISTEN", "8080", "SMAIL_LISTEN"},
 		{"SMAIL_DB_DRIVER", "postgres", "SMAIL_DB_DSN"},

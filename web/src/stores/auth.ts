@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { authApi, setCsrfToken, type SessionData } from '@/api/client';
+import { authApi, setCsrfToken, type SessionData, type SetupInput } from '@/api/client';
 
 export const useAuthStore = defineStore('auth', () => {
   const booted = ref(false);
@@ -43,14 +43,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function setup(password: string): Promise<void> {
-    const session = await authApi.setup(password);
+  async function setup(input: SetupInput): Promise<void> {
+    const session = await authApi.setup(input);
     applySession(session);
     booted.value = true;
   }
 
-  async function login(password: string, totpCode?: string): Promise<void> {
-    const session = await authApi.login(password, totpCode);
+  async function login(username: string, password: string, totpCode?: string): Promise<void> {
+    const session = await authApi.login(username, password, totpCode);
     applySession(session);
     booted.value = true;
   }

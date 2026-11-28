@@ -16,6 +16,7 @@ export const SETTINGS_SECTIONS = [
   'telegram',
   'oauth',
   'security',
+  'backup',
   'about',
 ] as const;
 
@@ -62,6 +63,12 @@ const routes: RouteRecordRaw[] = [
     path: '/login',
     name: 'login',
     component: () => import('@/views/LoginView.vue'),
+    meta: { public: true },
+  },
+  {
+    path: '/forgot-password',
+    name: 'forgot-password',
+    component: () => import('@/views/ForgotPasswordView.vue'),
     meta: { public: true },
   },
   {
@@ -132,7 +139,7 @@ router.beforeEach(async (to) => {
     return auth.authenticated ? { path: '/inbox' } : { path: '/login' };
   }
 
-  if (to.path === '/login') {
+  if (to.path === '/login' || to.path === '/forgot-password') {
     return auth.authenticated ? { path: '/inbox' } : true;
   }
 

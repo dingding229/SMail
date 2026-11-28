@@ -3,14 +3,17 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   ApiError,
-  healthApi,
+  isCurrentPasswordInvalid,
   pushApi,
   type HtmlDarkMode,
   type ListDensity,
   type OAuthClientInput,
 } from '@/api/client';
 import AppShell from '@/components/layout/AppShell.vue';
+import AboutSection from '@/components/settings/AboutSection.vue';
+import BackupSection from '@/components/settings/BackupSection.vue';
 import OAuthClientCard from '@/components/settings/OAuthClientCard.vue';
+import ProfileSection from '@/components/settings/ProfileSection.vue';
 import TelegramSection from '@/components/settings/TelegramSection.vue';
 import TranslationAISection from '@/components/settings/TranslationAISection.vue';
 import {
@@ -25,6 +28,7 @@ import {
 import type { IconName } from '@/components/ui/SIcon.vue';
 import { messages } from '@/i18n/zh-CN';
 import { isSettingsSection, type SettingsSection } from '@/router';
+import { useAboutStore } from '@/stores/about';
 import { useAccountsStore } from '@/stores/accounts';
 import { useAuthStore } from '@/stores/auth';
 import { useOAuthStore } from '@/stores/oauth';
@@ -65,8 +69,14 @@ const SECTIONS: SectionMeta[] = [
     icon: 'send',
   },
   { id: 'oauth', label: 'OAuth 应用', desc: 'Gmail 与 Outlook OAuth 客户端凭据', icon: 'key' },
-  { id: 'security', label: '安全', desc: '修改主密码、两步验证与退出登录', icon: 'shield' },
-  { id: 'about', label: '关于', desc: '版本信息、项目简介与部署文档', icon: 'info' },
+  {
+    id: 'security',
+    label: '安全',
+    desc: '账户资料、修改主密码、两步验证与退出登录',
+    icon: 'shield',
+  },
+  { id: 'backup', label: '备份', desc: '加密备份口令、定时备份与数据恢复', icon: 'archive' },
+  { id: 'about', label: '关于', desc: '版本信息、更新检查与更新日志', icon: 'info' },
 ];
 
 const route = useRoute();
@@ -75,6 +85,7 @@ const themeStore = useThemeStore();
 const preferencesStore = usePreferencesStore();
 const pwaStore = usePwaStore();
 const authStore = useAuthStore();
+const aboutStore = useAboutStore();
 const accountsStore = useAccountsStore();
 const oauthStore = useOAuthStore();
 const toastStore = useToastStore();
@@ -329,12 +340,14 @@ const oldPassword = ref('');
 const newPassword = ref('');
 const confirmPassword = ref('');
 const pwdError = ref('');
+const oldPasswordError = ref('');
 const pwdSuccess = ref('');
 const updatingPwd = ref(false);
 const loggingOut = ref(false);
 
 async function handleChangePassword(): Promise<void> {
   pwdError.value = '';
+  oldPasswordError.value = '';
   pwdSuccess.value = '';
 
   if (!oldPassword.value) {
@@ -359,7 +372,11 @@ async function handleChangePassword(): Promise<void> {
     pwdSuccess.value = messages.settings.passwordUpdated;
     toastStore.show(messages.settings.passwordUpdated, 'success');
   } catch (err) {
-    pwdError.value = err instanceof ApiError ? err.message : messages.common.unknownError;
+    if (isCurrentPasswordInvalid(err)) {
+      oldPasswordError.value = messages.settings.currentPasswordInvalid;
+    } else {
+      pwdError.value = err instanceof ApiError ? err.message : messages.common.unknownError;
+    }
   } finally {
     updatingPwd.value = false;
   }
@@ -377,20 +394,6 @@ async function handleLogout(): Promise<void> {
   }
 }
 
-// ---------- 关于 ----------
-const appVersion = ref('dev');
-
-async function loadHealthVersion(): Promise<void> {
-  try {
-    const res = await healthApi.get();
-    if (res.version) {
-      appVersion.value = res.version;
-    }
-  } catch {
-    // 保留默认显示
-  }
-}
-
 watch(
   activeSection,
   async (sec) => {
@@ -404,9 +407,7 @@ watch(
           block: 'start',
         });
       }
-    } else if (sec === 'about') {
-      void loadHealthVersion();
-    } else if (sec === 'sync' || sec === 'telegram') {
+    } else if (sec === 'sync' || sec === 'telegram' || sec === 'security') {
       void accountsStore.fetchAccounts();
     }
   },
@@ -417,6 +418,13 @@ onMounted(() => {
   window.addEventListener('resize', onResize);
   refreshPushSupport();
   void preferencesStore.loadFromServer();
+  // 在设置页内静默检查更新以展示侧栏「关于」红点，不打扰主界面
+  void (async () => {
+    const s = await aboutStore.fetchSettings();
+    if (s.updateCheck) {
+      await aboutStore.checkForUpdate(true);
+    }
+  })();
 });
 
 onBeforeUnmount(() => {
@@ -448,7 +456,15 @@ onBeforeUnmount(() => {
             <SIcon :name="sec.icon" :size="18" />
           </span>
           <span class="mobile-index-meta">
-            <span class="mobile-index-title">{{ sec.label }}</span>
+            <span class="mobile-index-title">
+              {{ sec.label }}
+              <span
+                v-if="sec.id === 'about' && aboutStore.updateAvailable"
+                class="nav-update-dot"
+                aria-label="有新版本"
+                data-testid="settings-about-update-dot-mobile"
+              />
+            </span>
             <span class="mobile-index-desc">{{ sec.desc }}</span>
           </span>
           <SIcon name="chevron-right" :size="16" class="mobile-index-arrow" />
@@ -468,6 +484,12 @@ onBeforeUnmount(() => {
         >
           <SIcon :name="sec.icon" :size="16" />
           <span>{{ sec.label }}</span>
+          <span
+            v-if="sec.id === 'about' && aboutStore.updateAvailable"
+            class="nav-update-dot"
+            aria-label="有新版本"
+            data-testid="settings-about-update-dot"
+          />
         </RouterLink>
       </aside>
 
@@ -790,7 +812,11 @@ onBeforeUnmount(() => {
         >
           <div class="card-header">
             <h2 class="card-title">{{ messages.settings.securityTitle }}</h2>
-            <p class="card-subtitle">管理主密码、两步验证与当前登录会话</p>
+            <p class="card-subtitle">管理账户资料、主密码、两步验证与当前登录会话</p>
+          </div>
+
+          <div class="card-body card-body--divider">
+            <ProfileSection />
           </div>
 
           <div class="card-body card-body--divider">
@@ -813,6 +839,8 @@ onBeforeUnmount(() => {
                   :label="messages.settings.oldPasswordLabel"
                   :placeholder="messages.settings.oldPasswordPlaceholder"
                   autocomplete="current-password"
+                  :error="oldPasswordError"
+                  @update:model-value="oldPasswordError = ''"
                   required
                 />
                 <SPasswordInput
@@ -872,50 +900,11 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <!-- 7. 关于 -->
-        <section
-          v-else-if="activeSection === 'about'"
-          class="card"
-          data-testid="settings-section-about"
-          aria-label="关于 SMail"
-        >
-          <div class="card-header">
-            <h2 class="card-title">关于 SMail</h2>
-            <p class="card-subtitle">自托管多邮箱聚合 Web / PWA 客户端</p>
-          </div>
-          <div class="setting-row setting-row--divider">
-            <div class="setting-info">
-              <div class="setting-name">当前版本</div>
-              <div class="setting-desc">从后端健康检查接口读取的运行版本号</div>
-            </div>
-            <SBadge variant="brand" class="mono">{{ appVersion }}</SBadge>
-          </div>
-          <div class="setting-row setting-row--divider">
-            <div class="setting-info">
-              <div class="setting-name">项目简介</div>
-              <div class="setting-desc">
-                SMail 是一款面向个人自托管场景的多邮箱聚合客户端，支持 Gmail、Outlook、QQ、163
-                及标准 IMAP/SMTP 邮箱的统一收发、隐私拦截、验证码识别与 PWA 离线使用。
-              </div>
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-info">
-              <div class="setting-name">部署与配置文档</div>
-              <div class="setting-desc">
-                查看 HTTPS 反向代理、Web Push 与 OAuth 配置指南（DEPLOY.md）
-              </div>
-            </div>
-            <a
-              class="inline-link-btn"
-              href="https://github.com/smail-app/smail/blob/main/DEPLOY.md"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              查看部署文档 ↗
-            </a>
-          </div>
-        </section>
+        <!-- 7. 备份 -->
+        <BackupSection v-else-if="activeSection === 'backup'" />
+
+        <!-- 8. 关于 -->
+        <AboutSection v-else-if="activeSection === 'about'" />
       </div>
     </div>
   </AppShell>
@@ -970,6 +959,16 @@ onBeforeUnmount(() => {
   background: var(--color-brand-soft);
   color: var(--color-brand-text);
   font-weight: var(--weight-semibold);
+}
+
+.nav-update-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .settings-panel {

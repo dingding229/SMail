@@ -8,6 +8,7 @@ import LoginView from '@/views/LoginView.vue';
 const replaceMock = vi.fn();
 
 vi.mock('vue-router', () => ({
+  RouterLink: { template: '<a><slot /></a>' },
   useRouter: () => ({ replace: replaceMock }),
 }));
 
@@ -29,6 +30,7 @@ describe('LoginView', () => {
     );
 
     const wrapper = mount(LoginView);
+    await wrapper.find('#login-username').setValue('admin');
     await wrapper.find('#login-password').setValue('wrong-password');
     await wrapper.find('form').trigger('submit');
     await flushPromises();

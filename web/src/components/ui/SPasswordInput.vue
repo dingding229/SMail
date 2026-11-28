@@ -52,6 +52,7 @@ function onInput(event: Event): void {
         :required="required"
         :autocomplete="autocomplete"
         :aria-invalid="Boolean(error)"
+        :aria-describedby="error && id ? `${id}-error` : undefined"
         :class="['s-pwd-input', { 'is-error': Boolean(error) }]"
         @input="onInput"
       />
@@ -63,7 +64,9 @@ function onInput(event: Event): void {
         <SIcon :name="visible ? 'eye-off' : 'eye'" :size="16" />
       </SIconButton>
     </div>
-    <p v-if="error" class="s-field__error" role="alert">{{ error }}</p>
+    <p v-if="error" :id="id ? `${id}-error` : undefined" class="s-field__error" role="alert">
+      {{ error }}
+    </p>
     <p v-else-if="hint" class="s-field__hint">{{ hint }}</p>
   </div>
 </template>

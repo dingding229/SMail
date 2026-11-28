@@ -139,6 +139,21 @@ func (b *Bus) CloseSession(token string) {
 	delete(b.connections, key)
 }
 
+// RevokeSessions 立即断开旧会话的事件流，但保留事件总线给新登录使用。
+func (b *Bus) RevokeSessions() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.revokeSessions()
+}
+func (b *Bus) revokeSessions() {
+	for _, group := range b.connections {
+		for _, conn := range group {
+			close(conn.done)
+		}
+	}
+	clear(b.connections)
+}
+
 func (b *Bus) Close() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -150,12 +165,7 @@ func (b *Bus) Close() {
 		event.timer.Stop()
 	}
 	b.pending = nil
-	for _, group := range b.connections {
-		for _, conn := range group {
-			close(conn.done)
-		}
-	}
-	clear(b.connections)
+	b.revokeSessions()
 }
 
 type Stream struct {

@@ -10,10 +10,11 @@ BACKENDS=(); VOLUMES=()
 cleanup() {
   docker rm -f "$GO" "$NODE" "$PW" "$MAIL" "${BACKENDS[@]}" >/dev/null 2>&1 || true
   if [ ${#VOLUMES[@]} -gt 0 ]; then docker volume rm "${VOLUMES[@]}" >/dev/null 2>&1 || true; fi
+  if [ "$MODE" = --image ]; then docker image rm smail-t70-e2e:local >/dev/null 2>&1 || true; fi
   rm -rf -- "$RUN"
 }
 trap cleanup EXIT INT TERM
-mkdir -p "$ROOT/test/e2e/results" "$RUN/backend" "$RUN/web" "$RUN/e2e" "$RUN/keys"
+mkdir -p "$ROOT/test/e2e/results" "$RUN/backend" "$RUN/web" "$RUN/e2e" "$RUN/keys" "$RUN/install-keys"
 echo '=== 启动隔离临时邮局 ==='
 docker run -d --name "$MAIL" --network smail-test-net --tmpfs /var/mail/vhosts:rw,mode=0755 \
   -v "$ROOT/test/mailserver/certs:/certs:ro" -v "$ROOT/test/seed:/test/seed:ro" \
@@ -27,7 +28,7 @@ docker exec "$MAIL" python3 -c 'import imaplib,ssl; c=imaplib.IMAP4_SSL("127.0.0
 docker exec "$MAIL" python3 /test/seed/seed.py >/dev/null
 if [ "$MODE" = --image ]; then
   echo '=== 构建正式镜像 smail:e2e ==='
-  docker build -t smail:e2e .
+  docker build -t smail-t70-e2e:local .
 else
   echo '=== 在 Go 容器构建后端（隔离快照） ==='
   docker run --rm --name "$GO" -v "$ROOT:/src:ro" -v "$RUN:/work" \
@@ -43,7 +44,7 @@ run_browser() {
  docker run --rm --name "$PW" --network smail-test-net --ipc=private \
   -v "$ROOT/test/e2e:/src/e2e:ro" -v "$ROOT/test/seed:/seed:ro" -v "$ROOT/test/scripts:/tools:ro" -v "$RUN:/work" -v "$ROOT/test/e2e/results:/results" \
   -v smail-npm-cache:/root/.npm -e SMAIL_BINARY=/work/smail -e SMAIL_WEB_DIR=/work/web/dist \
-  -e SMAIL_E2E_RUN_ID="$ID" -e SMAIL_MAIL_DIRECT=1 -e SMAIL_MAIL_HOST="$MAIL" -e SMAIL_IMAGE_PREFIX="${PREFIX:-}" -e SMAIL_PROJECT_NAME="$project" -e SMAIL_E2E_GREP="${SMAIL_E2E_GREP:-}" \
+  -e SMAIL_E2E_RUN_ID="$ID" -e SMAIL_E2E_SMTP_HOST="$PW" -e SMAIL_MAIL_DIRECT=1 -e SMAIL_MAIL_HOST="$MAIL" -e SMAIL_IMAGE_PREFIX="${PREFIX:-}" -e SMAIL_PROJECT_NAME="$project" -e SMAIL_E2E_GREP="${SMAIL_E2E_GREP:-}" \
   mcr.microsoft.com/playwright:v1.49.1-noble bash -c 'cp -a /src/e2e/. /work/e2e/; rm -rf /work/e2e/results; cd /work/e2e; npm ci --no-audit --no-fund; args=(); if [ -n "$SMAIL_PROJECT_NAME" ]; then args+=("--project=$SMAIL_PROJECT_NAME"); fi; if [ -n "$SMAIL_E2E_GREP" ]; then args+=("--grep=$SMAIL_E2E_GREP"); fi; npm test -- "${args[@]}"'
 }
 if [ "$MODE" = --image ]; then
@@ -56,10 +57,12 @@ if [ "$MODE" = --image ]; then
       name="$PREFIX-$i"; volume="smail-e2e-data-$ID-$project-$i"; key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
       printf '%s' "$key" > "$RUN/keys/$i"; VOLUMES+=("$volume"); BACKENDS+=("$name")
       docker volume create "$volume" >/dev/null
-      docker run -d --name "$name" --network smail-test-net --read-only --user 65532:65532 \
+      docker run -d --name "$name" --network smail-test-net --restart=always --read-only --user 65532:65532 \
         --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
         -v "$volume:/data" -e SMAIL_SECRET_KEY="$key" -e SMAIL_ALLOW_LOOPBACK_MAIL=true \
-        -e SMAIL_BASE_URL="http://$name:8080" smail:e2e >/dev/null
+        -e SMAIL_UPDATE_CHECK=false -e SMAIL_BASE_URL="http://$name:8080" smail-t70-e2e:local >/dev/null
+      copied=0; for attempt in $(seq 1 60); do if docker cp "$name:/data/install-key.txt" "$RUN/install-keys/$i" >/dev/null 2>&1; then copied=1; break; fi; sleep 1; done
+      [ "$copied" = 1 ] || { echo "测试实例初始化文件未生成" >&2; exit 1; }
     done
     echo "=== 正式镜像：$project ==="
     if ! run_browser "$project"; then result=1; fi

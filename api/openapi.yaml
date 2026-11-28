@@ -54,43 +54,54 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [initialized]
+                required: [initialized, installKeyRequired]
                 properties:
                   initialized: { type: boolean }
+                  installKeyRequired: { type: boolean, const: true }
     post:
       tags: [auth]
       security: []
-      summary: 首次设置管理员密码（仅未初始化时可用，否则 409）
+      summary: 凭一次性安装 Key 设置管理员（仅未初始化时可用，否则 409）
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [password]
+              required: [installKey, username, password, email]
               properties:
-                password: { type: string, minLength: 8 }
+                installKey: { type: string, writeOnly: true }
+                username: { $ref: '#/components/schemas/Username' }
+                password: { type: string, minLength: 8, writeOnly: true }
+                email: { type: string, format: email }
       responses:
         '200': { $ref: '#/components/responses/Session' }
         '400': { $ref: '#/components/responses/Error' }
-        '403': { $ref: '#/components/responses/Error' }
+        '403':
+          description: install_key_invalid（安装 Key 无效）或 csrf_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
 
   /auth/login:
     post:
       tags: [auth]
       security: []
-      summary: 登录（失败限流，429）
+      summary: 用户名和密码登录（统一凭据错误，失败限流）
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [password]
+              required: [username, password]
               properties:
-                password: { type: string }
+                username: { type: string, description: 用户名不区分大小写 }
+                password: { type: string, writeOnly: true }
                 totpCode: { type: string, description: 开启 TOTP 后必填 }
       responses:
         '200': { $ref: '#/components/responses/Session' }
@@ -99,6 +110,74 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '413': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+
+  /login:
+    post:
+      tags: [auth]
+      security: []
+      summary: 用户名登录（/auth/login 的别名）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, description: 用户名不区分大小写 }
+                password: { type: string, writeOnly: true }
+                totpCode: { type: string, description: 开启 TOTP 后必填 }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /auth/password-reset/request:
+    post:
+      tags: [auth]
+      security: []
+      summary: 请求邮件验证码；无论账号是否匹配、是否可发送或已限流，均返回 202
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetIdentity' }
+      responses:
+        '202': { description: 请求已接收 }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+  /auth/password-reset/confirm:
+    post:
+      tags: [auth]
+      security: []
+      summary: 确认验证码并重置密码，注销全部会话，保留 TOTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ResetIdentity'
+                - type: object
+                  required: [code, newPassword]
+                  properties:
+                    code: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+                    newPassword: { type: string, minLength: 8, writeOnly: true }
+      responses:
+        '204': { description: 已修改密码 }
+        '400':
+          description: reset_code_invalid（错误、已过期或尝试次数耗尽）或 invalid_input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
 
   /auth/logout:
     post:
@@ -133,7 +212,13 @@ paths:
                 newPassword: { type: string, minLength: 8 }
       responses:
         '204': { description: No Content }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/CurrentPasswordForbidden' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
 
   /auth/totp:
     post:
@@ -163,6 +248,13 @@ paths:
                 password: { type: string }
       responses:
         '204': { description: No Content }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/CurrentPasswordForbidden' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
 
   /auth/totp/enable:
     post:
@@ -1592,6 +1684,454 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /settings/profile:
+    get:
+      tags: [system]
+      summary: 读取管理员资料和邮件找回能力
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '401':
+          description: unauthorized / auth_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      tags: [system]
+      summary: 验证当前密码后修改管理员资料
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileUpdate' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '400':
+          description: invalid_input / backup_invalid / backup_passphrase_invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: unauthorized（会话无效或已过期）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/CurrentPasswordForbidden' }
+        '409':
+          description: conflict / backup_busy / backup_key_mismatch / backup_schema_newer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: backup_too_large / invalid_input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: rate_limited
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /settings/backup:
+    get:
+      tags: [system]
+      summary: 读取备份设置
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupSettings' }
+        '401':
+          description: unauthorized / auth_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      tags: [system]
+      summary: 更新备份计划或口令
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupSettingsUpdate' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupSettings' }
+        '400':
+          description: invalid_input / backup_invalid / backup_passphrase_invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: unauthorized（会话无效或已过期）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/CurrentPasswordForbidden' }
+        '413':
+          description: backup_too_large / invalid_input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: rate_limited
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /backups:
+    get:
+      tags: [system]
+      summary: 列出本地加密备份
+      parameters:
+        - $ref: '#/components/parameters/BackupCSRF'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/BackupInfo' } }
+        '401':
+          description: unauthorized / auth_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: csrf_failed / update_check_disabled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [system]
+      summary: 从一致性快照生成加密备份
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupInfo' }
+        '400':
+          description: invalid_input / backup_invalid / backup_passphrase_invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: unauthorized / auth_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: csrf_failed / update_check_disabled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: conflict / backup_busy / backup_key_mismatch / backup_schema_newer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: backup_too_large / invalid_input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /backups/{name}/download:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [system]
+      summary: 下载指定加密备份
+      parameters:
+        - $ref: '#/components/parameters/BackupCSRF'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '206':
+          description: 部分下载
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '304': { description: 未修改 }
+        '400':
+          description: invalid_input / backup_invalid / backup_passphrase_invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: unauthorized / auth_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: csrf_failed / update_check_disabled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: not_found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '416': { description: Range 不可满足 }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /backups/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [system]
+      summary: 删除指定加密备份
+      responses:
+        '204':
+          description: OK
+        '400':
+          description: invalid_input / backup_invalid / backup_passphrase_invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: unauthorized / auth_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: csrf_failed / update_check_disabled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: not_found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: backup_too_large / invalid_input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /backups/restore:
+    post:
+      tags: [system]
+      summary: 上传加密备份；先提交 currentPassword 与 passphrase，再提交 file
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [currentPassword, passphrase, file]
+              properties:
+                currentPassword: { type: string, writeOnly: true }
+                passphrase: { type: string, writeOnly: true }
+                file: { type: string, format: binary }
+      responses:
+        '202':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupRestoreResult' }
+        '400':
+          description: invalid_input / backup_invalid / backup_passphrase_invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: unauthorized（会话无效或已过期）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/CurrentPasswordForbidden' }
+        '409':
+          description: conflict / backup_busy / backup_key_mismatch / backup_schema_newer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: backup_too_large / invalid_input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: rate_limited
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /about:
+    get:
+      tags: [system]
+      summary: 读取构建版本与内置更新日志
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AboutInfo' }
+
+  /about/update:
+    get:
+      tags: [system]
+      summary: 检查 GitHub 更新并缓存成功结果 6 小时
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AboutUpdate' }
+        '401':
+          description: unauthorized / auth_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: csrf_failed / update_check_disabled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: update_check_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504':
+          description: update_check_timeout
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /settings/about:
+    get:
+      tags: [system]
+      summary: 读取更新检查的生效状态
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AboutSettings' }
+        '401':
+          description: unauthorized / auth_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      tags: [system]
+      summary: 设置更新检查；环境变量强制关闭优先
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AboutSettings' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AboutSettings' }
+        '400':
+          description: invalid_input / backup_invalid / backup_passphrase_invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: unauthorized / auth_failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: csrf_failed / update_check_disabled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: backup_too_large / invalid_input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          description: internal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1618,7 +2158,24 @@ components:
       schema: { type: string, minLength: 1, maxLength: 1024 }
       description: '只允许本路由中的邮件，15 分钟有效；不作主站认证凭据'
 
+    BackupCSRF:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+
   responses:
+    CurrentPasswordForbidden:
+      description: 当前密码错误（current_password_invalid），或 CSRF 验证失败（csrf_failed）；不注销会话
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  code: { type: string, enum: [current_password_invalid, csrf_failed] }
+
     Error:
       description: 错误
       content:
@@ -1637,6 +2194,115 @@ components:
               expiresAt: { type: string, format: date-time }
 
   schemas:
+    Username:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{3,32}$'
+    ResetIdentity:
+      type: object
+      oneOf:
+        - required: [username]
+          not: { required: [email] }
+        - required: [email]
+          not: { required: [username] }
+      properties:
+        username: { type: string }
+        email: { type: string }
+    Profile:
+      type: object
+      required: [username, email, resetAvailable]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        email: { type: string, description: 已迁移但未设置的老实例为空 }
+        notifyAccountId: { type: string }
+        resetAvailable: { type: boolean }
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      required: [username, email, currentPassword]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        email: { type: string, description: 空字符串表示清除 }
+        notifyAccountId: { type: string, description: 省略则保留；空字符串自动选择账户 }
+        currentPassword: { type: string, writeOnly: true }
+    BackupSchedule:
+      type: object
+      required: [enabled, interval, time, keep]
+      properties:
+        enabled: { type: boolean }
+        interval: { type: string, enum: [daily, weekly] }
+        time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: UTC 时间；每周计划在周一执行 }
+        keep: { type: integer, minimum: 1, maximum: 365 }
+    BackupInfo:
+      type: object
+      required: [name, size, createdAt, source]
+      properties:
+        name: { type: string }
+        size: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        source: { type: string, enum: [manual, scheduled, pre-restore] }
+    BackupSettings:
+      type: object
+      required: [passphraseSet, schedule]
+      properties:
+        passphraseSet: { type: boolean }
+        schedule: { $ref: '#/components/schemas/BackupSchedule' }
+        lastBackup: { $ref: '#/components/schemas/BackupInfo' }
+        lastError: { type: string }
+    BackupSettingsUpdate:
+      type: object
+      additionalProperties: false
+      dependentRequired:
+        passphrase: [currentPassword]
+      properties:
+        schedule: { $ref: '#/components/schemas/BackupSchedule' }
+        passphrase: { type: string, writeOnly: true, description: 至少 12 个字符；空字符串表示清除 }
+        currentPassword: { type: string, writeOnly: true }
+    BackupRestoreResult:
+      type: object
+      required: [restartRequired, preRestoreBackup]
+      properties:
+        restartRequired: { type: boolean, const: true }
+        preRestoreBackup: { $ref: '#/components/schemas/BackupInfo' }
+    AboutSettings:
+      type: object
+      additionalProperties: false
+      required: [updateCheck]
+      properties:
+        updateCheck: { type: boolean }
+    AboutInfo:
+      type: object
+      required: [version, commit, builtAt, changelog]
+      properties:
+        version: { type: string }
+        commit: { type: string, description: 开发构建可能为空 }
+        builtAt: { type: string, description: RFC3339 UTC；开发构建可能为空 }
+        changelog:
+          type: array
+          items:
+            type: object
+            required: [version, date, sections]
+            properties:
+              version: { type: string }
+              date: { type: string, description: ISO 日期；未发布时为空 }
+              sections:
+                type: array
+                items:
+                  type: object
+                  required: [title, items]
+                  properties:
+                    title: { type: string }
+                    items: { type: array, items: { type: string } }
+    AboutUpdate:
+      type: object
+      required: [checkedAt, updateAvailable]
+      properties:
+        checkedAt: { type: string, format: date-time }
+        latestVersion: { type: string }
+        latestCommit: { type: string }
+        releaseUrl: { type: string }
+        notes: { type: string, description: 纯文本；不得作为 HTML 渲染 }
+        updateAvailable: { type: boolean }
+
     Error:
       type: object
       required: [code, message]

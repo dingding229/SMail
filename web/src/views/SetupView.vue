@@ -1,39 +1,99 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError } from '@/api/client';
-import { SButton, SIcon, SPasswordInput } from '@/components/ui';
+import { SButton, SIcon, SInput, SPasswordInput } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
+
+const USERNAME_RE = /^[A-Za-z0-9._-]{3,32}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const router = useRouter();
 const authStore = useAuthStore();
 const toastStore = useToastStore();
 
+const installKey = ref('');
+const username = ref('');
 const password = ref('');
 const confirmPassword = ref('');
+const email = ref('');
 const submitting = ref(false);
 const errorMessage = ref('');
 
-async function handleSubmit(): Promise<void> {
-  errorMessage.value = '';
+const fieldErrors = reactive({
+  installKey: '',
+  username: '',
+  password: '',
+  confirmPassword: '',
+  email: '',
+});
+
+function clearFieldErrors(): void {
+  fieldErrors.installKey = '';
+  fieldErrors.username = '';
+  fieldErrors.password = '';
+  fieldErrors.confirmPassword = '';
+  fieldErrors.email = '';
+}
+
+function validate(): boolean {
+  clearFieldErrors();
+  let ok = true;
+
+  if (!installKey.value.trim()) {
+    fieldErrors.installKey = '请输入安装 Key';
+    ok = false;
+  }
+  if (!USERNAME_RE.test(username.value.trim())) {
+    fieldErrors.username = '用户名需为 3–32 位字母、数字或 . _ -';
+    ok = false;
+  }
   if (password.value.length < 8) {
-    errorMessage.value = messages.setup.passwordTooShort;
-    return;
+    fieldErrors.password = messages.setup.passwordTooShort;
+    ok = false;
   }
   if (password.value !== confirmPassword.value) {
-    errorMessage.value = messages.setup.passwordMismatch;
-    return;
+    fieldErrors.confirmPassword = messages.setup.passwordMismatch;
+    ok = false;
   }
+  if (!EMAIL_RE.test(email.value.trim())) {
+    fieldErrors.email = '请输入有效的找回邮箱地址';
+    ok = false;
+  }
+  return ok;
+}
+
+async function handleSubmit(): Promise<void> {
+  errorMessage.value = '';
+  if (!validate()) return;
 
   submitting.value = true;
   try {
-    await authStore.setup(password.value);
+    await authStore.setup({
+      installKey: installKey.value.trim(),
+      username: username.value.trim(),
+      password: password.value,
+      email: email.value.trim(),
+    });
     toastStore.show(messages.setup.successToast, 'success');
     await router.replace('/inbox');
   } catch (err) {
-    errorMessage.value = err instanceof ApiError ? err.message : messages.common.unknownError;
+    if (err instanceof ApiError) {
+      if (err.code === 'install_key_invalid') {
+        fieldErrors.installKey = err.message || '安装 Key 无效';
+      } else if (err.details) {
+        const d = err.details as Record<string, unknown>;
+        if (typeof d.installKey === 'string') fieldErrors.installKey = d.installKey;
+        if (typeof d.username === 'string') fieldErrors.username = d.username;
+        if (typeof d.password === 'string') fieldErrors.password = d.password;
+        if (typeof d.email === 'string') fieldErrors.email = d.email;
+      }
+      errorMessage.value = err.message;
+    } else {
+      errorMessage.value = messages.common.unknownError;
+    }
   } finally {
     submitting.value = false;
   }
@@ -52,27 +112,54 @@ async function handleSubmit(): Promise<void> {
     </header>
 
     <main class="auth-main">
-      <section class="auth-card">
+      <section class="auth-card" data-testid="setup-card">
         <div class="auth-header">
           <div class="auth-logo-lg" aria-hidden="true">
             <SIcon name="shield" :size="24" />
           </div>
           <h1>{{ messages.setup.title }}</h1>
-          <p>{{ messages.setup.subtitle }}</p>
+          <p>首次启动需凭安装 Key 创建管理员账号与找回邮箱</p>
         </div>
 
-        <div v-if="errorMessage" class="auth-alert" role="alert">
+        <div class="setup-tip" role="note" data-testid="setup-install-key-tip">
+          安装 Key 在首次启动时生成，可通过 <code>docker logs smail</code> 或数据卷中的
+          <code>install-key.txt</code> 查看。
+        </div>
+
+        <div v-if="errorMessage" class="auth-alert" role="alert" data-testid="setup-error">
           <SIcon name="alert" :size="16" />
           <span>{{ errorMessage }}</span>
         </div>
 
-        <form class="auth-form" @submit.prevent="handleSubmit">
+        <form class="auth-form" novalidate @submit.prevent="handleSubmit">
+          <SInput
+            id="setup-install-key"
+            v-model="installKey"
+            label="安装 Key"
+            placeholder="粘贴首次启动生成的一次性安装 Key"
+            :error="fieldErrors.installKey"
+            autocomplete="off"
+            mono
+            required
+          />
+
+          <SInput
+            id="setup-username"
+            v-model="username"
+            label="用户名"
+            placeholder="3–32 位字母、数字、. _ -"
+            :error="fieldErrors.username"
+            autocomplete="username"
+            required
+          />
+
           <SPasswordInput
             id="setup-password"
             v-model="password"
             :label="messages.setup.passwordLabel"
             :placeholder="messages.setup.passwordPlaceholder"
-            :hint="messages.setup.hint"
+            :hint="fieldErrors.password ? '' : messages.setup.hint"
+            :error="fieldErrors.password"
             autocomplete="new-password"
             required
           />
@@ -82,11 +169,30 @@ async function handleSubmit(): Promise<void> {
             v-model="confirmPassword"
             :label="messages.setup.confirmLabel"
             :placeholder="messages.setup.confirmPlaceholder"
+            :error="fieldErrors.confirmPassword"
             autocomplete="new-password"
             required
           />
 
-          <SButton type="submit" variant="primary" size="lg" block :loading="submitting">
+          <SInput
+            id="setup-email"
+            v-model="email"
+            label="找回邮箱"
+            type="email"
+            placeholder="用于接收重置密码验证码，如 you@example.com"
+            :error="fieldErrors.email"
+            autocomplete="email"
+            required
+          />
+
+          <SButton
+            type="submit"
+            variant="primary"
+            size="lg"
+            block
+            :loading="submitting"
+            data-testid="setup-submit-btn"
+          >
             {{ submitting ? messages.setup.submitting : messages.setup.submit }}
           </SButton>
         </form>
@@ -148,7 +254,7 @@ async function handleSubmit(): Promise<void> {
 
 .auth-card {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-xl);
@@ -158,7 +264,7 @@ async function handleSubmit(): Promise<void> {
 
 .auth-header {
   text-align: center;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .auth-logo-lg {
@@ -186,6 +292,27 @@ async function handleSubmit(): Promise<void> {
   color: var(--color-text-secondary);
 }
 
+.setup-tip {
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface-subtle);
+  border: 1px solid var(--color-border-subtle);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.setup-tip code {
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-primary);
+}
+
 .auth-alert {
   display: flex;
   align-items: center;
@@ -202,7 +329,7 @@ async function handleSubmit(): Promise<void> {
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .auth-footer {
