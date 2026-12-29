@@ -75,7 +75,6 @@ export const usePreferencesStore = defineStore('preferences', () => {
     readString(HTML_DARK_MODE_KEY, ['smart', 'original'] as const, 'smart'),
   );
   const swipeTipDismissed = ref<boolean>(readBool(SWIPE_TIP_KEY, false));
-  const loadedFromServer = ref(false);
 
   function applySettings(s: AppSettings): void {
     if (s.language === 'zh-CN' || s.language === 'en') {
@@ -124,7 +123,6 @@ export const usePreferencesStore = defineStore('preferences', () => {
     try {
       const s = await settingsApi.get();
       applySettings(s);
-      loadedFromServer.value = true;
     } catch {
       // 离线或未登录时保留本地缓存值
     }
@@ -224,7 +222,6 @@ export const usePreferencesStore = defineStore('preferences', () => {
     otpInNotifications,
     htmlDarkMode,
     swipeTipDismissed,
-    loadedFromServer,
     loadFromServer,
     syncPatch,
     setLanguage,

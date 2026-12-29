@@ -195,7 +195,7 @@ func TestInstallProfileAndResetLifecycle(t *testing.T) {
 	if _, _, err = s.Setup(ctx, "wrong", "fixture", testPassword, "owner@example.invalid"); !errors.Is(err, ErrInstall) {
 		t.Fatal("错误安装 Key 未拒绝")
 	}
-	_, token, err := s.Setup(ctx, key, "Fixture", testPassword, "owner@example.invalid")
+	_, _, err = s.Setup(ctx, key, "Fixture", testPassword, "owner@example.invalid")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestInstallProfileAndResetLifecycle(t *testing.T) {
 		t.Fatal("接受过期验证码")
 	}
 	// 会话的创建使用同一测试时钟，确保之后的失效不是由于自然到期。
-	_, token, err = s.Login(ctx, "fixture", testPassword, "")
+	_, token, err := s.Login(ctx, "fixture", testPassword, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,17 +15,6 @@ import (
 	"smail/internal/store"
 )
 
-func readLanguageBody[T any](w http.ResponseWriter, r *http.Request, dst **T) bool {
-	if !readJSONMode(w, r, dst, true) {
-		return false
-	}
-	if *dst == nil {
-		writeError(w, 400, "invalid_input", "请求体必须是一个 JSON 对象")
-		return false
-	}
-	return true
-}
-
 func (s *server) mountLanguage(r chi.Router) {
 	r.Get("/settings/translation", s.protected(s.getTranslationSettings))
 	r.Put("/settings/translation", s.protected(s.putTranslationSettings))
@@ -64,7 +53,7 @@ func (s *server) getTranslationSettings(w http.ResponseWriter, r *http.Request, 
 }
 func (s *server) putTranslationSettings(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
 	var in *settings.TranslationUpdate
-	if !readLanguageBody(w, r, &in) {
+	if !readJSONObject(w, r, &in, true) {
 		return
 	}
 	v, err := s.language.Settings().SaveTranslation(r.Context(), *in)
@@ -84,7 +73,7 @@ func (s *server) getAISettings(w http.ResponseWriter, r *http.Request, _ auth.Se
 }
 func (s *server) putAISettings(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
 	var in *settings.AIUpdate
-	if !readLanguageBody(w, r, &in) {
+	if !readJSONObject(w, r, &in, true) {
 		return
 	}
 	v, err := s.language.Settings().SaveAI(r.Context(), *in)
@@ -138,7 +127,7 @@ func (s *server) translateMail(w http.ResponseWriter, r *http.Request, expires t
 		// 与详情接口的 allowRemoteImages 对应；省略时按全局“拦截外部图片”设置。
 		AllowRemoteImages *bool `json:"allowRemoteImages"`
 	}
-	if !readLanguageBody(w, r, &in) {
+	if !readJSONObject(w, r, &in, true) {
 		return
 	}
 	if in.Target != "auto" {
@@ -202,7 +191,7 @@ type analysisRequest struct {
 func (s *server) analyzeMessage(w http.ResponseWriter, r *http.Request, summary bool) {
 	in := &analysisRequest{}
 	if r.ContentLength != 0 {
-		if !readLanguageBody(w, r, &in) {
+		if !readJSONObject(w, r, &in, true) {
 			return
 		}
 	}

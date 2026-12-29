@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -85,8 +86,15 @@ func (a *app) captureCipher(t *testing.T, id string) []byte {
 	a.assertCapturedSafe(t)
 	return b
 }
+func contractMailHost() string {
+	if host := os.Getenv("SMAIL_T54_MAIL_HOST"); host != "" {
+		return host
+	}
+	return "mail.smail.test"
+}
+
 func accountInput() map[string]any {
-	return map[string]any{"email": "alice@test.local", "label": "Alice", "color": "#3B82F6", "authType": "password", "username": "alice@test.local", "password": "testpass", "imap": map[string]any{"host": "mail.smail.test", "port": 993, "security": "tls", "skipTlsVerify": true}, "smtp": map[string]any{"host": "mail.smail.test", "port": 465, "security": "tls", "skipTlsVerify": true}}
+	return map[string]any{"email": "alice@test.local", "label": "Alice", "color": "#3B82F6", "authType": "password", "username": "alice@test.local", "password": "testpass", "imap": map[string]any{"host": contractMailHost(), "port": 993, "security": "tls", "skipTlsVerify": true}, "smtp": map[string]any{"host": contractMailHost(), "port": 465, "security": "tls", "skipTlsVerify": true}}
 }
 func bodyJSON(t *testing.T, v any) string {
 	t.Helper()
@@ -210,7 +218,7 @@ func TestProvidersAndAccounts(t *testing.T) {
 	a.call(t, "GET", "/accounts/not-found", "", "", s, false, nil, 404, false)
 	monitor := newPacketWatch(t)
 	defer monitor.Close()
-	target, err := net.ResolveIPAddr("ip4", "mail.smail.test")
+	target, err := net.ResolveIPAddr("ip4", contractMailHost())
 	if err != nil {
 		t.Fatal(err)
 	}

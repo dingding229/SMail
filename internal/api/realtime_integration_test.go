@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,13 @@ import (
 	"smail/internal/store"
 	mailsync "smail/internal/sync"
 )
+
+func sequence(t *testing.T, frame sseFrame) uint64 {
+	t.Helper()
+	id, err := strconv.ParseUint(frame.id, 10, 64)
+	mustMail(t, err)
+	return id
+}
 
 func TestSSEMailIntegration(t *testing.T) {
 	host := os.Getenv("SMAIL_MAIL_INTEGRATION_HOST")

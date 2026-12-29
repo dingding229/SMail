@@ -1,7 +1,6 @@
 export const messages = {
   app: {
     name: 'SMail',
-    tagline: '自托管多邮箱聚合应用',
     version: 'v0.1.0',
   },
   nav: {
@@ -28,7 +27,6 @@ export const messages = {
   },
   setup: {
     title: '初始化 SMail 管理员密码',
-    subtitle: '首次启动请设置主登录密码，之后可在系统设置中修改密码或开启两步验证',
     passwordLabel: '设置管理员密码（至少 8 位）',
     passwordPlaceholder: '请输入至少 8 位密码',
     confirmLabel: '确认管理员密码',
@@ -43,7 +41,6 @@ export const messages = {
   },
   login: {
     title: '欢迎回到 SMail',
-    subtitle: '输入管理员密码以解锁全部邮箱',
     passwordLabel: '管理员密码',
     passwordPlaceholder: '请输入管理员密码',
     totpLabel: 'TOTP 两步验证码',
@@ -56,7 +53,6 @@ export const messages = {
     rateLimitedTitle: '尝试次数过多',
     rateLimitedDesc: (sec: number) => `请等待 ${sec} 秒后重试`,
     lockedButton: (sec: number) => `暂时锁定（${sec}s）`,
-    passwordRequired: '请输入管理员密码',
     footerLeft: '单用户自托管实例 · 本地加密存储',
   },
   accounts: {
@@ -80,7 +76,6 @@ export const messages = {
     detecting: '正在识别…',
     detectedProvider: (name: string) => `已识别服务商：${name}`,
     customProvider: '未匹配预设服务商，请在高级设置中核对 IMAP / SMTP 参数',
-    oauthNotReady: 'OAuth 授权将在后续版本开放',
     helpLinkText: '查看开启 IMAP / 获取授权码说明 ↗',
     labelField: '账户备注名',
     displayNameField: '发件人显示名',
@@ -138,7 +133,6 @@ export const messages = {
     archive: '归档',
     delete: '删除',
     move: '移动',
-    loadMore: '加载更多',
     loadingMore: '正在加载更多…',
     emptyTitle: '这里还没有邮件',
     emptyDesc: '当前筛选条件下没有找到邮件。',
@@ -160,7 +154,6 @@ export const messages = {
     star: '星标',
     markUnread: '标为未读',
     move: '移动到…',
-    downloadRaw: '下载原文 (.eml)',
     viewThread: '查看完整会话',
     blockedImages: '已拦截外部图片以防止追踪，点击后通过安全代理加载。',
     showImages: '显示图片',
@@ -168,14 +161,11 @@ export const messages = {
     preview: '预览',
     download: '下载',
     threadTitle: (n: number) => `同会话邮件（${n} 封）`,
-    toLabel: '收件人：',
-    ccLabel: '抄送：',
     noSubject: '（无主题）',
   },
   settings: {
     title: '系统设置',
     intro: '配置界面外观、阅读行为与管理员登录安全。',
-    appearanceTitle: '外观与阅读',
     themeName: '界面主题',
     themeDesc: '可跟随操作系统自动切换，或手动锁定亮色 / 暗色模式。',
     themeSystem: '跟随系统',
@@ -203,15 +193,11 @@ export const messages = {
     loggedOutToast: '已安全退出登录',
   },
   placeholders: {
-    inboxTitle: '统一收件箱',
     messageTitle: '阅读邮件',
     composeTitle: '写新邮件',
-    composeEmptyTitle: '写信编辑器',
-    composeEmptyDesc: '收件人芯片、富文本编辑、附件与草稿保存将在 T-32 中接入。',
   },
   common: {
     cancel: '取消',
-    confirm: '确认',
     close: '关闭',
     showPassword: '显示密码',
     hidePassword: '隐藏密码',

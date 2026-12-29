@@ -6,9 +6,7 @@ import { SButton, SIcon, SInput, SPasswordInput } from '@/components/ui';
 import { messages } from '@/i18n/zh-CN';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
-
-const USERNAME_RE = /^[A-Za-z0-9._-]{3,32}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { isValidEmail, isValidUsername } from '@/utils/validation';
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -46,7 +44,7 @@ function validate(): boolean {
     fieldErrors.installKey = '请输入安装 Key';
     ok = false;
   }
-  if (!USERNAME_RE.test(username.value.trim())) {
+  if (!isValidUsername(username.value)) {
     fieldErrors.username = '用户名需为 3–32 位字母、数字或 . _ -';
     ok = false;
   }
@@ -58,7 +56,7 @@ function validate(): boolean {
     fieldErrors.confirmPassword = messages.setup.passwordMismatch;
     ok = false;
   }
-  if (!EMAIL_RE.test(email.value.trim())) {
+  if (!isValidEmail(email.value)) {
     fieldErrors.email = '请输入有效的找回邮箱地址';
     ok = false;
   }
@@ -206,90 +204,13 @@ async function handleSubmit(): Promise<void> {
   </div>
 </template>
 
+<style scoped src="@/styles/auth.css"></style>
+
 <style scoped>
 .auth-page {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background:
-    radial-gradient(circle at 18% 12%, var(--color-brand-soft) 0%, transparent 42%),
-    var(--color-bg-app);
-}
-
-.auth-topbar {
-  height: var(--topbar-height);
-  padding: 0 20px;
-  display: flex;
-  align-items: center;
-}
-
-.brand-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: var(--weight-bold);
-  font-size: var(--text-lg);
-  color: var(--color-text-primary);
-}
-
-.brand-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.32);
-}
-
-.auth-main {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px 16px 40px;
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 440px;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-md);
-  padding: 28px 28px 24px;
-}
-
-.auth-header {
-  text-align: center;
-  margin-bottom: 18px;
-}
-
-.auth-logo-lg {
-  width: 48px;
-  height: 48px;
-  border-radius: 13px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.32);
-  margin-bottom: 14px;
-}
-
-.auth-header h1 {
-  margin: 0 0 6px;
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-}
-
-.auth-header p {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
+  --auth-header-gap: 18px;
+  --auth-alert-align: center;
+  --auth-footer-gap: 18px;
 }
 
 .setup-tip {
@@ -311,41 +232,5 @@ async function handleSubmit(): Promise<void> {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-text-primary);
-}
-
-.auth-alert {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 16px;
-  border-radius: var(--radius-md);
-  background: var(--color-danger-soft);
-  border: 1px solid var(--color-danger-border);
-  color: var(--color-danger-text);
-  font-size: var(--text-sm);
-}
-
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.auth-footer {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--color-border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--text-xs);
-  color: var(--color-text-tertiary);
-}
-
-@media (max-width: 767px) {
-  .auth-card {
-    padding: 22px 18px 20px;
-  }
 }
 </style>

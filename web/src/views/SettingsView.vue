@@ -840,8 +840,8 @@ onBeforeUnmount(() => {
                   :placeholder="messages.settings.oldPasswordPlaceholder"
                   autocomplete="current-password"
                   :error="oldPasswordError"
-                  @update:model-value="oldPasswordError = ''"
                   required
+                  @update:model-value="oldPasswordError = ''"
                 />
                 <SPasswordInput
                   id="settings-new-password"

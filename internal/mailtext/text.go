@@ -41,6 +41,17 @@ func BytePrefix(s string, max int) string {
 	return s[:max]
 }
 
+// RunePrefix 按字符数量截断，不改写原字符串中的字节。
+func RunePrefix(s string, limit int) string {
+	for i := range s {
+		if limit == 0 {
+			return s[:i]
+		}
+		limit--
+	}
+	return s
+}
+
 func HTML(s string, budget int) string { return htmlText(s, budget, false) }
 
 // HTMLWithLinks 暴露可见锚点的绝对地址，仅作为数据，不访问它们。
@@ -133,33 +144,64 @@ func WebURL(s string) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil && strings.IndexFunc(s, unicode.IsSpace) < 0
 }
 
-// LegacyHTMLText 与早期生成详情纯文本的规则一致，用于辨别旧缓存的 HTML 派生字段。
+// LegacyHTMLText 用于辨别旧缓存的 HTML 派生字段。保留旧版空白与引用处理规则。
 func LegacyHTMLText(s string, budget int) string {
+	text, _ := legacyHTML(s, budget, true)
+	return text
+}
+
+// DisplayHTMLText 生成详情的纯文本后备字段，并检查全部 HTML 中的外部图片。
+func DisplayHTMLText(s string) (string, bool) { return legacyHTML(s, 0, false) }
+
+func legacyHTML(s string, budget int, bounded bool) (string, bool) {
 	z := html.NewTokenizer(strings.NewReader(s))
-	z.SetMaxBuf(256 << 10)
-	var out strings.Builder
+	if bounded {
+		z.SetMaxBuf(256 << 10)
+	}
+	var text strings.Builder
 	hidden := ""
-	for out.Len() < budget {
+	remote := false
+scan:
+	for !bounded || text.Len() < budget {
 		switch z.Next() {
 		case html.ErrorToken:
-			return BytePrefix(strings.TrimSpace(out.String()), budget)
+			break scan
 		case html.TextToken:
 			if hidden == "" {
-				out.Write(z.Text())
-				out.WriteByte(' ')
+				text.Write(z.Text())
+				text.WriteByte(' ')
 			}
 		case html.StartTagToken, html.SelfClosingTagToken:
-			name, _ := z.TagName()
-			if string(name) == "script" || string(name) == "style" {
-				hidden = string(name)
+			if bounded {
+				tag, _ := z.TagName()
+				if string(tag) == "script" || string(tag) == "style" {
+					hidden = string(tag)
+				}
+				continue
+			}
+			tag := z.Token()
+			switch tag.Data {
+			case "script", "style":
+				hidden = tag.Data
+			case "img":
+				for _, a := range tag.Attr {
+					if a.Key == "src" {
+						value := strings.ToLower(strings.TrimSpace(a.Val))
+						remote = remote || strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "//")
+					}
+				}
 			}
 		case html.EndTagToken:
-			if name, _ := z.TagName(); string(name) == hidden {
+			if tag, _ := z.TagName(); string(tag) == hidden {
 				hidden = ""
 			}
 		}
 	}
-	return BytePrefix(strings.TrimSpace(out.String()), budget)
+	result := strings.TrimSpace(text.String())
+	if bounded {
+		result = BytePrefix(result, budget)
+	}
+	return result, remote
 }
 
 // UnquotedSummary 处理旧摘要压缩掉换行后仍可辨认的转发边界。

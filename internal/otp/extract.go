@@ -57,11 +57,7 @@ func codeShape(s string) bool {
 	return hyphens <= 1 && length <= 8 && digits > 0 && (letters == 0 && length >= 4 || letters > 0 && (hyphens == 0 && length >= 4 && digits >= 2 || length >= 6))
 }
 
-// Extract 兼容纯文本调用；主题与各 MIME 正文独立评分，避免跨字段误配。
-func Extract(subject, text string, received time.Time) (*Otp, bool) {
-	return ExtractParts(subject, text, "", received)
-}
-
+// ExtractParts 对主题与各 MIME 正文独立评分，避免跨字段误配。
 func ExtractParts(subject, text, rawHTML string, received time.Time) (*Otp, bool) {
 	subject = Prefix(subject)
 	sources := []string{subject, mailtext.Unquoted(Prefix(text)), mailtext.Unquoted(mailtext.HTML(mailtext.BytePrefix(rawHTML, 128<<10), TextLimit))}

@@ -6,9 +6,7 @@ import { useAccountsStore } from '@/stores/accounts';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useToastStore } from '@/stores/toast';
 import { messages } from '@/i18n/zh-CN';
-
-const USERNAME_RE = /^[A-Za-z0-9._-]{3,32}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { isValidEmail, isValidUsername } from '@/utils/validation';
 
 const accountsStore = useAccountsStore();
 const preferencesStore = usePreferencesStore();
@@ -46,14 +44,14 @@ async function loadProfile(): Promise<void> {
 
 function openSaveConfirm(): void {
   formError.value = '';
-  if (!USERNAME_RE.test(username.value.trim())) {
+  if (!isValidUsername(username.value)) {
     formError.value = isEn.value
       ? 'Username must be 3–32 characters (letters, digits, . _ -)'
       : '用户名需为 3–32 位字母、数字或 . _ -';
     return;
   }
   const trimmedEmail = email.value.trim();
-  if (trimmedEmail && !EMAIL_RE.test(trimmedEmail)) {
+  if (trimmedEmail && !isValidEmail(trimmedEmail)) {
     formError.value = isEn.value ? 'Invalid recovery email address' : '请输入有效的找回邮箱地址';
     return;
   }
@@ -205,8 +203,8 @@ onMounted(async () => {
             placeholder="请输入当前主密码"
             autocomplete="current-password"
             :error="confirmPasswordError"
-            @update:model-value="confirmPasswordError = ''"
             required
+            @update:model-value="confirmPasswordError = ''"
           />
           <div class="dialog-actions">
             <SButton variant="secondary" size="sm" type="button" @click="confirmOpen = false">

@@ -23,7 +23,7 @@ function loadTsModule(relPath) {
 }
 
 const { BRAND_REGISTRY } = loadTsModule('src/brand/registry.ts');
-const { sanitizeSvg, svgToDataUri, buildMonogramSvg } = loadTsModule('src/brand/sanitizeSvg.ts');
+const { sanitizeSvg, buildMonogramSvg } = loadTsModule('src/brand/sanitizeSvg.ts');
 
 const logosJson = JSON.parse(
   readFileSync(path.join(webRoot, 'node_modules/@iconify-json/logos/icons.json'), 'utf8'),
@@ -32,6 +32,10 @@ const simpleJson = JSON.parse(
   readFileSync(path.join(webRoot, 'node_modules/@iconify-json/simple-icons/icons.json'), 'utf8'),
 );
 const lobehubDir = path.join(webRoot, 'node_modules/@lobehub/icons-static-svg/icons');
+
+function svgToDataUri(svg) {
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
 
 function isDarkHex(hex) {
   const clean = (hex || '').replace('#', '');

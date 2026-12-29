@@ -85,7 +85,7 @@ func (s *server) uploadError(w http.ResponseWriter, err error) {
 func (s *server) sendMail(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(115 * time.Second))
 	var in *compose.Input
-	if !readAccountBody(w, r, &in) {
+	if !readJSONObject(w, r, &in, false) {
 		return
 	}
 	result, err := s.compose.Send(r.Context(), *in)
@@ -105,7 +105,7 @@ func (s *server) updateDraft(w http.ResponseWriter, r *http.Request, _ auth.Sess
 func (s *server) saveDraft(w http.ResponseWriter, r *http.Request, id string, status int) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(65 * time.Second))
 	var in *compose.Input
-	if !readAccountBody(w, r, &in) {
+	if !readJSONObject(w, r, &in, false) {
 		return
 	}
 	draftID, err := s.compose.SaveDraft(r.Context(), *in, id)

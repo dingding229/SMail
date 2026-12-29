@@ -1,7 +1,7 @@
 # SMail UI 设计规范（v1.0）
 
 > 适用范围：SMail 自托管多邮箱聚合 Web 应用 / PWA（`web/` 前端工程）。  
-> CSS Token 源文件：[tokens.css](./tokens.css) · 交互原型入口：[prototype/index.html](./prototype/index.html)
+> CSS Token 源文件：[tokens.css](./tokens.css)
 
 ---
 

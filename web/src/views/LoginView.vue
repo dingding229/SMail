@@ -196,109 +196,13 @@ async function handleSubmit(): Promise<void> {
   </div>
 </template>
 
+<style scoped src="@/styles/auth.css"></style>
+
 <style scoped>
 .auth-page {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background:
-    radial-gradient(circle at 18% 12%, var(--color-brand-soft) 0%, transparent 42%),
-    var(--color-bg-app);
-}
-
-.auth-topbar {
-  height: var(--topbar-height);
-  padding: 0 20px;
-  display: flex;
-  align-items: center;
-}
-
-.brand-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: var(--weight-bold);
-  font-size: var(--text-lg);
-  color: var(--color-text-primary);
-}
-
-.brand-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.32);
-}
-
-.auth-main {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px 16px 40px;
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 420px;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-md);
-  padding: 28px 28px 24px;
-}
-
-.auth-header {
-  text-align: center;
-  margin-bottom: 22px;
-}
-
-.auth-logo-lg {
-  width: 48px;
-  height: 48px;
-  border-radius: 13px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.32);
-  margin-bottom: 14px;
-}
-
-.auth-header h1 {
-  margin: 0 0 6px;
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-}
-
-.auth-header p {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-}
-
-.auth-alert {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 16px;
-  border-radius: var(--radius-md);
-  background: var(--color-danger-soft);
-  border: 1px solid var(--color-danger-border);
-  color: var(--color-danger-text);
-  font-size: var(--text-sm);
-}
-
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  --auth-card-width: 420px;
+  --auth-header-gap: 22px;
+  --auth-form-gap: 16px;
 }
 
 .login-links-row {
@@ -337,21 +241,7 @@ async function handleSubmit(): Promise<void> {
   font-family: var(--font-mono);
 }
 
-.auth-footer {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--color-border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--text-xs);
-  color: var(--color-text-tertiary);
-}
-
 @media (max-width: 767px) {
-  .auth-card {
-    padding: 22px 18px 20px;
-  }
   .totp-toggle-btn,
   .forgot-link {
     min-height: var(--touch-target);

@@ -475,14 +475,14 @@ func testSSRFProxy(t *testing.T, a *app) {
 	t.Helper()
 	w := newPacketWatch(t)
 	defer w.Close()
-	ip, err := net.ResolveIPAddr("ip4", "mail.smail.test")
+	ip, err := net.ResolveIPAddr("ip4", contractMailHost())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		target string
 		ip     net.IP
-	}{{"http://127.0.0.1:24681/", net.ParseIP("127.0.0.1")}, {"http://169.254.169.254:24681/", net.ParseIP("169.254.169.254")}, {"http://mail.smail.test:24681/", ip.IP}, {"file:///etc/passwd", nil}} {
+	}{{"http://127.0.0.1:24681/", net.ParseIP("127.0.0.1")}, {"http://169.254.169.254:24681/", net.ParseIP("169.254.169.254")}, {"http://" + net.JoinHostPort(contractMailHost(), "24681") + "/", ip.IP}, {"file:///etc/passwd", nil}} {
 		t.Run("SSRF_"+tc.target, func(t *testing.T) {
 			before := w.count(tc.ip, 24681)
 			signed := signURL(a, "/api/v1/proxy/image", url.Values{"url": {tc.target}}, time.Now().Unix()+300)

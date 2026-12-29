@@ -213,3 +213,38 @@ func fixtureSetup(body string) string {
 	return `{"installKey":"` + fixtureInstallKey + `","username":"admin","email":"admin@example.invalid",` + strings.TrimPrefix(body, "{")
 }
 func fixtureLogin(body string) string { return `{"username":"admin",` + strings.TrimPrefix(body, "{") }
+
+func TestReadJSONObjectPolicies(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		strict, ok bool
+		message    string
+	}{
+		{"允许未知字段", `{"name":"示例","extra":true}`, false, true, ""},
+		{"严格模式拒绝未知字段", `{"name":"示例","extra":true}`, true, false, "请求体不是有效的单个 JSON 对象"},
+		{"严格模式接收已知字段", `{"name":"示例"}`, true, true, ""},
+		{"宽松模式拒绝 null", `null`, false, false, "请求体必须是一个 JSON 对象"},
+		{"严格模式拒绝 null", `null`, true, false, "请求体必须是一个 JSON 对象"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var target *struct {
+				Name string `json:"name"`
+			}
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+			r.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			if ok := readJSONObject(w, r, &target, tc.strict); ok != tc.ok {
+				t.Fatal("JSON 对象校验结果不符")
+			}
+			if tc.ok {
+				if target == nil || target.Name != "示例" {
+					t.Fatal("未解码预期对象")
+				}
+				return
+			}
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), tc.message) {
+				t.Fatal("原有状态码或错误文本发生变化")
+			}
+		})
+	}
+}

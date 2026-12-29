@@ -445,8 +445,8 @@ onBeforeUnmount(() => {
                 placeholder="验证管理员密码"
                 autocomplete="current-password"
                 :error="passphrasePasswordError"
-                @update:model-value="passphrasePasswordError = ''"
                 required
+                @update:model-value="passphrasePasswordError = ''"
               />
             </div>
             <div class="form-footer">

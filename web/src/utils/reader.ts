@@ -1,9 +1,9 @@
 import type { Address } from '@/api/client';
 
-export const FRAME_MIN_HEIGHT = 120;
-export const FRAME_MAX_HEIGHT = 40000;
+const FRAME_MIN_HEIGHT = 120;
+const FRAME_MAX_HEIGHT = 40000;
 
-export interface OverflowElementMetric {
+interface OverflowElementMetric {
   overflow: string;
   overflowY: string;
   scrollHeight: number;
@@ -11,7 +11,7 @@ export interface OverflowElementMetric {
   rectTop: number;
 }
 
-export interface FrameMeasureSnapshot {
+interface FrameMeasureSnapshot {
   docScrollHeight: number;
   bodyScrollHeight: number;
   bodyRectHeight: number;
@@ -299,7 +299,7 @@ export function createLruCache<K, V>(maxSize = 30) {
   };
 }
 
-export interface PlainTextToken {
+interface PlainTextToken {
   type: 'text' | 'link';
   text: string;
   href?: string;
@@ -355,7 +355,7 @@ export function tokenizePlainLine(line: string): PlainTextToken[] {
   return tokens;
 }
 
-export interface PlainTextBlock {
+interface PlainTextBlock {
   type: 'body' | 'quote';
   lines: string[];
 }
@@ -457,7 +457,7 @@ export function formatRecipientSummary(
 
 export type AttachmentKind = 'pdf' | 'image' | 'doc' | 'sheet' | 'archive' | 'other';
 
-export interface AttachmentKindMeta {
+interface AttachmentKindMeta {
   kind: AttachmentKind;
   label: string;
 }

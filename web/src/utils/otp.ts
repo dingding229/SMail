@@ -46,7 +46,7 @@ export async function copyOtpCode(
   return text;
 }
 
-export interface OtpCountdown {
+interface OtpCountdown {
   expired: boolean;
   remainingSeconds: number;
   label: string;

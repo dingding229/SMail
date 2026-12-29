@@ -76,7 +76,7 @@ func (s *server) getAccount(w http.ResponseWriter, r *http.Request, _ auth.Sessi
 
 func (s *server) testAccount(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
 	var body *account.Input
-	if !readAccountBody(w, r, &body) {
+	if !readJSONObject(w, r, &body, false) {
 		return
 	}
 	result, err := s.accounts.Test(r.Context(), *body)
@@ -89,7 +89,7 @@ func (s *server) testAccount(w http.ResponseWriter, r *http.Request, _ auth.Sess
 
 func (s *server) createAccount(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
 	var body *account.Input
-	if !readAccountBody(w, r, &body) {
+	if !readJSONObject(w, r, &body, false) {
 		return
 	}
 	a, result, err := s.accounts.Create(r.Context(), *body)
@@ -98,7 +98,7 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request, _ auth.Se
 
 func (s *server) updateAccount(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
 	var body *account.Patch
-	if !readAccountBody(w, r, &body) {
+	if !readJSONObject(w, r, &body, false) {
 		return
 	}
 	a, result, err := s.accounts.Update(r.Context(), chi.URLParam(r, "accountId"), *body)
@@ -119,17 +119,6 @@ func (s *server) syncAccount(w http.ResponseWriter, r *http.Request, _ auth.Sess
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
-}
-
-func readAccountBody[T any](w http.ResponseWriter, r *http.Request, dst **T) bool {
-	if !readJSON(w, r, dst) {
-		return false
-	}
-	if *dst == nil {
-		writeError(w, http.StatusBadRequest, "invalid_input", "请求体必须是一个 JSON 对象")
-		return false
-	}
-	return true
 }
 
 func (s *server) writeAccountChange(w http.ResponseWriter, r *http.Request, status int, a store.Account, result *account.TestResult, err error) {

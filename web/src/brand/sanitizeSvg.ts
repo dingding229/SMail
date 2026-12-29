@@ -128,10 +128,6 @@ export function sanitizeSvg(rawSvg: string, replaceFill?: string): string {
   return cleaned.replace(/\s+/g, ' ').replace(/>\s+</g, '><').trim();
 }
 
-export function svgToDataUri(svg: string): string {
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 /**
  * 兜底品牌图标：品牌色圆角底 + 白色居中首字母
  */

@@ -1,4 +1,4 @@
-export type SwRouteStrategy = 'network-only' | 'navigation-network-first' | 'static-cache-first';
+type SwRouteStrategy = 'network-only' | 'navigation-network-first' | 'static-cache-first';
 
 /**
  * 判断 Service Worker 对请求的路由策略：

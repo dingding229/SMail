@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -224,13 +223,6 @@ func TestSSEConnectionLimitHTTP(t *testing.T) {
 	if _, err := readSSE(first); err != io.EOF || ctx.Err() != nil {
 		t.Fatalf("同会话第六条未关闭最早连接：%v", err)
 	}
-}
-
-func sequence(t *testing.T, frame sseFrame) uint64 {
-	t.Helper()
-	id, err := strconv.ParseUint(frame.id, 10, 64)
-	mustMail(t, err)
-	return id
 }
 
 func TestReadingSettingsDefaultsForLegacyData(t *testing.T) {

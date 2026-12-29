@@ -8,10 +8,21 @@
 #   scripts/remote.sh node '<命令>'         # 同步后在 node 容器内执行（工作目录 /src/web）
 #   scripts/remote.sh sh  '<命令>'          # 同步后在服务器 /root/docker/SMail 下直接执行（docker compose 等）
 #   scripts/remote.sh fetch <路径>...       # 把服务器上的文件拉回本地同名路径（如 go mod tidy 后的 go.sum、测试报告）
+# 可选：SMAIL_REMOTE_NAMESPACE=smail-<唯一运行名> 使用独立目录和缓存卷，
+# 调用方应选择未使用的名称，并在验收后通过 sh 清理自己的资源。
 set -euo pipefail
 
 HOST="${SMAIL_REMOTE_HOST:-smail-test}"
 RDIR="/root/docker/SMail"
+CACHE_PREFIX=smail
+if [[ -n "${SMAIL_REMOTE_NAMESPACE:-}" ]]; then
+  if [[ ! "$SMAIL_REMOTE_NAMESPACE" =~ ^smail-[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+    echo '无效的远程运行命名空间' >&2
+    exit 2
+  fi
+  CACHE_PREFIX="$SMAIL_REMOTE_NAMESPACE"
+  RDIR="/tmp/$SMAIL_REMOTE_NAMESPACE"
+fi
 GO_IMAGE="golang:1.25-bookworm"
 NODE_IMAGE="node:22-bookworm-slim"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,30 +32,31 @@ sync() {
   # 需要彻底一致时用: scripts/remote.sh sync --clean
   tar -C "$ROOT" \
     --exclude=.git --exclude=node_modules --exclude=web/dist --exclude=tmp \
-    --exclude=.remote-data --exclude='*.db' --exclude='*.db-*' --exclude=.DS_Store \
+    --exclude=.code-review-graph --exclude=.env --exclude=./test/mailserver/certs \
+    --exclude=./test/e2e/results --exclude=.remote-data --exclude='*.db' --exclude='*.db-*' --exclude=.DS_Store \
     -czf - . | ssh "$HOST" "set -e; mkdir -p $RDIR; cd $RDIR; if [ '${1:-}' = --clean ]; then find . -mindepth 1 -maxdepth 1 ! -name .remote-data -exec rm -rf {} +; fi; tar -xzf - 2>/dev/null"
 }
 
 go_run() {
   sync
-  ssh "$HOST" "docker run --rm --name smail-build-go-\$\$ \
+  ssh "$HOST" "docker run --rm --name $CACHE_PREFIX-build-go-\$\$ \
     -v $RDIR:/src -w /src \
-    -v smail-gomod:/go/pkg/mod -v smail-gocache:/root/.cache/go-build \
+    -v $CACHE_PREFIX-gomod:/go/pkg/mod -v $CACHE_PREFIX-gocache:/root/.cache/go-build \
     -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org,direct \
     $GO_IMAGE bash -c $(printf %q "$1")"
 }
 
 node_run() {
   sync
-  ssh "$HOST" "docker run --rm --name smail-build-node-\$\$ \
+  ssh "$HOST" "docker run --rm --name $CACHE_PREFIX-build-node-\$\$ \
     -v $RDIR:/src -w /src/web \
-    -v smail-node-modules:/src/web/node_modules -v smail-npm-cache:/root/.npm \
+    -v $CACHE_PREFIX-node-modules:/src/web/node_modules -v $CACHE_PREFIX-npm-cache:/root/.npm \
     $NODE_IMAGE bash -c $(printf %q "$1")"
 }
 
 sh_run() {
   sync
-  ssh "$HOST" "cd $RDIR && bash -lc $(printf %q "$1")"
+  ssh "$HOST" "cd $RDIR && SMAIL_TEST_CACHE_PREFIX=$CACHE_PREFIX bash -lc $(printf %q "$1")"
 }
 
 fetch() {

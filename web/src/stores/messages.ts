@@ -474,7 +474,6 @@ export const useMessagesStore = defineStore('messages', () => {
     dismissLatestOtp,
     getCachedDetail,
     setCachedDetail,
-    invalidateDetail,
     prefetchAdjacent,
   };
 });

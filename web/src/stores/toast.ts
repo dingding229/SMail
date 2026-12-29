@@ -11,7 +11,7 @@ export interface ToastItem {
   onAction?: () => void;
 }
 
-export interface ToastOptions {
+interface ToastOptions {
   actionLabel?: string;
   onAction?: () => void;
 }

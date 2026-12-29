@@ -1,11 +1,6 @@
 import type { Address, MessageDetail } from '@/api/client';
 import { formatFullDateTime } from './date';
-
-const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
-
-export function isValidEmail(email: string): boolean {
-  return EMAIL_RE.test(email.trim());
-}
+import { isValidRecipientEmail } from './validation';
 
 /**
  * 解析单个或多个粘贴的邮件地址（支持 "显示名 <a@b.com>"、逗号/分号/换行分隔）
@@ -24,7 +19,7 @@ export function parseAddressInput(raw: string): { valid: Address[]; invalid: str
     if (angleMatch) {
       const name = (angleMatch[1] ?? '').trim();
       const address = (angleMatch[2] ?? '').trim();
-      if (isValidEmail(address)) {
+      if (isValidRecipientEmail(address)) {
         valid.push(name ? { name, address } : { address });
       } else {
         invalid.push(token);
@@ -32,7 +27,7 @@ export function parseAddressInput(raw: string): { valid: Address[]; invalid: str
       continue;
     }
 
-    if (isValidEmail(token)) {
+    if (isValidRecipientEmail(token)) {
       valid.push({ address: token });
     } else {
       invalid.push(token);

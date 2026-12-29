@@ -4,7 +4,7 @@ import { messages } from '@/i18n/zh-CN';
 import SIcon from './SIcon.vue';
 import SIconButton from './SIconButton.vue';
 
-export interface MenuItem {
+interface MenuItem {
   id: string;
   label: string;
   danger?: boolean;

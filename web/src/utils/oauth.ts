@@ -1,6 +1,6 @@
 import type { LocationQuery } from 'vue-router';
 
-export type OAuthProvider = 'gmail' | 'outlook';
+type OAuthProvider = 'gmail' | 'outlook';
 
 export interface OAuthCallbackInfo {
   status: 'success' | 'error';

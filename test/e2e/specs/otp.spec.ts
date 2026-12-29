@@ -3,13 +3,14 @@ import {openSettings} from '../settings';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const run=promisify(execFile);
-const shared='mail.smail.test';
-async function mail(...args:string[]) {return (await run('/tools/mail-helper.sh',args,{env:{...process.env,SMAIL_MAIL_HOST:shared}})).stdout.trim();}
+const mailHost = process.env.SMAIL_MAIL_HOST;
+async function mail(...args:string[]) {return (await run('/tools/mail-helper.sh',args,{env:process.env})).stdout.trim();}
 
-test('共享邮局验证码经 SSE 显示、复制与关闭提取',async({page,context,server,authenticated}, info)=>{
+test('临时邮局验证码经 SSE 显示、复制与关闭提取',async({page,context,server,authenticated}, info)=>{
+  if (!mailHost) throw new Error('缺少隔离测试邮局');
   info.setTimeout(120_000);
   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:server.url});
-  const account=await page.request.post(`${server.url}/api/v1/accounts`,{headers:{'X-CSRF-Token':authenticated.csrf},data:{email:'alice@test.local',label:'Alice',authType:'password',username:'alice@test.local',password:'testpass',imap:{host:shared,port:993,security:'tls',skipTlsVerify:true},smtp:{host:shared,port:465,security:'tls',skipTlsVerify:true}}});
+  const account=await page.request.post(`${server.url}/api/v1/accounts`,{headers:{'X-CSRF-Token':authenticated.csrf},data:{email:'alice@test.local',label:'Alice',authType:'password',username:'alice@test.local',password:'testpass',imap:{host:mailHost,port:993,security:'tls',skipTlsVerify:true},smtp:{host:mailHost,port:465,security:'tls',skipTlsVerify:true}}});
   expect(account.status()).toBe(201); const {id}=await account.json();
   await expect.poll(async()=>{const r=await page.request.get(`${server.url}/api/v1/accounts/${id}`);return r.ok()&&!!(await r.json()).lastSyncAt;},{timeout:60000}).toBe(true);
   await page.addInitScript(() => {
@@ -29,7 +30,7 @@ test('共享邮局验证码经 SSE 显示、复制与关闭提取',async({page,c
   await page.goto('/inbox'); await expect.poll(()=>connected,{timeout:15000}).toBe(true);
   const markers:string[]=[];
   try {
-    const zh=await mail('send-otp-zh'); markers.push(zh); console.log(`T59_OWNED_MARKER=${zh}`);
+    const zh=await mail('send-otp-zh'); markers.push(zh);
     const row=page.locator('.mail-wrap').filter({hasText:zh}); await expect(row).toBeVisible({timeout:30000});
     await expect(row.getByTestId('list-otp-badge')).toContainText('482913',{timeout:30000});
     const result=await page.request.get(`${server.url}/api/v1/messages`,{params:{q:zh}}); const message=(await result.json()).items.find((m:{subject:string})=>m.subject.includes(zh));
@@ -39,7 +40,7 @@ test('共享邮局验证码经 SSE 显示、复制与关闭提取',async({page,c
     await row.locator('[role=option]').click(); const card=page.getByTestId('reader-otp-card'); await expect(card).toContainText('482913');
     await card.getByRole('button',{name:/复制/}).click(); expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('482913');
     await page.goto('/inbox'); await expect(bar).toBeVisible(); await bar.getByRole('button',{name:'关闭验证码条'}).click(); await page.reload(); await expect(bar).toHaveCount(0);
-    const g=await mail('send-otp-g'); markers.push(g); console.log(`T59_OWNED_MARKER=${g}`); const grow=page.locator('.mail-wrap').filter({hasText:g}); await expect(grow).toBeVisible({timeout:30000}); await expect(grow.getByTestId('list-otp-badge')).toContainText('G-482913',{timeout:30000});
+    const g=await mail('send-otp-g'); markers.push(g); const grow=page.locator('.mail-wrap').filter({hasText:g}); await expect(grow).toBeVisible({timeout:30000}); await expect(grow.getByTestId('list-otp-badge')).toContainText('G-482913',{timeout:30000});
     await grow.getByRole('button',{name:'验证码 482913，复制'}).click(); expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('482913');
     await openSettings(page,'reading'); await page.locator('.setting-row').filter({hasText:'验证码识别与一键复制'}).locator('label.s-switch').click({timeout:10000});
     await page.goto('/inbox'); await expect(page.getByTestId('list-otp-badge')).toHaveCount(0); await expect(bar).toHaveCount(0);

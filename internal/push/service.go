@@ -22,6 +22,7 @@ import (
 	webpush "github.com/SherClockHolmes/webpush-go"
 
 	"smail/internal/crypto"
+	"smail/internal/mailtext"
 	"smail/internal/netguard"
 	"smail/internal/otp"
 	"smail/internal/settings"
@@ -282,11 +283,6 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-func (s *Service) enabled(ctx context.Context) bool {
-	v, err := settings.Read(ctx, s.repo)
-	return err == nil && v.Notifications
-}
-
 // DiscardPending 清空尚未进入发送阶段的合并窗口。
 func (s *Service) DiscardPending() { s.mu.Lock(); s.generation++; clear(s.pending); s.mu.Unlock() }
 
@@ -294,16 +290,6 @@ func (s *Service) current(g group) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.generation == g.generation
-}
-
-func clipped(value string, n int) string {
-	for i := range value {
-		if n == 0 {
-			return value[:i]
-		}
-		n--
-	}
-	return value
 }
 
 type payload struct {
@@ -332,7 +318,7 @@ func notificationPayload(a store.Account, m store.Message, count int, displayOTP
 	}
 	subject := m.Subject
 	// 外发元数据总是遮盖类似验证码的片段。只在显式授权时走正文和 data.otp 的例外。
-	p := payload{AccountLabel: clipped(otp.Redact(label), 80), From: clipped(otp.Redact(from), 120), Subject: clipped(otp.Redact(subject), 80), MessageID: m.ID, Count: count}
+	p := payload{AccountLabel: mailtext.RunePrefix(otp.Redact(label), 80), From: mailtext.RunePrefix(otp.Redact(from), 120), Subject: mailtext.RunePrefix(otp.Redact(subject), 80), MessageID: m.ID, Count: count}
 	p.Title = p.AccountLabel
 	p.Body = p.From + "：" + p.Subject
 	if count > 1 {

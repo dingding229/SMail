@@ -30,7 +30,7 @@ declare global {
 
 const TELEGRAM_SDK_URL = 'https://telegram.org/js/telegram-web-app.js';
 
-export function getTelegramWebApp(): TelegramWebApp | null {
+function getTelegramWebApp(): TelegramWebApp | null {
   if (typeof window === 'undefined') return null;
   return window.Telegram?.WebApp ?? null;
 }

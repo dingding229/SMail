@@ -76,7 +76,7 @@ func TestGuardedHTTPClassifications(t *testing.T) {
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/redirect":
-			http.Redirect(w, r, "http://169.254.169.254/", 302)
+			http.Redirect(w, r, "http://169.254.169.254/", http.StatusFound)
 		case "/oversize":
 			_, _ = io.WriteString(w, strings.Repeat("x", maxUpstreamBody+1))
 		case "/timeout":

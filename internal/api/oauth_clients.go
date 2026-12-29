@@ -29,7 +29,7 @@ func (s *server) saveOAuthClient(w http.ResponseWriter, r *http.Request, _ auth.
 		return
 	}
 	var in *oauth.ClientInput
-	if !readAccountBody(w, r, &in) {
+	if !readJSONObject(w, r, &in, false) {
 		return
 	}
 	out, err := s.oauth.SaveClient(r.Context(), chi.URLParam(r, "provider"), *in)

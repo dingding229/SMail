@@ -109,12 +109,6 @@ func (s *Service) Issue(ctx context.Context, initData, id string) (Ticket, error
 	return Ticket{body + "." + mac, until}, nil
 }
 
-// Verify 只验证 TMA 能力；认证 Cookie 中间件不会接受该票据。
-func (s *Service) Verify(id, ticket string) (time.Time, error) {
-	until, _, err := s.verify(id, ticket)
-	return until, err
-}
-
 // Scope 会在票据到期或绑定撤销时取消仍在进行的邮件读取和语言请求。
 func (s *Service) Scope(parent context.Context, id, ticket string) (context.Context, time.Time, context.CancelFunc, error) {
 	until, revoked, err := s.verify(id, ticket)

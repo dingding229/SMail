@@ -154,7 +154,7 @@ func (s *server) registerPush(w http.ResponseWriter, r *http.Request, _ auth.Ses
 			Auth   string `json:"auth"`
 		} `json:"keys"`
 	}
-	if !readAccountBody(w, r, &input) {
+	if !readJSONObject(w, r, &input, false) {
 		return
 	}
 	if err := s.realtime.Push.Register(r.Context(), store.PushSubscription{Endpoint: input.Endpoint, P256DH: input.Keys.P256DH, Auth: input.Keys.Auth, DeviceName: input.DeviceName}); err != nil {
@@ -167,7 +167,7 @@ func (s *server) unregisterPush(w http.ResponseWriter, r *http.Request, _ auth.S
 	var input *struct {
 		Endpoint string `json:"endpoint"`
 	}
-	if !readAccountBody(w, r, &input) {
+	if !readJSONObject(w, r, &input, false) {
 		return
 	}
 	if err := s.realtime.Push.Unregister(r.Context(), input.Endpoint); err != nil {

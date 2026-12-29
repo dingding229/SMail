@@ -26,11 +26,11 @@ func TestProxyPinsDNSAndChecksRedirects(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/blocked":
-			http.Redirect(w, r, "http://inside.example.test/pixel", 302)
+			http.Redirect(w, r, "http://inside.example.test/pixel", http.StatusFound)
 		case "/public":
-			http.Redirect(w, r, "http://public.example.test/pixel", 302)
+			http.Redirect(w, r, "http://public.example.test/pixel", http.StatusFound)
 		case "/loop":
-			http.Redirect(w, r, "/loop", 302)
+			http.Redirect(w, r, "/loop", http.StatusFound)
 		case "/svg":
 			w.Header().Set("Content-Type", "image/svg+xml")
 			_, _ = w.Write([]byte("<svg/>"))

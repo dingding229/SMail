@@ -391,7 +391,7 @@ func (s *server) patchMessage(w http.ResponseWriter, r *http.Request, _ auth.Ses
 		Flagged  *bool   `json:"flagged"`
 		FolderID *string `json:"folderId"`
 	}
-	if !readAccountBody(w, r, &patch) {
+	if !readJSONObject(w, r, &patch, false) {
 		return
 	}
 	ctx := r.Context()
@@ -458,7 +458,7 @@ func (s *server) batchMessages(w http.ResponseWriter, r *http.Request, _ auth.Se
 		Action mailsync.BatchAction `json:"action"`
 		Target string               `json:"targetFolderId"`
 	}
-	if !readAccountBody(w, r, &input) {
+	if !readJSONObject(w, r, &input, false) {
 		return
 	}
 	if input.IDs == nil || len(input.IDs) > 500 || input.Action == mailsync.Relocate && input.Target == "" {

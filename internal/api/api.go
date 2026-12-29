@@ -208,6 +208,18 @@ func readJSONMode(w http.ResponseWriter, r *http.Request, dst any, strict bool) 
 	return false
 }
 
+// readJSONObject 拒绝 null；strict 保留各接口原有的未知字段处理策略。
+func readJSONObject[T any](w http.ResponseWriter, r *http.Request, dst **T, strict bool) bool {
+	if !readJSONMode(w, r, dst, strict) {
+		return false
+	}
+	if *dst == nil {
+		writeError(w, http.StatusBadRequest, "invalid_input", "请求体必须是一个 JSON 对象")
+		return false
+	}
+	return true
+}
+
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)

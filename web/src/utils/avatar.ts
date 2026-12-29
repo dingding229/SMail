@@ -1,4 +1,4 @@
-export interface AvatarTone {
+interface AvatarTone {
   bg: string;
   fg: string;
 }

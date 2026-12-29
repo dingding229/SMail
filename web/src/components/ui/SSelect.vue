@@ -1,5 +1,5 @@
 <script setup lang="ts">
-export interface SelectOption {
+interface SelectOption {
   label: string;
   value: string;
 }

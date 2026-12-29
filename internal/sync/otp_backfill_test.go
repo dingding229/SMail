@@ -76,7 +76,7 @@ func TestOTPBackfillAndBodyPreservation(t *testing.T) {
 	body.BodyFetched = true
 	body.HTML = "<div>独立的 HTML，不含码</div>"
 	extractBodyOTP(&body, true)
-	recorder := &Recorder{}
+	recorder := &eventRecorder{}
 	mgr.cfg.Notifier = recorder
 	must(mgr.saveFetchedBody(ctx, body, nil))
 	events := recorder.Snapshot()

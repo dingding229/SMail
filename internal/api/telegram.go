@@ -54,7 +54,7 @@ func (s *server) getTelegramSettings(w http.ResponseWriter, r *http.Request, _ a
 }
 func (s *server) putTelegramSettings(w http.ResponseWriter, r *http.Request, _ auth.Session, _ string) {
 	var in *telegram.Update
-	if !readLanguageBody(w, r, &in) {
+	if !readJSONObject(w, r, &in, true) {
 		return
 	}
 	out, err := s.telegram.Update(r.Context(), *in)
@@ -92,7 +92,7 @@ func (s *server) telegramSession(w http.ResponseWriter, r *http.Request) {
 		InitData string `json:"initData"`
 		ID       string `json:"messageId"`
 	}
-	if !readLanguageBody(w, r, &in) {
+	if !readJSONObject(w, r, &in, true) {
 		return
 	}
 	out, err := s.telegram.Issue(r.Context(), in.InitData, in.ID)

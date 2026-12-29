@@ -18,9 +18,6 @@ export const useAITranslationStore = defineStore('aiTranslation', () => {
   const aiLoaded = ref(false);
 
   const aiAvailable = computed(() => Boolean(aiSettings.value?.enabled));
-  const aiConfigured = computed(() =>
-    Boolean(aiSettings.value?.enabled && aiSettings.value?.apiKeySet),
-  );
   const enabledTranslationEngines = computed<TranslationEngine[]>(
     () => translationSettings.value?.enabledEngines ?? ['google', 'bing', 'mymemory'],
   );
@@ -75,7 +72,6 @@ export const useAITranslationStore = defineStore('aiTranslation', () => {
     translationLoaded,
     aiLoaded,
     aiAvailable,
-    aiConfigured,
     enabledTranslationEngines,
     fetchTranslationSettings,
     updateTranslationSettings,

@@ -1,8 +1,8 @@
 import type { MessageSummary } from '@/api/client';
 
-export type DateGroupKey = 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'earlier';
+type DateGroupKey = 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'earlier';
 
-export interface MessageDateGroup {
+interface MessageDateGroup {
   key: DateGroupKey;
   label: string;
   items: MessageSummary[];

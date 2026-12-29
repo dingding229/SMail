@@ -5,9 +5,8 @@ export type Account = components['schemas']['Account'];
 export type AccountInput = components['schemas']['AccountInput'];
 export type AccountPatch = components['schemas']['AccountPatch'];
 export type Address = components['schemas']['Address'];
-export type ApiErrorBody = components['schemas']['Error'];
+type ApiErrorBody = components['schemas']['Error'];
 export type Attachment = components['schemas']['Attachment'];
-export type AuthType = components['schemas']['AuthType'];
 export interface InlineImageInput {
   uploadId: string;
   contentId: string;
@@ -99,18 +98,18 @@ export interface AITestResult {
   };
 }
 
-export interface TelegramAccountPolicy {
+interface TelegramAccountPolicy {
   accountId: string;
   enabled: boolean;
 }
 
-export interface TelegramQuietHours {
+interface TelegramQuietHours {
   start: string;
   end: string;
   timezone: string;
 }
 
-export interface TelegramBinding {
+interface TelegramBinding {
   chatId: string;
   title: string;
   boundAt: string;
@@ -153,7 +152,7 @@ export interface TelegramBindCode {
   expiresAt: string;
 }
 
-export interface TelegramWebAppTicket {
+interface TelegramWebAppTicket {
   ticket: string;
   expiresAt: string;
 }
@@ -200,10 +199,10 @@ export type MessageSummary = Omit<components['schemas']['MessageSummary'], 'otp'
 };
 export type Provider = components['schemas']['Provider'];
 export type Security = components['schemas']['Security'];
-export type ServerConfig = components['schemas']['ServerConfig'];
+type ServerConfig = components['schemas']['ServerConfig'];
 export type TestResult = components['schemas']['TestResult'];
 
-export interface ProviderDetectResult {
+interface ProviderDetectResult {
   provider?: Provider | null;
   imap?: ServerConfig;
   smtp?: ServerConfig;
@@ -215,7 +214,7 @@ export interface SessionData {
   expiresAt?: string;
 }
 
-export interface SetupStatus {
+interface SetupStatus {
   initialized: boolean;
   installKeyRequired?: boolean;
 }
@@ -229,18 +228,17 @@ export interface SetupInput {
 
 export type ResetIdentity = { username: string } | { email: string };
 
-export type PasswordResetConfirmInput = ResetIdentity & {
+type PasswordResetConfirmInput = ResetIdentity & {
   code: string;
   newPassword: string;
 };
 
 export type Profile = components['schemas']['Profile'];
-export type ProfileUpdate = components['schemas']['ProfileUpdate'];
-export type BackupSchedule = components['schemas']['BackupSchedule'];
+type ProfileUpdate = components['schemas']['ProfileUpdate'];
 export type BackupInfo = components['schemas']['BackupInfo'];
 export type BackupSettings = components['schemas']['BackupSettings'];
-export type BackupSettingsUpdate = components['schemas']['BackupSettingsUpdate'];
-export type BackupRestoreResult = components['schemas']['BackupRestoreResult'];
+type BackupSettingsUpdate = components['schemas']['BackupSettingsUpdate'];
+type BackupRestoreResult = components['schemas']['BackupRestoreResult'];
 export type AboutSettings = components['schemas']['AboutSettings'];
 export type AboutInfo = components['schemas']['AboutInfo'];
 export type AboutUpdate = components['schemas']['AboutUpdate'];
@@ -257,7 +255,7 @@ export interface MessageListParams {
   limit?: number;
 }
 
-export interface MessageListResponse {
+interface MessageListResponse {
   items: MessageSummary[];
   nextCursor?: string | null;
 }
@@ -265,7 +263,7 @@ export interface MessageListResponse {
 export type BatchAction =
   'markRead' | 'markUnread' | 'star' | 'unstar' | 'delete' | 'move' | 'archive' | 'markSpam';
 
-export interface BatchResult {
+interface BatchResult {
   succeeded?: string[];
   failed?: { id?: string; error?: string }[];
 }
@@ -332,7 +330,7 @@ function parseRetryAfter(headerValue: string | null): number | undefined {
   return undefined;
 }
 
-export interface RequestOptions {
+interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   skipAuthRedirect?: boolean;
@@ -649,18 +647,18 @@ export const messagesApi = {
   },
 };
 
-export interface UploadResult {
+interface UploadResult {
   uploadId: string;
   filename: string;
   size: number;
   contentType: string;
 }
 
-export interface DraftResult {
+interface DraftResult {
   draftId: string;
 }
 
-export interface SendResult {
+interface SendResult {
   messageId: string;
   warning?: string | null;
 }
@@ -750,12 +748,6 @@ export interface AppSettings {
   htmlDarkMode?: HtmlDarkMode;
 }
 
-export const healthApi = {
-  get(): Promise<{ status: string; version?: string }> {
-    return apiRequest<{ status: string; version?: string }>('/health', { skipAuthRedirect: true });
-  },
-};
-
 export const settingsApi = {
   get(): Promise<AppSettings> {
     return apiRequest<AppSettings>('/settings');
@@ -808,7 +800,7 @@ export interface OAuthConfig {
   outlook: boolean;
 }
 
-export type OAuthClientSource = 'env' | 'settings' | 'none';
+type OAuthClientSource = 'env' | 'settings' | 'none';
 
 export interface OAuthClient {
   provider: 'gmail' | 'outlook';
@@ -847,7 +839,7 @@ export const oauthApi = {
   },
 };
 
-export interface ContactItem {
+interface ContactItem {
   name?: string;
   address: string;
   lastSeenAt?: string;

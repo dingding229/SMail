@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"smail/internal/mailtext"
 	"smail/internal/settings"
 	"smail/internal/store"
 	mailsync "smail/internal/sync"
@@ -180,7 +181,7 @@ func (s *Service) acceptCode(ctx context.Context, message tgMessage, code string
 	if title == "" {
 		title = "Telegram 私聊"
 	}
-	next.Binding = &Binding{ChatID: strconv.FormatInt(message.Chat.ID, 10), Title: crop(title, 128), BoundAt: now}
+	next.Binding = &Binding{ChatID: strconv.FormatInt(message.Chat.ID, 10), Title: mailtext.RunePrefix(title, 128), BoundAt: now}
 	next.BindingID = id
 	next.CodeHash = nil
 	next.CodeExpires = time.Time{}
@@ -345,7 +346,10 @@ func (s *Service) deliverOne(ctx context.Context, b *botClient, changed <-chan s
 	return s.repo.AdvanceTelegram(ctx, j, false) == nil
 }
 
+//lint:ignore ST1005 Telegram 是产品名称；保留现有错误文本。
 var errStaleDelivery = errors.New("Telegram 通知已撤销")
+
+//lint:ignore ST1005 Telegram 是产品名称；保留现有错误文本。
 var errQuietDelivery = errors.New("Telegram 通知等待免打扰时段结束")
 
 func (s *Service) send(ctx context.Context, b *botClient, changed <-chan struct{}, binding string, check func(state) error, out outgoing) error {
@@ -413,15 +417,6 @@ func (s *Service) send(ctx context.Context, b *botClient, changed <-chan struct{
 	}
 }
 
-func crop(text string, limit int) string {
-	for at := range text {
-		if limit == 0 {
-			return text[:at]
-		}
-		limit--
-	}
-	return text
-}
 func (s *Service) preview(m store.Message, chat int64, reference, binding string, otpEnabled, tr, ai bool, now time.Time) outgoing {
 	sender := m.From.Address
 	if m.From.Name != "" {
@@ -431,9 +426,9 @@ func (s *Service) preview(m store.Message, chat int64, reference, binding string
 	if excerpt == "" {
 		excerpt = m.Snippet
 	}
-	text := "<b>发件人</b>：" + html.EscapeString(crop(sender, 320)) + "\n<b>主题</b>：" + html.EscapeString(crop(m.Subject, 480))
+	text := "<b>发件人</b>：" + html.EscapeString(mailtext.RunePrefix(sender, 320)) + "\n<b>主题</b>：" + html.EscapeString(mailtext.RunePrefix(m.Subject, 480))
 	if excerpt != "" {
-		text += "\n" + html.EscapeString(crop(excerpt, 300))
+		text += "\n" + html.EscapeString(mailtext.RunePrefix(excerpt, 300))
 	}
 	rows := [][]button{}
 	if code := m.VisibleOTP(otpEnabled); code != nil && code.ExpiresAt.After(now) && len(code.Code) >= 4 && len(code.Code) <= 10 {

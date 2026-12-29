@@ -28,7 +28,6 @@ function buildFallbackClients(): OAuthClient[] {
 export const useOAuthStore = defineStore('oauth', () => {
   const config = ref<OAuthConfig>({ gmail: false, outlook: false });
   const clients = ref<OAuthClient[]>(buildFallbackClients());
-  const loadingClients = ref(false);
   const configLoaded = ref(false);
 
   async function fetchConfig(force = false): Promise<OAuthConfig> {
@@ -43,7 +42,6 @@ export const useOAuthStore = defineStore('oauth', () => {
   }
 
   async function fetchClients(): Promise<OAuthClient[]> {
-    loadingClients.value = true;
     try {
       const list = await oauthApi.listClients();
       if (Array.isArray(list) && list.length > 0) {
@@ -54,8 +52,6 @@ export const useOAuthStore = defineStore('oauth', () => {
       if (clients.value.length === 0) {
         clients.value = buildFallbackClients();
       }
-    } finally {
-      loadingClients.value = false;
     }
     return clients.value;
   }
@@ -84,7 +80,6 @@ export const useOAuthStore = defineStore('oauth', () => {
   return {
     config,
     clients,
-    loadingClients,
     fetchConfig,
     fetchClients,
     saveClient,

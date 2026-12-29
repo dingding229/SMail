@@ -15,7 +15,7 @@ export interface SseMessageUpdatedEvent {
   otp?: Otp | null;
 }
 
-export interface SseAccountStatusEvent {
+interface SseAccountStatusEvent {
   id: string;
   status: Account['status'];
   lastError: string | null;
@@ -28,7 +28,7 @@ export interface SseSyncProgressEvent {
   total: number;
 }
 
-export interface SseHandlers {
+interface SseHandlers {
   onMessageNew: (msg: MessageSummary) => void;
   onMessageUpdated: (payload: SseMessageUpdatedEvent) => void;
   onMessageDeleted: (payload: { id: string }) => void;

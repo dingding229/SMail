@@ -328,23 +328,23 @@ func TestTelegramKeyboardCallbackAndWebAppTicket(t *testing.T) {
 	}
 	ticket, err := s.Issue(f.ctx, data, m.ID)
 	must(t, err)
-	if _, err = s.Verify(m.ID, ticket.Token); err != nil {
+	if _, _, err = s.verify(m.ID, ticket.Token); err != nil {
 		t.Fatal("正确票据未通过")
 	}
-	if _, err = s.Verify(other.ID, ticket.Token); !errors.Is(err, ErrTicket) {
+	if _, _, err = s.verify(other.ID, ticket.Token); !errors.Is(err, ErrTicket) {
 		t.Fatal("票据可跨邮件使用")
 	}
-	if _, err = s.Verify(m.ID, "x"+ticket.Token); !errors.Is(err, ErrTicket) {
+	if _, _, err = s.verify(m.ID, "x"+ticket.Token); !errors.Is(err, ErrTicket) {
 		t.Fatal("篡改票据有效")
 	}
 	f.tick.Add(900)
-	if _, err = s.Verify(m.ID, ticket.Token); !errors.Is(err, ErrTicket) {
+	if _, _, err = s.verify(m.ID, ticket.Token); !errors.Is(err, ErrTicket) {
 		t.Fatal("过期票据有效")
 	}
 	ticket, err = s.Issue(f.ctx, signedInit(f.now(), testChat, testToken), m.ID)
 	must(t, err)
 	must(t, s.Unbind(f.ctx))
-	if _, err = s.Verify(m.ID, ticket.Token); !errors.Is(err, ErrTicket) {
+	if _, _, err = s.verify(m.ID, ticket.Token); !errors.Is(err, ErrTicket) {
 		t.Fatal("解绑未撤销票据")
 	}
 }

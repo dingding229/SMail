@@ -134,7 +134,7 @@ func TestSSRFBlocking(t *testing.T) {
 		a := startWithLoopback(t, allow)
 		s := a.setup(t)
 		// 正向对照证明网络接口上的合法 SMTP SYN 可被本次监视捕获。
-		mailIP, err := net.ResolveIPAddr("ip4", "mail.smail.test")
+		mailIP, err := net.ResolveIPAddr("ip4", contractMailHost())
 		if err != nil {
 			t.Fatal(err)
 		}

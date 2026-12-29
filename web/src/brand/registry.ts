@@ -1,4 +1,4 @@
-export type BrandCategory =
+type BrandCategory =
   | 'dev'
   | 'ai'
   | 'cn'
@@ -10,7 +10,7 @@ export type BrandCategory =
   | 'productivity'
   | 'logistics';
 
-export type IconCandidate =
+type IconCandidate =
   | { source: 'logos'; name: string }
   | { source: 'simple-icons'; name: string }
   | { source: 'lobehub'; name: string };

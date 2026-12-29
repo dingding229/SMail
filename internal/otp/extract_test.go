@@ -74,7 +74,7 @@ func TestExtractVectors(t *testing.T) {
 		{"限定 4KB", "普通通知", strings.Repeat("x", 4096) + "验证码 482913", "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := Extract(tc.subject, tc.text, when)
+			got, ok := ExtractParts(tc.subject, tc.text, "", when)
 			if tc.code == "" {
 				if ok || got != nil {
 					t.Fatal("应拒绝无关或歧义候选")

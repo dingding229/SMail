@@ -116,7 +116,7 @@ func TestMemorySyncIncrementalAndMIME(t *testing.T) {
 	ctx := context.Background()
 	db := testDB(t)
 	config, connect := fixtureServer(t)
-	rec := &Recorder{}
+	rec := &eventRecorder{}
 	a := store.Account{ID: "memory", Enabled: true, IMAP: config}
 	must(t, db.SaveAccount(ctx, a))
 	a, err := db.Account(ctx, a.ID)
@@ -288,7 +288,7 @@ func TestOptimisticRollback(t *testing.T) {
 	item := store.Message{ID: "item", FolderID: source.ID, AccountID: source.AccountID, UID: 1, UIDValidity: 1, Date: time.Now(), Text: "rollback search term", BodyFetched: true}
 	must(t, db.SaveMessage(ctx, item))
 	must(t, db.SaveAttachment(ctx, store.Attachment{ID: "part", MessageID: item.ID, Filename: "fixture.txt"}))
-	recorder := &Recorder{}
+	recorder := &eventRecorder{}
 	network := errors.New("测试断开连接")
 	m := New(ctx, db, func(context.Context, store.Account, func()) (*imapclient.Client, error) { return nil, network }, Config{Notifier: recorder}, testLogger())
 	must(t, m.Start())
@@ -330,7 +330,7 @@ func TestWorkerLifecycleAndManualSync(t *testing.T) {
 	must(t, writer.Create("INBOX", nil).Wait())
 	must(t, writer.Create("Archive", nil).Wait())
 	var connects atomic.Int32
-	rec := &Recorder{}
+	rec := &eventRecorder{}
 	m := New(ctx, db, func(ctx context.Context, a store.Account, notify func()) (*imapclient.Client, error) {
 		connects.Add(1)
 		return connect(ctx, a, notify)

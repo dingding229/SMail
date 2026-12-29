@@ -12,8 +12,8 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/emersion/go-message"
-	"golang.org/x/net/html"
 
+	"smail/internal/mailtext"
 	"smail/internal/settings"
 	"smail/internal/store"
 )
@@ -259,7 +259,7 @@ func decodeBody(item *store.Message, raw []byte) ([]store.Attachment, error) {
 		return nil, err
 	}
 	item.Text, item.HTML = plain.String(), markup.String()
-	htmlText, remote := plainHTML(item.HTML)
+	htmlText, remote := mailtext.DisplayHTMLText(item.HTML)
 	derived := strings.TrimSpace(item.Text) == "" && item.HTML != ""
 	item.HTMLTextDerived = &derived
 	if derived {
@@ -283,48 +283,5 @@ func mimePart(coordinates []string) string {
 func snippet(s string) string { return shortPreview(s, 200) }
 
 func shortPreview(s string, limit int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	i := 0
-	for offset := range s {
-		if i == limit {
-			return s[:offset]
-		}
-		i++
-	}
-	return s
-}
-
-func plainHTML(s string) (string, bool) {
-	t := html.NewTokenizer(strings.NewReader(s))
-	var text strings.Builder
-	var ignored string
-	remote := false
-	for {
-		switch t.Next() {
-		case html.ErrorToken:
-			return strings.TrimSpace(text.String()), remote
-		case html.TextToken:
-			if ignored == "" {
-				text.Write(t.Text())
-				text.WriteByte(' ')
-			}
-		case html.StartTagToken, html.SelfClosingTagToken:
-			tag := t.Token()
-			if tag.Data == "script" || tag.Data == "style" {
-				ignored = tag.Data
-			}
-			if tag.Data == "img" {
-				for _, a := range tag.Attr {
-					if a.Key == "src" {
-						value := strings.ToLower(strings.TrimSpace(a.Val))
-						remote = remote || strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "//")
-					}
-				}
-			}
-		case html.EndTagToken:
-			if tag, _ := t.TagName(); string(tag) == ignored {
-				ignored = ""
-			}
-		}
-	}
+	return mailtext.RunePrefix(strings.Join(strings.Fields(s), " "), limit)
 }

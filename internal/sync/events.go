@@ -2,7 +2,6 @@ package sync
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"smail/internal/otp"
@@ -40,19 +39,3 @@ type Notifier interface{ Notify(context.Context, Event) }
 type NoopNotifier struct{}
 
 func (NoopNotifier) Notify(context.Context, Event) {}
-
-type Recorder struct {
-	mu     sync.Mutex
-	events []Event
-}
-
-func (r *Recorder) Notify(_ context.Context, event Event) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.events = append(r.events, event)
-}
-func (r *Recorder) Snapshot() []Event {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]Event(nil), r.events...)
-}
