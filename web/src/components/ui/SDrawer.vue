@@ -49,15 +49,32 @@ useFocusTrap(panelRef, toRef(props, 'open'), () => emit('close'));
   max-width: 82vw;
   background: var(--color-bg-sidebar);
   border-right: 1px solid var(--color-border-default);
-  box-shadow: var(--shadow-lg);
+  box-shadow: none;
+  visibility: hidden;
+  pointer-events: none;
   z-index: var(--z-drawer);
   transform: translateX(-100%);
-  transition: transform var(--duration-slow) var(--ease-standard);
+  transition:
+    transform var(--duration-slow) var(--ease-standard),
+    visibility 0s linear var(--duration-slow);
   display: flex;
   flex-direction: column;
 }
 
 .s-drawer-panel.is-open {
   transform: translateX(0);
+  box-shadow: var(--shadow-lg);
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform var(--duration-slow) var(--ease-standard),
+    visibility 0s linear 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-drawer-panel,
+  .s-drawer-panel.is-open {
+    transition: none;
+  }
 }
 </style>

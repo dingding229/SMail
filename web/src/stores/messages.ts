@@ -24,14 +24,18 @@ export const useMessagesStore = defineStore('messages', () => {
   const nextCursor = ref<string | null>(null);
   const loading = ref(false);
   const loadingMore = ref(false);
+  const loadMoreError = ref<string | null>(null);
   const error = ref<string | null>(null);
   const activeId = ref<string | null>(null);
+  const activeSelectionSource = ref<'auto' | 'user'>('auto');
   const selectedIds = ref<string[]>([]);
   const lastParams = ref<MessageListParams>({});
   const pendingNewCount = ref(0);
   const isScrolledDown = ref(false);
   const latestOtp = ref<LatestOtp | null>(null);
   const otpDismiss = createOtpDismissTracker();
+
+  let listRequestSeq = 0;
 
   // 邮件详情 LRU 缓存（最多 30 封）与空闲单并发预取
   const detailCache = createLruCache<string, MessageDetail>(30);
@@ -91,11 +95,14 @@ export const useMessagesStore = defineStore('messages', () => {
     return () => clearTimeout(timer);
   }
 
+  function cancelAdjacentPrefetch(): void {
+    prefetchSeq += 1;
+    prefetchCancel?.();
+    prefetchCancel = null;
+  }
+
   function prefetchAdjacent(currentId: string, allowRemoteImages = false): void {
-    if (prefetchCancel) {
-      prefetchCancel();
-      prefetchCancel = null;
-    }
+    cancelAdjacentPrefetch();
     if (shouldSkipPrefetch()) return;
 
     const idx = items.value.findIndex((m) => m.id === currentId);
@@ -107,7 +114,7 @@ export const useMessagesStore = defineStore('messages', () => {
     );
     if (candidates.length === 0) return;
 
-    const seq = ++prefetchSeq;
+    const seq = prefetchSeq;
     prefetchCancel = scheduleIdle(() => {
       prefetchCancel = null;
       if (seq !== prefetchSeq || prefetchRunning || shouldSkipPrefetch()) return;
@@ -200,28 +207,72 @@ export const useMessagesStore = defineStore('messages', () => {
     void accountsStore.fetchAccounts(true);
   }
 
+  function setActive(id: string | null, source: 'auto' | 'user' = 'user'): void {
+    activeId.value = id;
+    activeSelectionSource.value = source;
+  }
+
+  /**
+   * 当当前选中的邮件被归档/删除/移出时，优先顺延到列表中的下一封；
+   * 若已是末尾则选择上一封；列表为空则返回 null。
+   */
+  function pickNextActiveId(
+    prevItems: MessageSummary[],
+    removedSet: Set<string>,
+    currentActiveId: string | null,
+  ): string | null {
+    if (!currentActiveId || !removedSet.has(currentActiveId)) {
+      return currentActiveId;
+    }
+    const oldIdx = prevItems.findIndex((m) => m.id === currentActiveId);
+    if (oldIdx >= 0) {
+      for (let i = oldIdx + 1; i < prevItems.length; i += 1) {
+        const candidate = prevItems[i];
+        if (candidate && !removedSet.has(candidate.id)) {
+          return candidate.id;
+        }
+      }
+      for (let i = oldIdx - 1; i >= 0; i -= 1) {
+        const candidate = prevItems[i];
+        if (candidate && !removedSet.has(candidate.id)) {
+          return candidate.id;
+        }
+      }
+      return null;
+    }
+    return prevItems.find((m) => !removedSet.has(m.id))?.id ?? null;
+  }
+
   async function fetchList(params: MessageListParams = {}): Promise<void> {
     const prefs = usePreferencesStore();
-    lastParams.value = { ...params };
+    const seq = ++listRequestSeq;
+    const limit = params.limit ?? prefs.pageSize ?? 50;
+    lastParams.value = { ...params, limit };
     loading.value = true;
+    loadingMore.value = false;
+    loadMoreError.value = null;
     error.value = null;
     pendingNewCount.value = 0;
     try {
       const res = await messagesApi.list({
         ...params,
-        limit: params.limit ?? prefs.pageSize ?? 50,
+        limit,
       });
+      if (seq !== listRequestSeq) return;
       items.value = Array.isArray(res.items) ? res.items : [];
       nextCursor.value = res.nextCursor ?? null;
       if (activeId.value && !items.value.some((m) => m.id === activeId.value)) {
-        activeId.value = items.value[0]?.id ?? null;
+        setActive(items.value[0]?.id ?? null, 'auto');
       } else if (!activeId.value && items.value.length > 0) {
-        activeId.value = items.value[0]?.id ?? null;
+        setActive(items.value[0]?.id ?? null, 'auto');
       }
     } catch (err) {
+      if (seq !== listRequestSeq) return;
       error.value = err instanceof ApiError ? err.message : i18n.inbox.errorTitle;
     } finally {
-      loading.value = false;
+      if (seq === listRequestSeq) {
+        loading.value = false;
+      }
     }
   }
 
@@ -235,7 +286,7 @@ export const useMessagesStore = defineStore('messages', () => {
     if (items.value.some((m) => m.id === msg.id)) return;
     items.value = [msg, ...items.value];
     if (!activeId.value) {
-      activeId.value = msg.id;
+      setActive(msg.id, 'auto');
     }
     if (isScrolledDown.value) {
       pendingNewCount.value += 1;
@@ -267,10 +318,12 @@ export const useMessagesStore = defineStore('messages', () => {
       latestOtp.value = null;
     }
     if (!items.value.some((m) => m.id === id)) return;
-    items.value = items.value.filter((m) => m.id !== id);
+    const prevItems = items.value;
+    const removedSet = new Set([id]);
+    items.value = prevItems.filter((m) => m.id !== id);
     selectedIds.value = selectedIds.value.filter((x) => x !== id);
     if (activeId.value === id) {
-      activeId.value = items.value[0]?.id ?? null;
+      setActive(pickNextActiveId(prevItems, removedSet, activeId.value), 'auto');
     }
   }
 
@@ -280,13 +333,19 @@ export const useMessagesStore = defineStore('messages', () => {
 
   async function loadMore(): Promise<void> {
     if (!nextCursor.value || loadingMore.value || loading.value) return;
+    const prefs = usePreferencesStore();
+    const seq = listRequestSeq;
+    const cursor = nextCursor.value;
+    const limit = lastParams.value.limit ?? prefs.pageSize ?? 50;
     loadingMore.value = true;
+    loadMoreError.value = null;
     try {
       const res = await messagesApi.list({
         ...lastParams.value,
-        cursor: nextCursor.value,
-        limit: lastParams.value.limit ?? 50,
+        cursor,
+        limit,
       });
+      if (seq !== listRequestSeq) return;
       const existing = new Set(items.value.map((m) => m.id));
       for (const item of res.items ?? []) {
         if (!existing.has(item.id)) {
@@ -294,8 +353,13 @@ export const useMessagesStore = defineStore('messages', () => {
         }
       }
       nextCursor.value = res.nextCursor ?? null;
+    } catch (err) {
+      if (seq !== listRequestSeq) return;
+      loadMoreError.value = err instanceof ApiError ? err.message : i18n.inbox.loadMoreError;
     } finally {
-      loadingMore.value = false;
+      if (seq === listRequestSeq) {
+        loadingMore.value = false;
+      }
     }
   }
 
@@ -305,6 +369,10 @@ export const useMessagesStore = defineStore('messages', () => {
     } else {
       selectedIds.value = [...selectedIds.value, id];
     }
+  }
+
+  function selectAllLoaded(): void {
+    selectedIds.value = items.value.map((m) => m.id);
   }
 
   function clearSelection(): void {
@@ -335,8 +403,13 @@ export const useMessagesStore = defineStore('messages', () => {
       if (patch.seen !== undefined) target.flags.seen = patch.seen;
       if (patch.flagged !== undefined) target.flags.flagged = patch.flagged;
       if (patch.folderId) {
-        items.value = items.value.filter((m) => m.id !== id);
+        const prevItems = items.value;
+        const removedSet = new Set([id]);
+        items.value = prevItems.filter((m) => m.id !== id);
         invalidateDetail(id);
+        if (activeId.value === id) {
+          setActive(pickNextActiveId(prevItems, removedSet, activeId.value), 'auto');
+        }
       } else {
         updateCachedDetail(id, {
           flags: {
@@ -392,7 +465,9 @@ export const useMessagesStore = defineStore('messages', () => {
     }
 
     if (action === 'delete' || action === 'archive' || action === 'move' || action === 'markSpam') {
-      items.value = items.value.filter((m) => !idSet.has(m.id));
+      const prevItems = items.value;
+      const nextActive = pickNextActiveId(prevItems, idSet, activeId.value);
+      items.value = prevItems.filter((m) => !idSet.has(m.id));
       for (const id of ids) {
         invalidateDetail(id);
       }
@@ -400,7 +475,7 @@ export const useMessagesStore = defineStore('messages', () => {
         latestOtp.value = null;
       }
       if (activeId.value && idSet.has(activeId.value)) {
-        activeId.value = items.value[0]?.id ?? null;
+        setActive(nextActive, 'auto');
       }
     } else {
       for (const m of items.value) {
@@ -452,8 +527,10 @@ export const useMessagesStore = defineStore('messages', () => {
     nextCursor,
     loading,
     loadingMore,
+    loadMoreError,
     error,
     activeId,
+    activeSelectionSource,
     selectedIds,
     lastParams,
     pendingNewCount,
@@ -462,7 +539,9 @@ export const useMessagesStore = defineStore('messages', () => {
     fetchList,
     refreshCurrent,
     loadMore,
+    setActive,
     toggleSelect,
+    selectAllLoaded,
     clearSelection,
     patchOptimistic,
     batchOptimistic,
@@ -475,5 +554,6 @@ export const useMessagesStore = defineStore('messages', () => {
     getCachedDetail,
     setCachedDetail,
     prefetchAdjacent,
+    cancelAdjacentPrefetch,
   };
 });

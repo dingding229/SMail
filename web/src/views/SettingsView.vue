@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   ApiError,
@@ -10,12 +18,7 @@ import {
   type OAuthClientInput,
 } from '@/api/client';
 import AppShell from '@/components/layout/AppShell.vue';
-import AboutSection from '@/components/settings/AboutSection.vue';
-import BackupSection from '@/components/settings/BackupSection.vue';
-import OAuthClientCard from '@/components/settings/OAuthClientCard.vue';
-import ProfileSection from '@/components/settings/ProfileSection.vue';
-import TelegramSection from '@/components/settings/TelegramSection.vue';
-import TranslationAISection from '@/components/settings/TranslationAISection.vue';
+import SettingsSectionSkeleton from '@/components/settings/SettingsSectionSkeleton.vue';
 import {
   SBadge,
   SButton,
@@ -43,6 +46,37 @@ import {
   togglePushNotifications,
   type PushSupportState,
 } from '@/utils/push';
+
+const AboutSection = defineAsyncComponent({
+  loader: () => import('@/components/settings/AboutSection.vue'),
+  loadingComponent: SettingsSectionSkeleton,
+  delay: 120,
+});
+const BackupSection = defineAsyncComponent({
+  loader: () => import('@/components/settings/BackupSection.vue'),
+  loadingComponent: SettingsSectionSkeleton,
+  delay: 120,
+});
+const OAuthClientCard = defineAsyncComponent({
+  loader: () => import('@/components/settings/OAuthClientCard.vue'),
+  loadingComponent: SettingsSectionSkeleton,
+  delay: 120,
+});
+const ProfileSection = defineAsyncComponent({
+  loader: () => import('@/components/settings/ProfileSection.vue'),
+  loadingComponent: SettingsSectionSkeleton,
+  delay: 120,
+});
+const TelegramSection = defineAsyncComponent({
+  loader: () => import('@/components/settings/TelegramSection.vue'),
+  loadingComponent: SettingsSectionSkeleton,
+  delay: 120,
+});
+const TranslationAISection = defineAsyncComponent({
+  loader: () => import('@/components/settings/TranslationAISection.vue'),
+  loadingComponent: SettingsSectionSkeleton,
+  delay: 120,
+});
 
 interface SectionMeta {
   id: SettingsSection;

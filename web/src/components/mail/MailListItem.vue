@@ -146,7 +146,11 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    :class="['mail-wrap', { 'is-swiped-left': forceSwipedLeft || swipedLeft }]"
+    :class="[
+      'mail-wrap',
+      { 'is-swiped-left': forceSwipedLeft || swipedLeft, 'is-compact': isCompact },
+    ]"
+    :data-message-id="item.id"
     role="listitem"
     @touchstart.passive="onTouchStart"
     @touchmove.passive="onTouchMove"
@@ -316,6 +320,12 @@ onBeforeUnmount(() => {
   position: relative;
   overflow: hidden;
   border-bottom: 1px solid var(--color-border-default);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+.mail-wrap.is-compact {
+  contain-intrinsic-size: auto 44px;
 }
 
 .mail-swipe-actions {

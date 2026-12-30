@@ -22,7 +22,7 @@ import {
 import { useAuthStore } from '@/stores/auth';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useToastStore } from '@/stores/toast';
-import { formatFileSize, formatFullDateTime } from '@/utils/date';
+import { formatFileSize, formatFullDateTime, formatUtcScheduleToLocal } from '@/utils/date';
 import { messages } from '@/i18n/zh-CN';
 
 const router = useRouter();
@@ -83,6 +83,9 @@ const preRestoreBackupName = ref('');
 let restartPollTimer: number | null = null;
 
 const passphraseSet = computed(() => Boolean(settings.value?.passphraseSet));
+const localScheduleHint = computed(() =>
+  formatUtcScheduleToLocal(scheduleTime.value, scheduleInterval.value),
+);
 
 function sourceLabel(source: BackupInfo['source']): {
   text: string;
@@ -607,6 +610,13 @@ onBeforeUnmount(() => {
                 class="setting-input mono"
                 aria-label="备份执行时间"
               />
+              <span
+                v-if="localScheduleHint"
+                class="local-time-hint"
+                data-testid="backup-local-time-hint"
+              >
+                {{ localScheduleHint }}
+              </span>
             </label>
 
             <label class="field-block">
@@ -930,6 +940,11 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
 }
 
+.local-time-hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
+
 .setting-input {
   height: 36px;
   padding: 0 10px;
@@ -1072,6 +1087,12 @@ onBeforeUnmount(() => {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin-icon {
+    animation: none;
   }
 }
 

@@ -56,7 +56,8 @@ export const test = base.extend<Fixtures>({
     const prefix = process.env.SMAIL_IMAGE_PREFIX;
     if (prefix) {
       const index = Number(await readFile('/work/slot', 'utf8'));
-      if (!Number.isInteger(index) || index < 0 || index >= 40) throw new Error('正式镜像测试后端槽位不足');
+      const slots = Number(process.env.SMAIL_E2E_SLOTS || 40);
+      if (!Number.isInteger(index) || index < 0 || index >= slots) throw new Error('正式镜像测试后端槽位不足');
       await writeFile('/work/slot', String(index + 1));
       const secret = Buffer.from((await readFile(`/work/keys/${index}`, 'utf8')).trim(), 'hex');
       const url = `http://${prefix}-${index}:8080`;

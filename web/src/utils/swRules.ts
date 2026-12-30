@@ -33,3 +33,31 @@ export function classifySwRequest(
   }
   return 'static-cache-first';
 }
+
+interface SwManifestEntry {
+  url: string;
+  revision?: string | null;
+}
+
+/**
+ * 对完整 precache 清单计算稳定双 32 位 FNV-1a 哈希，避免截断前缀导致不同版本共享同一缓存名。
+ */
+export function computeManifestCacheName(
+  entries: ReadonlyArray<SwManifestEntry>,
+  prefix = 'smail-shell-',
+): string {
+  const fullTag = entries
+    .map((e) => `${e.url}:${e.revision ?? ''}`)
+    .sort()
+    .join('|');
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < fullTag.length; i += 1) {
+    const ch = fullTag.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + (i & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${prefix}${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}`;
+}

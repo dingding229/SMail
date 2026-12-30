@@ -39,16 +39,20 @@ else
     -v "$CACHE_PREFIX-gomod:/go/pkg/mod" -v "$CACHE_PREFIX-gocache:/root/.cache/go-build" \
     -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org,direct \
     golang:1.27.5-bookworm bash -c 'cp -a /src/cmd /src/internal /src/go.mod /src/go.sum /work/backend/; cd /work/backend; go build -mod=mod -o /work/smail ./cmd/smail'
-  echo '=== 在 Node 容器构建前端（隔离副本） ==='
-  docker run --rm --label "$LABEL" --name "$NODE" -v "$ROOT:/src:ro" -v "$RUN:/work" -v "$CACHE_PREFIX-npm-cache:/root/.npm" node:22-bookworm-slim \
-    bash -c 'cp -a /src/web/. /work/web/; cp -a /src/design /work/design; cd /work/web; npm ci --no-audit --no-fund; npm run build'
 fi
+echo '=== 在 Node 容器构建前端与 SW 更新夹具（隔离副本） ==='
+docker run --rm --label "$LABEL" --name "$NODE" -v "$ROOT:/src:ro" -v "$RUN:/work" -v "$CACHE_PREFIX-npm-cache:/root/.npm" node:22-bookworm-slim \
+    bash -ec 'cp -a /src/web/. /work/web/; cp -a /src/design /work/design; cd /work/web; npm ci --no-audit --no-fund; npm run build; mv dist /work/sw-original; printf "%s\n" "<svg xmlns=\"http://www.w3.org/2000/svg\"/>" > public/t46-version.svg; npm run build; cp dist/sw.js /work/sw-update.js; cp public/t46-version.svg /work/t46-version.svg; rm public/t46-version.svg; mv dist /work/sw-update; mv /work/sw-original dist' sh "$MODE"
 run_browser() {
  local project="$1"
- docker run --rm --label "$LABEL" --name "$PW" --network smail-test-net --ipc=private \
+ local -a visual=()
+ if [ "${SMAIL_E2E_VISUAL:-}" = 1 ]; then
+   visual=(-e SMAIL_E2E_VISUAL=1 -v "$ROOT/.t46-baseline-dist:/baseline:ro")
+ fi
+ docker run "${visual[@]}" --rm --label "$LABEL" --name "$PW" --network smail-test-net --ipc=private \
   -v "$ROOT/test/e2e:/src/e2e:ro" -v "$ROOT/test/seed:/seed:ro" -v "$ROOT/test/scripts:/tools:ro" -v "$RUN:/work" -v "$ROOT/test/e2e/results:/results" \
   -v "$CACHE_PREFIX-npm-cache:/root/.npm" -e SMAIL_BINARY=/work/smail -e SMAIL_WEB_DIR=/work/web/dist \
-  -e SMAIL_E2E_RUN_ID="$ID" -e SMAIL_E2E_SMTP_HOST="$PW" -e SMAIL_MAIL_DIRECT=1 -e SMAIL_MAIL_HOST="$MAIL" -e SMAIL_IMAGE_PREFIX="${PREFIX:-}" -e SMAIL_PROJECT_NAME="$project" -e SMAIL_E2E_GREP="${SMAIL_E2E_GREP:-}" \
+  -e SMAIL_E2E_SLOTS="${slots:-40}" -e SMAIL_E2E_RUN_ID="$ID" -e SMAIL_E2E_SMTP_HOST="$PW" -e SMAIL_MAIL_DIRECT=1 -e SMAIL_MAIL_HOST="$MAIL" -e SMAIL_IMAGE_PREFIX="${PREFIX:-}" -e SMAIL_PROJECT_NAME="$project" -e SMAIL_E2E_GREP="${SMAIL_E2E_GREP:-}" \
   mcr.microsoft.com/playwright:v1.49.1-noble bash -c 'cp -a /src/e2e/. /work/e2e/; rm -rf /work/e2e/results; cd /work/e2e; npm ci --no-audit --no-fund; args=(); if [ -n "$SMAIL_PROJECT_NAME" ]; then args+=("--project=$SMAIL_PROJECT_NAME"); fi; if [ -n "$SMAIL_E2E_GREP" ]; then args+=("--grep=$SMAIL_E2E_GREP"); fi; npm test -- "${args[@]}"'
 }
 if [ "$MODE" = --image ]; then
@@ -56,7 +60,11 @@ if [ "$MODE" = --image ]; then
   result=0
   for project in desktop tablet mobile webkit-mobile; do
     PREFIX="smail-e2e-image-$ID-$project"; BACKENDS=(); VOLUMES=(); printf '0' > "$RUN/slot"
-    slots=40; if [ "$project" = webkit-mobile ]; then slots=4; fi
+    case "$project" in
+      desktop|mobile) slots=48 ;;
+      webkit-mobile) slots=4 ;;
+      *) slots=40 ;;
+    esac
     for i in $(seq 0 "$((slots-1))"); do
       name="$PREFIX-$i"; volume="smail-e2e-data-$ID-$project-$i"; key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
       printf '%s' "$key" > "$RUN/keys/$i"; VOLUMES+=("$volume"); BACKENDS+=("$name")

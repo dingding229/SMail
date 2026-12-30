@@ -53,3 +53,31 @@ export function formatFileSize(bytes?: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/**
+ * 将备份计划的 UTC HH:mm 换算为本地时间展示；
+ * 周计划（后端固定 UTC 周一执行）标明本地星期几，跨日时明确反映前一天或后一天。
+ * @param timezoneOffsetMinutes 等同 Date#getTimezoneOffset()（UTC - 本地，分钟，如 UTC+8 为 -480）
+ */
+export function formatUtcScheduleToLocal(
+  timeUtc: string,
+  interval: 'daily' | 'weekly',
+  timezoneOffsetMinutes: number = new Date().getTimezoneOffset(),
+): string {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(timeUtc.trim());
+  if (!m) return '';
+  const utcMins = Number(m[1]) * 60 + Number(m[2]);
+  const localTotal = utcMins - timezoneOffsetMinutes;
+  const dayDelta = Math.floor(localTotal / 1440);
+  const localMins = ((localTotal % 1440) + 1440) % 1440;
+  const hh = pad2(Math.floor(localMins / 60));
+  const mm = pad2(localMins % 60);
+
+  if (interval === 'weekly') {
+    // 后端周计划固定在 UTC 周一（索引 1）执行
+    const localWeekdayIdx = (((1 + dayDelta) % 7) + 7) % 7;
+    const weekday = WEEKDAYS[localWeekdayIdx] ?? '周一';
+    return `本地时间 ${weekday} ${hh}:${mm}`;
+  }
+  return `本地时间 ${hh}:${mm}`;
+}

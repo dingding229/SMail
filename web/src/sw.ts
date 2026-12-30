@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { classifySwRequest } from './utils/swRules';
+import { classifySwRequest, computeManifestCacheName } from './utils/swRules';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
@@ -7,19 +7,7 @@ declare const self: ServiceWorkerGlobalScope & {
 
 const CACHE_PREFIX = 'smail-shell-';
 const MANIFEST = self.__WB_MANIFEST ?? [];
-const MANIFEST_TAG = MANIFEST.map((e) => `${e.url}:${e.revision ?? ''}`)
-  .join('|')
-  .slice(0, 64);
-const CACHE_NAME = `${CACHE_PREFIX}${hashString(MANIFEST_TAG)}`;
-
-function hashString(input: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i += 1) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(36);
-}
+const CACHE_NAME = computeManifestCacheName(MANIFEST, CACHE_PREFIX);
 
 self.addEventListener('install', (event) => {
   const urls = Array.from(

@@ -1,11 +1,13 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesApi, type MessageDetail, type MessageSummary } from '@/api/client';
 import MailReader from '@/components/mail/MailReader.vue';
 import { useAccountsStore } from '@/stores/accounts';
 import { useMessagesStore } from '@/stores/messages';
+
+enableAutoUnmount(afterEach);
 
 function makeSummary(id: string, subject: string): MessageSummary {
   return {
@@ -39,6 +41,7 @@ describe('MailReader 切换即时响应、过期丢弃与预取缓存（T-38）'
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   async function mountReader(initialId: string) {
@@ -155,5 +158,25 @@ describe('MailReader 切换即时响应、过期丢弃与预取缓存（T-38）'
     expect(callsAfterSwitch).toBe(callsBeforeSwitch);
 
     wrapper.unmount();
+  });
+
+  it('阅读器卸载后取消已排队的相邻正文预取', async () => {
+    let queued: IdleRequestCallback | undefined;
+    vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) => {
+      queued = callback;
+      return 42;
+    });
+    const cancel = vi.fn();
+    vi.stubGlobal('cancelIdleCallback', cancel);
+    const get = vi
+      .spyOn(messagesApi, 'get')
+      .mockImplementation(async (id) => makeDetail(id, `主题-${id}`, `正文-${id}`));
+    const { wrapper } = await mountReader('m1');
+    await flushPromises();
+    expect(queued).toBeDefined();
+    wrapper.unmount();
+    expect(cancel).toHaveBeenCalledWith(42);
+    queued?.({ didTimeout: true, timeRemaining: () => 0 });
+    expect(get.mock.calls.map(([id]) => id)).toEqual(['m1']);
   });
 });

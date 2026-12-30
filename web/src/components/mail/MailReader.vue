@@ -49,9 +49,11 @@ const props = withDefaults(
   defineProps<{
     messageId: string | null;
     standalone?: boolean;
+    autoMarkRead?: boolean;
   }>(),
   {
     standalone: false,
+    autoMarkRead: true,
   },
 );
 
@@ -76,6 +78,7 @@ const threadOpen = ref(false);
 const expandedThreadIds = ref<Record<string, boolean>>({});
 const recipientsExpanded = ref(false);
 const moveDialogOpen = ref(false);
+const permanentDeleteTargetId = ref<string | null>(null);
 const previewAttachment = ref<Attachment | null>(null);
 const translateOpen = ref(false);
 const translationResult = ref<MailTranslation | null>(null);
@@ -114,6 +117,7 @@ const currentFolder = computed(() =>
 );
 
 const isSentMessage = computed(() => currentFolder.value?.role === 'sent');
+const isTrashMessage = computed(() => currentFolder.value?.role === 'trash');
 
 const isDarkTheme = computed(() => themeStore.resolved === 'dark');
 const htmlDarkSmart = computed(
@@ -185,7 +189,7 @@ async function loadMessage(id: string | null, allowRemoteImages = false): Promis
     detail.value = cached;
     loading.value = false;
     error.value = null;
-    if (preferencesStore.markReadOnOpen && !cached.flags.seen) {
+    if (props.autoMarkRead && preferencesStore.markReadOnOpen && !cached.flags.seen) {
       cached.flags.seen = true;
       void messagesStore.patchOptimistic(cached.id, { seen: true });
     }
@@ -211,7 +215,7 @@ async function loadMessage(id: string | null, allowRemoteImages = false): Promis
     }
     messagesStore.setCachedDetail(data, allowRemoteImages);
     detail.value = data;
-    if (preferencesStore.markReadOnOpen && !data.flags.seen) {
+    if (props.autoMarkRead && preferencesStore.markReadOnOpen && !data.flags.seen) {
       data.flags.seen = true;
       void messagesStore.patchOptimistic(data.id, { seen: true });
     }
@@ -249,6 +253,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  messagesStore.cancelAdjacentPrefetch();
   requestSeq += 1;
   activeController?.abort();
   activeController = null;
@@ -265,8 +270,25 @@ async function loadThread(id: string): Promise<void> {
 }
 
 watch(
+  () => props.autoMarkRead,
+  (allowed) => {
+    if (
+      allowed &&
+      preferencesStore.markReadOnOpen &&
+      detail.value &&
+      detail.value.id === props.messageId &&
+      !detail.value.flags.seen
+    ) {
+      detail.value.flags.seen = true;
+      void messagesStore.patchOptimistic(detail.value.id, { seen: true });
+    }
+  },
+);
+
+watch(
   () => props.messageId,
   (id) => {
+    permanentDeleteTargetId.value = null;
     threadItems.value = [];
     threadOpen.value = false;
     expandedThreadIds.value = {};
@@ -316,15 +338,29 @@ async function handleArchive(): Promise<void> {
   }
 }
 
+async function executeDelete(id: string, permanent: boolean): Promise<void> {
+  permanentDeleteTargetId.value = null;
+  const ok = await messagesStore.batchOptimistic([id], 'delete');
+  if (ok) {
+    toastStore.show(permanent ? messages.inbox.permanentDeleteSuccess(1) : '已移至回收站', 'info');
+    emit('deleted', id);
+  }
+}
+
+async function confirmPermanentDelete(): Promise<void> {
+  const id = permanentDeleteTargetId.value;
+  if (!id) return;
+  await executeDelete(id, true);
+}
+
 async function handleDelete(): Promise<void> {
   const cur = headerSource.value;
   if (!cur) return;
-  const id = cur.id;
-  const ok = await messagesStore.batchOptimistic([id], 'delete');
-  if (ok) {
-    toastStore.show('已移至回收站', 'info');
-    emit('deleted', id);
+  if (isTrashMessage.value) {
+    permanentDeleteTargetId.value = cur.id;
+    return;
   }
+  await executeDelete(cur.id, false);
 }
 
 async function handleMove(folderId: string): Promise<void> {
@@ -858,6 +894,30 @@ function onMoreAction(id: string): void {
           <span class="mono folder-pick-path">{{ f.path }}</span>
         </button>
       </div>
+    </SDialog>
+
+    <!-- 永久删除确认弹窗（回收站邮件） -->
+    <SDialog
+      :open="Boolean(permanentDeleteTargetId)"
+      :title="messages.inbox.permanentDeleteTitle"
+      @close="permanentDeleteTargetId = null"
+    >
+      <p class="empty-folder-msg" data-testid="reader-permanent-delete-dialog">
+        {{ messages.inbox.permanentDeleteDesc(1) }}
+      </p>
+      <template #footer>
+        <SButton variant="secondary" size="sm" @click="permanentDeleteTargetId = null">
+          {{ messages.common.cancel }}
+        </SButton>
+        <SButton
+          variant="danger"
+          size="sm"
+          data-testid="reader-permanent-delete-confirm"
+          @click="confirmPermanentDelete"
+        >
+          {{ messages.inbox.permanentDeleteConfirm }}
+        </SButton>
+      </template>
     </SDialog>
 
     <!-- 附件预览弹窗 -->
