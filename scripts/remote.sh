@@ -23,7 +23,7 @@ if [[ -n "${SMAIL_REMOTE_NAMESPACE:-}" ]]; then
   CACHE_PREFIX="$SMAIL_REMOTE_NAMESPACE"
   RDIR="/tmp/$SMAIL_REMOTE_NAMESPACE"
 fi
-GO_IMAGE="golang:1.25-bookworm"
+GO_IMAGE="golang:1.27.5-bookworm"
 NODE_IMAGE="node:22-bookworm-slim"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 

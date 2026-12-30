@@ -79,7 +79,7 @@ scripts/remote.sh sh 'docker run --rm --name "smail-test-t11-go-$$" \
   -v smail-gomod:/go/pkg/mod -v smail-gocache:/root/.cache/go-build \
   -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false \
   -e SMAIL_MAIL_INTEGRATION_HOST=mail.smail.test \
-  golang:1.25-bookworm go test -tags=integration -run "^TestMailIntegration$" -count=1 -v ./internal/account'
+  golang:1.27.5-bookworm go test -tags=integration -run "^TestMailIntegration$" -count=1 -v ./internal/account'
 ```
 
 同步集成测试使用同一网络和容器配置，把末行测试命令改为：

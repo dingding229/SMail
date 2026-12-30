@@ -9,7 +9,7 @@ COPY web/ ./
 COPY design/tokens.css /src/design/tokens.css
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.25-bookworm AS backend
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS backend
 WORKDIR /src
 ARG TARGETOS
 ARG TARGETARCH

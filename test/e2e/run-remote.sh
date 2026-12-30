@@ -38,7 +38,7 @@ else
   docker run --rm --label "$LABEL" --name "$GO" -v "$ROOT:/src:ro" -v "$RUN:/work" \
     -v "$CACHE_PREFIX-gomod:/go/pkg/mod" -v "$CACHE_PREFIX-gocache:/root/.cache/go-build" \
     -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org,direct \
-    golang:1.25-bookworm bash -c 'cp -a /src/cmd /src/internal /src/go.mod /src/go.sum /work/backend/; cd /work/backend; go build -mod=mod -o /work/smail ./cmd/smail'
+    golang:1.27.5-bookworm bash -c 'cp -a /src/cmd /src/internal /src/go.mod /src/go.sum /work/backend/; cd /work/backend; go build -mod=mod -o /work/smail ./cmd/smail'
   echo '=== 在 Node 容器构建前端（隔离副本） ==='
   docker run --rm --label "$LABEL" --name "$NODE" -v "$ROOT:/src:ro" -v "$RUN:/work" -v "$CACHE_PREFIX-npm-cache:/root/.npm" node:22-bookworm-slim \
     bash -c 'cp -a /src/web/. /work/web/; cp -a /src/design /work/design; cd /work/web; npm ci --no-audit --no-fund; npm run build'

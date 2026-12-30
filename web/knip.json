@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["scripts/build-brand-icons.mjs", "tools/generate-icons.mjs", "src/sw.ts"],
+  "entry": ["scripts/build-brand-icons.mjs", "scripts/precompress.mjs", "tools/generate-icons.mjs", "src/sw.ts"],
   "project": ["src/**/*.{ts,vue}", "scripts/**/*.mjs", "tools/**/*.mjs"],
   "ignore": ["**/._*"],
   "ignoreDependencies": [

@@ -1,8 +1,8 @@
 # 黑盒契约测试
 
-运行 `test/scripts/contract.sh`。脚本通过 `scripts/remote.sh sh` 在测试服务器的 Go 容器内运行，绝不启动或停止测试邮局。测试先在临时源码快照构建 `./cmd/smail`，再为每组场景启动独立进程、临时 SQLite 数据目录和随机密钥；退出时停止进程并清理临时文件。使用专用测试邮局和虚构凭据，不使用真实邮箱。
+运行 `test/scripts/contract.sh`。脚本通过 `scripts/remote.sh sh` 在测试服务器的 Go 容器内运行，不启停共享邮局。测试先在临时源码快照构建 `./cmd/smail`，再为每组场景启动独立进程、临时 SQLite 数据目录和随机密钥；退出时停止进程并清理临时文件。使用专用测试邮局和虚构凭据，不使用真实邮箱。
 
-使用独立模块，固定 `libopenapi-validator` v0.13.0 和 `libopenapi`，它们支持 OpenAPI 3.1；当前服务器 Go 1.25 无法使用需要 Go 1.26 的新版。每个契约内 HTTP 请求和响应均由校验器检查，认证场景额外检查 JSON Content-Type 与 Error；刻意构造的非法输入应被请求校验器拒绝。未定义路径的 404、SPA 回退不属于 OpenAPI operation，单独断言。覆盖率由实际请求触发，进程结束时列出所有未覆盖的 operation。
+独立测试模块使用支持 OpenAPI 3.1 的 `libopenapi-validator` 和 `libopenapi`；版本由该模块的 `go.mod` 固定。每个契约内 HTTP 请求和响应均由校验器检查，认证场景额外检查 JSON Content-Type 与 Error；刻意构造的非法输入应被请求校验器拒绝。未定义路径的 404、SPA 回退不属于 OpenAPI operation，单独断言。覆盖率由实际请求触发，进程结束时列出所有未覆盖的 operation。
 
 当前不豁免未声明的响应状态：遇到契约与实现不一致时，测试保持失败并反馈规划者。覆盖率不代表每个 operation 的所有状态或业务逻辑已测完。
 

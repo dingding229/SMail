@@ -2,7 +2,7 @@
 
 ## 执行策略
 
-1. 单元：Go 1.23+，`gofmt`、`go vet ./...`、`go test ./...`、必要时 `go test -race ./...`。所有测试通过 `scripts/remote.sh` 在测试服务器执行，禁止本机测试。使用独立临时数据库和目录，表驱动覆盖 MIME、字符集、服务商映射、加密随机 nonce/篡改、配置边界和错误转换，不依赖外网。
+1. 单元：Go 1.27.5+，`gofmt`、`go vet ./...`、`go test ./...`、必要时 `go test -race ./...`。所有测试通过 `scripts/remote.sh` 在测试服务器执行，禁止本机测试。使用独立临时数据库和目录，表驱动覆盖 MIME、字符集、服务商映射、加密随机 nonce/篡改、配置边界和错误转换，不依赖外网。
 2. 集成：运行 `test/scripts/mail-up.sh && test/scripts/seed.sh`（脚本自动通过远程服务器执行），后端容器加入 `smail-test-net` 并访问 `mail.smail.test`，使用隔离数据库、假凭据，通过 HTTP 请求及 IMAP 远端状态双重验证。结束运行 `test/scripts/mail-down.sh`，删除本测试项目邮件卷。详见 `mailserver/README.md`。
 3. 前端：Playwright 分为模拟 API 的稳定 E2E 和本地后端的端到端两层；各用例隔离账户、数据库、会话和浏览器上下文。失败保存 trace、截图，不保存真实凭据或正文。
 4. 真实服务商仅手工、单独授权冒烟；禁止将真实邮箱、密码、token、邮件正文写入仓库和日志。

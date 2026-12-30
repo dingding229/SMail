@@ -18,7 +18,7 @@
 ## 测试服务器（强制）
 - **禁止在本机进行任何编译、测试、构建镜像、启动容器**（包括 go build/test/vet、npm install/build、docker build/compose、Playwright）。只允许编辑文件和只读查看。
 - 一律通过 `scripts/remote.sh` 在测试服务器执行，它会先把本地工作区同步到服务器 `/root/docker/SMail`：
-  - Go：`scripts/remote.sh go 'go test ./...'`（容器 golang:1.25，CGO_ENABLED=0，模块缓存在卷 smail-gomod）
+  - Go：`scripts/remote.sh go 'go test ./...'`（容器 golang:1.27.5-bookworm，CGO_ENABLED=0，模块缓存在卷 smail-gomod）
   - 前端：`scripts/remote.sh node 'npm ci && npm run build'`（容器 node:22，工作目录 /src/web）
   - Docker/compose 等：`scripts/remote.sh sh 'docker compose -f test/mailserver/docker-compose.yml up -d'`
   - 服务器上生成、需要入库的文件（go.sum、测试报告、截图）用 `scripts/remote.sh fetch <路径>...` 拉回本地
@@ -29,7 +29,7 @@
 - SSH 主机别名 `smail-test` 已由 Claude 配好，密钥不得写入仓库、日志或报告。
 
 ## 后端约定
-- Go 1.23+，module 名 `smail`；`go vet ./...`、`gofmt` 必须干净；`go test ./...` 通过。
+- Go 1.27.5+，module 名 `smail`；`go vet ./...`、`gofmt` 必须干净；`go test ./...` 通过。
 - 不使用 CGO（SQLite 用 `modernc.org/sqlite`）。
 - 数据访问只经 `internal/store` 的接口；业务代码不得直接写 SQL。SQL 方言差异集中在 `internal/store/sqlite`，为将来 `internal/store/postgres` 留好位置。
 - 配置全部来自环境变量（前缀 `SMAIL_`），见 `docs/CONFIG.md`（由开发维护）。

@@ -33,5 +33,5 @@ echo '=== 执行契约测试 ==='
 docker run --rm --label "$LABEL" --name "$TEST" --network smail-test-net \
   -v "$ROOT:/src" -w /src -v "$CACHE_PREFIX-gomod:/go/pkg/mod" -v "$CACHE_PREFIX-gocache:/root/.cache/go-build" \
   -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org,direct \
-  -e SMAIL_T54_MAIL_HOST="$MAIL" golang:1.25-bookworm \
+  -e SMAIL_T54_MAIL_HOST="$MAIL" golang:1.27.5-bookworm \
   bash -c 'cd /src/test/contract; set +e; go test -v -count=1 -timeout=8m ./...; status=$?; echo "=== 隔离邮局清理后计数 ==="; python3 /src/test/contract/mail_counts.py || status=1; exit $status'

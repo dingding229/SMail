@@ -34,7 +34,7 @@
 
 ## 3. 技术选型
 
-**后端（Go 1.23+）**
+**后端（Go 1.27.5+）**
 - HTTP：`chi` 路由，`/api/*` 为接口，其余路径回落到前端静态文件（SPA fallback）
 - IMAP：`emersion/go-imap/v2`（IDLE、UID、ID 扩展）
 - SMTP：`emersion/go-smtp` + `go-sasl`（PLAIN / LOGIN / XOAUTH2）

@@ -27,6 +27,7 @@ import (
 
 	"github.com/pb33f/libopenapi"
 	validator "github.com/pb33f/libopenapi-validator"
+	"github.com/pb33f/libopenapi-validator/config"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -36,7 +37,7 @@ var spec struct {
 	OpenAPI string                    `yaml:"openapi"`
 	Paths   map[string]map[string]any `yaml:"paths"`
 }
-var validate validator.Validator
+var validate, validateWithoutCookie validator.Validator
 var covered = map[string]bool{}
 var knownGaps = map[string]bool{}
 var probeStatus = map[string]int{}
@@ -68,6 +69,13 @@ func TestMain(m *testing.M) {
 	}
 	var errs []error
 	validate, errs = validator.NewValidator(document)
+	if len(errs) > 0 {
+		fmt.Fprintln(os.Stderr, errs)
+		os.Exit(1)
+	}
+	validateWithoutCookie, errs = validator.NewValidator(document, func(opts *config.ValidationOptions) {
+		opts.SecurityValidation = false
+	})
 	if len(errs) > 0 {
 		fmt.Fprintln(os.Stderr, errs)
 		os.Exit(1)
@@ -264,7 +272,17 @@ func (a *app) call(t *testing.T, method, path, body, contentType string, s *sess
 	// 库验证会消费 body；对拷贝进行验证并显式重置。
 	copyReq := req.Clone(context.Background())
 	copyReq.Body = io.NopCloser(strings.NewReader(body))
-	ok, problems := validate.ValidateHttpRequest(copyReq)
+	requestValidator := validate
+	query := req.URL.Query()
+	signedAttachment := operation == "GET /messages/{messageId}/attachments/{attachmentId}" &&
+		(query.Has("sig") || query.Has("exp"))
+	if s == nil && (want == http.StatusUnauthorized || signedAttachment) {
+		// Cookie presence is not part of request shape for negative authentication
+		// cases and the documented signed-attachment alternative. Keep validating
+		// all parameters and bodies; the actual HTTP call asserts auth outcomes.
+		requestValidator = validateWithoutCookie
+	}
+	ok, problems := requestValidator.ValidateHttpRequest(copyReq)
 	// format: email 是 OpenAPI 3.1 的格式标注；显式落实格式断言。
 	if method == "POST" && (req.URL.Path == "/api/v1/accounts" || req.URL.Path == "/api/v1/accounts/test") {
 		var value struct {
