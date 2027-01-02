@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
     </header>
 
     <main class="auth-main">
-      <section class="auth-card" data-testid="forgot-password-card">
+      <section class="auth-card">
         <div class="auth-header">
           <div class="auth-logo-lg" aria-hidden="true">
             <SIcon name="key" :size="22" />
@@ -140,13 +140,12 @@ onBeforeUnmount(() => {
           v-if="unifiedNotice"
           class="auth-notice"
           role="status"
-          data-testid="reset-unified-notice"
         >
           <SIcon name="info" :size="16" />
           <span>{{ unifiedNotice }}</span>
         </div>
 
-        <div v-if="errorMessage" class="auth-alert" role="alert" data-testid="reset-error">
+        <div v-if="errorMessage" class="auth-alert" role="alert">
           <SIcon name="alert" :size="16" />
           <span>{{ errorMessage }}</span>
         </div>
@@ -168,7 +167,6 @@ onBeforeUnmount(() => {
             size="lg"
             block
             :loading="requesting"
-            data-testid="reset-request-btn"
           >
             发送验证码
           </SButton>
@@ -212,7 +210,6 @@ onBeforeUnmount(() => {
               variant="secondary"
               size="sm"
               :disabled="cooldown > 0 || requesting"
-              data-testid="reset-resend-btn"
               @click="handleRequestCode"
             >
               {{ cooldown > 0 ? `重新发送 (${cooldown}s)` : '重新发送' }}
@@ -223,14 +220,13 @@ onBeforeUnmount(() => {
               variant="primary"
               size="md"
               :loading="confirming"
-              data-testid="reset-confirm-btn"
             >
               重置密码
             </SButton>
           </div>
         </form>
 
-        <div class="cli-fallback" role="note" data-testid="reset-cli-fallback">
+        <div class="cli-fallback" role="note">
           若未收到邮件（例如尚未配置发信邮箱），可在服务器执行
           <code>docker exec -it smail /app/smail reset-password --username &lt;用户名&gt;</code>
         </div>

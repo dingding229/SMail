@@ -3,7 +3,7 @@ import type { PushSubscriptionInput } from '@/api/client';
 export type PushSupportState =
   'supported' | 'insecure_context' | 'unsupported' | 'permission_denied';
 
-export interface PushEnvironment {
+interface PushEnvironment {
   isSecureContext: boolean;
   hasServiceWorker: boolean;
   hasPushManager: boolean;
@@ -19,7 +19,7 @@ export interface PushEnvironment {
   deviceName?: string;
 }
 
-export interface PushSubscriptionLike {
+interface PushSubscriptionLike {
   endpoint: string;
   toJSON(): { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
   unsubscribe(): Promise<boolean>;

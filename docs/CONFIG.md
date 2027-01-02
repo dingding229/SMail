@@ -67,51 +67,6 @@
 - VAPID 密钥首次启动后以 `SMAIL_SECRET_KEY` 加密存入数据库。新邮件推送只覆盖 INBOX 增量，不推首次同步、UIDVALIDITY 回填或本地移入的邮件；同一账户按 30 秒合并。推送端点只允许公网 HTTPS，不跟随重定向，404/410 自动移除订阅，429/5xx 最多再试三次。
 - `/settings` 接受局部更新。`pageSize` 范围 1–200，`syncIntervalMinutes` 范围 1–1440，修改同步间隔会立即唤醒 worker 并重算轮询。`markReadOnOpen` 提供给客户端：GET 详情依旧无副作用，标为已读须由客户端发 PATCH。
 
-## 开发验证
-
-按 [协作约定](CONVENTIONS.md) 在测试服务器执行 Go 命令，例如：`scripts/remote.sh go 'go build ./... && make lint test'`。
-
-Dovecot/Postfix 测试邮局就绪后，可让临时 Go 容器加入 `smail-test-net`，不发布任何宿主机端口：
-
-```sh
-scripts/remote.sh sh 'docker run --rm --name "smail-test-t11-go-$$" \
-  --network smail-test-net -v "$PWD:/src:ro" -w /src \
-  -v smail-gomod:/go/pkg/mod -v smail-gocache:/root/.cache/go-build \
-  -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false \
-  -e SMAIL_MAIL_INTEGRATION_HOST=mail.smail.test \
-  golang:1.27.5-bookworm go test -tags=integration -run "^TestMailIntegration$" -count=1 -v ./internal/account'
-```
-
-同步集成测试使用同一网络和容器配置，把末行测试命令改为：
-
-```sh
-go test -tags=integration -run '^TestIMAPSyncIntegration$' -count=1 -v ./internal/sync
-```
-
-共享样例应已由测试会话导入。测试保留全部 12 封样例，只移动、标记或清理本次投递的邮件。
-
-邮件 API 的集成测试需要独立的两封邮件。先执行两次 `test/scripts/mail-helper.sh send`，把输出的两个标记以空格拼接填入临时容器的 `SMAIL_T13_MARKERS`，并保留 `SMAIL_MAIL_INTEGRATION_HOST=mail.smail.test` 与 `smail-test-net`。在该容器运行：
-
-```sh
-go test -tags=integration -run '^TestMailAPIIntegration$' -count=1 -v ./internal/api
-```
-
-如果投递脚本提示 SMTP 已提交但未确认，可按提示中的唯一标记在测试邮局用 Message-ID 查询；只有确认是本次投递且已经入箱，才将该标记用于测试。测试只对这两封标记邮件做远端写回，并在结束时清理。另执行 `test/scripts/contract.sh` 可运行既有黑盒契约测试。
-
-发信和草稿集成测试复用上述 `smail-test-net` 容器配置及 `SMAIL_MAIL_INTEGRATION_HOST=mail.smail.test`，无需预投递标记邮件：
-
-```sh
-go test -tags=integration -run '^TestComposeIntegration$' -count=1 -v ./internal/api
-```
-
-测试创建独立标记的邮件与临时文件夹，并在退出时清理；不会改动 Alice/Bob 各自的 12 封共享样例。
-
-实时事件集成测试同样在 `smail-test-net`、`SMAIL_MAIL_INTEGRATION_HOST=mail.smail.test` 下运行，不用预投递邮件：
-
-```sh
-go test -tags=integration -run '^TestSSEMailIntegration$' -count=1 -v ./internal/api
-```
-
 ## 容器部署
 
 镜像默认以 UID/GID `65532:65532` 运行；使用绑定目录时需预先授予写权限。启动会实际写入并清理一个临时文件验证数据目录权限。完整步骤、反向代理、备份和升级见 [部署文档](DEPLOY.md)。
@@ -120,17 +75,9 @@ go test -tags=integration -run '^TestSSEMailIntegration$' -count=1 -v ./internal
 
 `/send`、`/drafts` 的 `inlineImages` 支持可嗅探的非 SVG 图片上传。正文用 `cid:<contentId>` 引用；未引用的有效上传保存为普通附件。草稿详情通过 `attachments[].id` / `contentId` 对应已签名的图片 URL；回传同一草稿的 HTML 时会还原 CID，不把临时 URL 发给收件人。阅读器的内联 `style` 和带作用域的 `<style>` 共用属性和值白名单，每封邮件最多处理 64 KiB 样式。CSS 中的 `url()` 一律丢弃；HTML 图片仍走现有签名代理规则。
 
-
 ### 资源和性能诊断
 
 SQLite 使用 WAL、`busy_timeout=5000`、`synchronous=NORMAL` 和单连接池（1 个打开、最多 1 个空闲）。同步按 100 个邮件头一批写入，API 与同步写入在连接池中排队，避免进程内争抢 SQLite 写锁。自动 checkpoint 阈值为 1000 页，同时每分钟尝试 PASSIVE checkpoint。WAL 在可重用时按 8 MiB 的 `journal_size_limit` 裁剪；这不是磁盘硬配额，单笔大事务或长期持有读快照的外部进程可能暂时使 WAL 变大。应对数据库、WAL 和附件目录留出磁盘余量。
-
-远程性能测试自建 3 个各有 20,000 封合成邮件的内存 IMAP 文件夹，不连接共享邮局；内存 IMAP 子进程排除在后端 RSS 统计之外：
-
-```sh
-scripts/remote.sh go 'go test -tags=performance -run "^TestLargeMailboxPerformance$" -v -count=1 -timeout=9m ./internal/api'
-scripts/remote.sh go 'go test -run "^TestMessageQueryPlans$" -v ./internal/store/sqlite'
-```
 
 OAuth 客户端可由已登录管理员通过设置保存。某服务商的环境变量配置始终优先并只读，另一服务商仍可在线配置。保存立即生效；Client Secret 加密保存且不会返回，编辑时留空表示沿用已有 Secret。删除客户端配置不会删除已授权邮箱；当它需要刷新令牌时，会提示配置客户端并重新授权。
 
@@ -147,20 +94,13 @@ OAuth 客户端可由已登录管理员通过设置保存。某服务商的环�
 
 验证码过期后仍保留在列表、详情和摘要更新中。界面使用 `otp.expiresAt` 判断是否置灰；`GET /messages/otp/latest` 只返回收件箱中尚未过期的最新验证码，无结果时返回 `204`。`otp.confidence` 为 0–1，v2 的最低接受值为 0.56；还未回填的历史值为 0。升级后仅扫描收件箱和垃圾邮件最近 30 天的本地数据：优先完整缓存正文，否则用现有摘要。不重新下载邮件。提取开关关闭时回填延后，完成后标记版本。
 
-共享测试邮局验证沿用上面的 Go 容器命令，执行 `go test -tags=integration -run '^TestOTPPreviewIntegration$' -count=1 -v ./internal/api`。测试仅投递并清理自己的三封邮件；过期断言通过测试时钟推进，不修改共享服务器时间。
-
 ### 首次打开邮件与后台正文预取
 
 按收信时间取收件箱最新 50 封，只预取已补摘要的邮件，跳过超过 7 天、超过 2 MiB 或正文已缓存的邮件。后台每次用 `BODY.PEEK[]` 批量读取最多 10 封；解析后写入正文和附件元数据，不额外保存附件内容。已预取完成的邮件首次打开直接读缓存；邮件未预取或超出范围时仍按需拉取。
 
 正文读取不等待账户写锁。IMAP 工作槽按前台请求、主同步、摘要、正文预取的顺序分配；槽位全部占用时，较高优先级可中止较低优先级的后台连接。读正文时复用已登录连接，但每次仍校验远端文件夹的 UIDVALIDITY。前台写回不会被这些任务中止。
 
-设置 `SMAIL_LOG_LEVEL=debug` 即可看到「邮件正文拉取分段耗时」，不必开启 IMAP 协议追踪。`gate_used=false` 表示绕过账户写锁；`slot_wait` 是工作槽排队，`pool_lookup` 是池内查找，`connection` 区分新建和复用，另有 `connect_login`、`select`、`fetch`、`decode`、`save`。日志不含邮件内容、地址或凭据。用合成邮件复现：
-
-```sh
-scripts/remote.sh go 'go test -count=1 -v -run "^(TestBodyPhaseTimingsColdAndReused|TestForegroundBodyPreemptsBackground|TestFirstMessageGETUsesPrefetchedBody)$" ./internal/sync ./internal/api'
-```
-
+设置 `SMAIL_LOG_LEVEL=debug` 即可看到「邮件正文拉取分段耗时」，不必开启 IMAP 协议追踪。`gate_used=false` 表示绕过账户写锁；`slot_wait` 是工作槽排队，`pool_lookup` 是池内查找，`connection` 区分新建和复用，另有 `connect_login`、`select`、`fetch`、`decode`、`save`。日志不含邮件内容、地址或凭据。
 
 ### 邮件翻译和 AI
 
@@ -170,7 +110,7 @@ scripts/remote.sh go 'go test -count=1 -v -run "^(TestBodyPhaseTimingsColdAndReu
 - **AI 设置**：`GET/PUT /api/v1/settings/ai`。支持 OpenAI 兼容 API，`baseUrl` 可填 `/v1` 或完整 `/chat/completions`；接口回显规范化后的完整地址。默认只允许 HTTPS 公网；`allowPrivateNetwork` 应仅为可信自建服务打开，HTTP 只允许在受控私网内使用。云元数据地址和跳转始终禁止。默认超时 30 秒；`POST /api/v1/settings/ai/test` 可在正式启用前探测，不发送邮件。连接失败通过 HTTP 200 的 `ok: false` 和 `error.code` 返回；已有 AI 请求时返回 `429 ai_busy`。
 - **密钥**：两个设置的 `PUT` 均只更新提交的字段。`deeplKey` / `apiKey` 只写，省略保留，显式空字符串清除。使用服务端 AES-GCM 加密，响应只含 `deeplKeySet` / `apiKeySet` 状态。
 - **结果**：邮件接口返回 `cached` 和 `truncated`。翻译达到预算时可能保留未翻译原文；极大 HTML 只处理安全前缀。摘要与提取支持 `refresh: true`；AI 翻译、探测、摘要、提取共用单并发限制。翻译 HTML 在每次返回前按当前邮件过滤和图片策略重建；AI 摘要、要点和提取项按纯文本渲染。
-- **缓存**：按邮件、操作、引擎、语言与输入哈希区分；配置变化影响结果时也参与缓存键。最多 128 条、每条最多 512 KiB，较大的结果不落缓存，邮件删除时级联清理。缓存命中不消耗翻译额度。新接口和错误码详见 `api/openapi.yaml`。
+- **缓存**：按邮件、操作、引擎、语言与输入哈希区分；配置变化影响结果时也参与缓存键。最多 128 条、每条最多 512 KiB，较大的结果不落缓存，邮件删除时级联清理。缓存命中不消耗翻译额度。
 
 ### Telegram 通知与小程序
 
@@ -181,8 +121,7 @@ scripts/remote.sh go 'go test -count=1 -v -run "^(TestBodyPhaseTimingsColdAndReu
 - 启用后会将发件人、主题、约 300 字摘要和未过期验证码（如果已识别且启用提取）发送给已绑定 Telegram 私聊。队列只持久化邮件引用，失败时重试，重启继续；全局约每秒发送一条，并遵循 Telegram 的 `retry_after`。如果上游已接受消息但网络在确认前断开，重试可能造成重复，Telegram 端无发送幂等键。
 - `webAppAvailable` 表示 `SMAIL_BASE_URL` 是否已配置为 HTTPS，而非是否已绑定。`/tma/mail/{id}` 仅在 HTTPS 下收到 Bot 按钮；只有该页面可加载 Telegram 的官方 Web App 脚本，并允许 Telegram Web 嵌入。其他页面保持原 CSP。
 - TMA 前端将未经修改的 `Telegram.WebApp.initData` 和路径里的 `messageId` 发送到 `POST /api/v1/telegram/webapp/session`。返回 `ticket`、`expiresAt`，票据有效 15 分钟，只用于同一个 `messageId` 的详情、翻译和 AI 总结；不应存入本地持久存储、日志或分析事件。TMA 不使用主站登录 Cookie，也不会更改邮件已读状态。
-- TMA 详情默认拦截外部图片，可按次显式传 `allowRemoteImages=true`。附件直接使用返回的短时 `downloadUrl` 或 `inlineUrl`，不拼接主站下载路由、不自行附加票据。票据过期或解绑时用 `telegram_ticket_invalid` 提示重新开启或校验。设置、错误码和 TMA 请求契约见 `api/openapi.yaml`。
-
+- TMA 详情默认拦截外部图片，可按次显式传 `allowRemoteImages=true`。附件直接使用返回的短时 `downloadUrl` 或 `inlineUrl`，不拼接主站下载路由、不自行附加票据。票据过期或解绑时用 `telegram_ticket_invalid` 提示重新开启或校验。
 
 ### 单用户注册、找回与备份
 

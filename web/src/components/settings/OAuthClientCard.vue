@@ -157,11 +157,10 @@ defineExpose({ setExternalError });
   <article
     :id="`oauth-${client.provider}`"
     class="oauth-client-card"
-    :data-testid="`oauth-card-${client.provider}`"
   >
     <div class="oauth-head">
       <h3 class="oauth-title">{{ providerTitle }}</h3>
-      <SBadge :variant="statusBadge.variant" :data-testid="`oauth-status-${client.provider}`">
+      <SBadge :variant="statusBadge.variant">
         {{ statusBadge.label }}
       </SBadge>
     </div>
@@ -181,7 +180,7 @@ defineExpose({ setExternalError });
     </div>
 
     <!-- 环境变量配置：只读模式 -->
-    <div v-if="isEnvReadonly" class="env-readonly" data-testid="oauth-env-readonly">
+    <div v-if="isEnvReadonly" class="env-readonly">
       <div class="readonly-field">
         <span class="readonly-key">Client ID</span>
         <code class="mono readonly-val">{{ client.clientId }}</code>
@@ -245,7 +244,6 @@ defineExpose({ setExternalError });
           variant="primary"
           size="sm"
           :loading="saving"
-          :data-testid="`oauth-save-${client.provider}`"
         >
           保存配置
         </SButton>
@@ -255,7 +253,6 @@ defineExpose({ setExternalError });
           variant="danger-soft"
           size="sm"
           :loading="deleting"
-          :data-testid="`oauth-delete-${client.provider}`"
           @click="confirmDeleteOpen = true"
         >
           删除配置
@@ -287,7 +284,6 @@ defineExpose({ setExternalError });
         <SButton
           type="button"
           variant="danger"
-          :data-testid="`oauth-confirm-delete-${client.provider}`"
           @click="confirmDelete"
         >
           确认删除

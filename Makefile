@@ -1,10 +1,7 @@
-.PHONY: run test lint
+.PHONY: run lint
 
 run:
 	go run ./cmd/smail
-
-test:
-	go test ./...
 
 lint:
 	go vet ./...

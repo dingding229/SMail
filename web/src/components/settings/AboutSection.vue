@@ -80,7 +80,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="about-stack" data-testid="settings-section-about">
+  <div class="about-stack">
     <!-- 1. 版本与构建信息 -->
     <section class="card" aria-label="关于 SMail">
       <div class="card-header">
@@ -105,7 +105,7 @@ onMounted(async () => {
             </template>
           </div>
         </div>
-        <SBadge variant="brand" class="mono" data-testid="about-version">
+        <SBadge variant="brand" class="mono">
           {{ aboutStore.info?.version || 'dev' }}
         </SBadge>
       </div>
@@ -136,7 +136,6 @@ onMounted(async () => {
             :model-value="aboutStore.settings.updateCheck"
             :disabled="aboutStore.envDisabled"
             :label="isEn ? 'Enable Update Check' : '启用更新检查'"
-            data-testid="about-update-switch"
             @update:model-value="onToggleUpdateCheck"
           />
           <SButton
@@ -144,7 +143,6 @@ onMounted(async () => {
             size="sm"
             :disabled="aboutStore.envDisabled || !aboutStore.settings.updateCheck"
             :loading="aboutStore.checking"
-            data-testid="about-check-update-btn"
             @click="handleCheckUpdate"
           >
             {{ isEn ? 'Check Now' : '检查更新' }}
@@ -157,7 +155,6 @@ onMounted(async () => {
         v-if="aboutStore.update?.updateAvailable"
         class="update-banner"
         role="status"
-        data-testid="about-update-banner"
       >
         <div class="update-banner__head">
           <div class="update-banner__title">
@@ -172,13 +169,12 @@ onMounted(async () => {
             target="_blank"
             rel="noopener noreferrer"
             class="release-link"
-            data-testid="about-release-link"
           >
             {{ isEn ? 'View Release ↗' : '查看发布说明 ↗' }}
           </a>
         </div>
 
-        <p v-if="aboutStore.update.notes" class="update-notes" data-testid="about-update-notes">
+        <p v-if="aboutStore.update.notes" class="update-notes">
           {{ aboutStore.update.notes }}
         </p>
 
@@ -192,7 +188,6 @@ onMounted(async () => {
         v-else-if="aboutStore.checkError"
         class="err-banner-pad"
         role="alert"
-        data-testid="about-check-error"
       >
         <SIcon name="alert" :size="15" />
         <span>{{ aboutStore.checkError }}</span>
@@ -200,7 +195,7 @@ onMounted(async () => {
     </section>
 
     <!-- 2. 更新日志（按版本折叠，最新展开；严格纯文本，禁止 v-html） -->
-    <section class="card" aria-label="更新日志" data-testid="about-changelog">
+    <section class="card" aria-label="更新日志">
       <div class="card-header">
         <h2 class="card-title">{{ isEn ? 'Changelog' : '更新日志' }}</h2>
         <p class="card-subtitle">
@@ -217,7 +212,6 @@ onMounted(async () => {
           v-for="(entry, idx) in aboutStore.info.changelog"
           :key="entry.version"
           class="changelog-item"
-          :data-testid="`changelog-version-${entry.version}`"
         >
           <button
             type="button"

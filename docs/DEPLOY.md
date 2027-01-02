@@ -67,7 +67,7 @@ docker buildx build --platform linux/amd64,linux/arm64 \
   -t "$IMAGE" --push .
 ```
 
-只为 arm64 导出到本机 Docker 时，使用 `--platform linux/arm64 --load`，并设对应镜像标签；运行验证需要 arm64 主机或可用的模拟环境。项目工作区的构建和测试仍须通过 `scripts/remote.sh` 在约定的测试服务器执行。
+只为 arm64 导出到本机 Docker 时，使用 `--platform linux/arm64 --load`，并设对应镜像标签；运行验证需要 arm64 主机或可用的模拟环境。
 
 ## 常见问题
 

@@ -1,6 +1,6 @@
 # 第三方品牌图标许可说明（Third-Party Brand Icons）
 
-SMail 在构建期通过 `web/scripts/build-brand-icons.mjs` 从以下 npm 图标包提取品牌 SVG，经严格白名单清洗后打包生成 `web/src/generated/brandIcons.ts`（不包含任何需署名的 CC-BY 图标库）：
+SMail 随源码提供的 `web/src/generated/brandIcons.ts` 包含从以下来源提取并经白名单清洗的品牌 SVG（不包含需要署名的 CC-BY 图标库）：
 
 | 包名 | 锁定版本 | 许可证 | 用途说明 |
 | --- | --- | --- | --- |

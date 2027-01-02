@@ -39,7 +39,7 @@ interface SseHandlers {
   onReconnectRefresh: () => void;
 }
 
-export interface EventSourceLike {
+interface EventSourceLike {
   addEventListener(type: string, listener: (ev: MessageEvent<string>) => void): void;
   close(): void;
 }
@@ -74,23 +74,12 @@ export function matchesListParams(
 }
 
 /**
- * 可测试的 SSE 管理器：
+ * SSE 管理器：
  * - 连接 EventSource('/api/v1/events')，断线后由浏览器自动重连（自带 Last-Event-ID）
  * - 页面不可见超过 5 分钟断开连接；恢复可见时重连并触发一次全量刷新
  */
-export function createSseManager(
-  handlers: SseHandlers,
-  options?: {
-    url?: string;
-    hiddenDisconnectMs?: number;
-    createSource?: (url: string) => EventSourceLike;
-  },
-) {
-  const url = options?.url ?? '/api/v1/events';
-  const hiddenDisconnectMs = options?.hiddenDisconnectMs ?? 5 * 60 * 1000;
-  const createSource =
-    options?.createSource ??
-    ((u: string) => new EventSource(u, { withCredentials: true }) as unknown as EventSourceLike);
+export function createSseManager(handlers: SseHandlers) {
+  const hiddenDisconnectMs = 5 * 60 * 1000;
 
   let source: EventSourceLike | null = null;
   let active = false;
@@ -107,7 +96,7 @@ export function createSseManager(
 
   function openSource(): void {
     if (source) return;
-    const es = createSource(url);
+    const es = new EventSource('/api/v1/events', { withCredentials: true }) as unknown as EventSourceLike;
     es.addEventListener('message.new', (ev) => {
       const data = parseJson<MessageSummary>(ev.data);
       if (data) handlers.onMessageNew(data);

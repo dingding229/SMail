@@ -104,7 +104,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="profile-card" data-testid="settings-profile-section" aria-label="账户资料">
+  <section class="profile-card" aria-label="账户资料">
     <div class="profile-header">
       <h3 class="sub-heading">{{ isEn ? 'Account Profile' : '账户资料' }}</h3>
       <p class="profile-subtitle">
@@ -120,7 +120,6 @@ onMounted(async () => {
       v-if="profile && !profile.resetAvailable"
       class="warn-banner"
       role="note"
-      data-testid="profile-reset-unavailable"
     >
       <SIcon name="alert" :size="16" />
       <span>
@@ -143,7 +142,6 @@ onMounted(async () => {
         v-model="username"
         :label="isEn ? 'Username' : '用户名'"
         placeholder="3–32 位字母、数字、. _ -"
-        data-testid="profile-username-input"
       />
       <SInput
         id="profile-email"
@@ -151,7 +149,6 @@ onMounted(async () => {
         :label="isEn ? 'Recovery Email' : '找回邮箱'"
         type="email"
         placeholder="you@example.com"
-        data-testid="profile-email-input"
       />
       <label class="field-block">
         <span class="field-label">
@@ -161,7 +158,6 @@ onMounted(async () => {
           v-model="notifyAccountId"
           class="profile-select"
           aria-label="系统通知发信账户"
-          data-testid="profile-notify-account-select"
         >
           <option value="">{{ isEn ? 'Auto (default)' : '自动选择' }}</option>
           <option v-for="acc in accountsStore.items" :key="acc.id" :value="acc.id">
@@ -172,7 +168,7 @@ onMounted(async () => {
     </div>
 
     <div class="profile-actions">
-      <SButton variant="primary" size="sm" data-testid="profile-save-btn" @click="openSaveConfirm">
+      <SButton variant="primary" size="sm" @click="openSaveConfirm">
         {{ isEn ? 'Save Profile' : '保存资料' }}
       </SButton>
     </div>
@@ -183,7 +179,7 @@ onMounted(async () => {
       :title="isEn ? 'Verify Current Password' : '验证当前密码'"
       @close="confirmOpen = false"
     >
-      <div data-testid="profile-password-dialog">
+      <div>
         <p class="dialog-desc">
           {{
             isEn
@@ -215,7 +211,6 @@ onMounted(async () => {
               size="sm"
               type="submit"
               :loading="saving"
-              data-testid="profile-confirm-save-btn"
             >
               {{ isEn ? 'Confirm Save' : '确认保存' }}
             </SButton>

@@ -553,7 +553,7 @@ onBeforeUnmount(() => {
     </template>
 
     <template #topbar-badge>
-      <span v-if="savedTimeText" class="saved-badge" data-testid="draft-saved-badge">
+      <span v-if="savedTimeText" class="saved-badge">
         <SIcon name="check" :size="13" />
         <span>{{ savedTimeText }}</span>
       </span>
@@ -564,7 +564,6 @@ onBeforeUnmount(() => {
         variant="secondary"
         size="sm"
         class="desktop-only"
-        data-testid="save-draft-btn"
         @click="handleSaveDraftManual"
       >
         保存草稿
@@ -577,7 +576,6 @@ onBeforeUnmount(() => {
         variant="primary"
         :loading="sending || pendingUndo"
         :disabled="sending || pendingUndo"
-        data-testid="send-btn"
         @click="handleSendClick"
       >
         <SIcon name="send" :size="16" />

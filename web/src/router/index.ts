@@ -26,7 +26,7 @@ export function isSettingsSection(value: unknown): value is SettingsSection {
   return typeof value === 'string' && (SETTINGS_SECTIONS as readonly string[]).includes(value);
 }
 
-export function resolveSettingsRedirect(
+function resolveSettingsRedirect(
   to: Pick<RouteLocationNormalized, 'path' | 'params' | 'query' | 'hash'>,
   isMobile: boolean,
 ): RouteLocationRaw | null {

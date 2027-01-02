@@ -324,7 +324,6 @@ onMounted(() => {
       <div
         v-if="pwaStore.isOffline"
         class="global-banner global-banner--offline"
-        data-testid="offline-banner"
         role="status"
       >
         <SIcon name="alert" :size="15" />
@@ -333,7 +332,6 @@ onMounted(() => {
       <div
         v-if="pwaStore.needRefresh"
         class="global-banner global-banner--update"
-        data-testid="update-banner"
         role="status"
       >
         <span>有新版本可用</span>
@@ -344,7 +342,6 @@ onMounted(() => {
       <div
         v-if="authErrorAccounts.length > 0"
         class="global-banner global-banner--danger"
-        data-testid="auth-error-banner"
         role="alert"
       >
         <SIcon name="alert" :size="15" />
@@ -355,7 +352,6 @@ onMounted(() => {
           v-if="firstOAuthErrorAccount"
           type="button"
           class="banner-action"
-          data-testid="global-reauth-btn"
           @click="startOAuthReauth"
         >
           重新授权

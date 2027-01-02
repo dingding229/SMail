@@ -9,7 +9,7 @@ export interface OAuthCallbackInfo {
   accountId: string;
 }
 
-export const OAUTH_REASON_MESSAGES: Record<string, string> = {
+const OAUTH_REASON_MESSAGES: Record<string, string> = {
   access_denied: '您已取消授权，未添加或更新邮箱账户。',
   invalid_state: '授权会话已过期或无效，请在当前浏览器会话中重新发起授权。',
   exchange_failed: '向邮箱服务商换取令牌失败，请稍后重试。',
@@ -19,7 +19,7 @@ export const OAUTH_REASON_MESSAGES: Record<string, string> = {
   unavailable: '管理员尚未配置该服务商的 OAuth 授权，或服务暂不可用。',
 };
 
-export function mapOAuthReason(reason: string): string {
+function mapOAuthReason(reason: string): string {
   return OAUTH_REASON_MESSAGES[reason] ?? 'OAuth 授权未能完成，请稍后重试。';
 }
 

@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="tma-root" :data-theme="colorScheme" :style="themeStyle" data-testid="tma-mail-view">
+  <div class="tma-root" :data-theme="colorScheme" :style="themeStyle">
     <!-- 顶部轻量操作栏（仅在加载出邮件时展示） -->
     <header v-if="detail" class="tma-topbar" role="toolbar" aria-label="邮件操作">
       <div class="tma-topbar__brand">
@@ -222,7 +222,6 @@ onBeforeUnmount(() => {
           type="button"
           :class="['tma-tool-btn', { 'is-active': translateOpen }]"
           :aria-pressed="translateOpen"
-          data-testid="tma-translate-btn"
           @click="translateOpen = !translateOpen"
         >
           <SIcon name="languages" :size="15" />
@@ -234,7 +233,6 @@ onBeforeUnmount(() => {
           type="button"
           :class="['tma-tool-btn', { 'is-active': aiPanelOpen }]"
           :aria-pressed="aiPanelOpen"
-          data-testid="tma-ai-btn"
           @click="aiPanelOpen = !aiPanelOpen"
         >
           <SIcon name="sparkles" :size="15" />
@@ -248,7 +246,6 @@ onBeforeUnmount(() => {
       <div
         v-if="loading"
         class="tma-loading"
-        data-testid="tma-loading"
         aria-busy="true"
         aria-label="正在加载邮件"
       >
@@ -258,14 +255,14 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 错误态（无 initData / 校验失败 / 票据过期等） -->
-      <div v-else-if="errorMessage" class="tma-error" data-testid="tma-error" role="alert">
+      <div v-else-if="errorMessage" class="tma-error" role="alert">
         <SEmptyState icon="alert" title="无法打开邮件" :description="errorMessage" />
       </div>
 
       <!-- 邮件内容 -->
-      <article v-else-if="detail" class="tma-article" data-testid="tma-mail-content">
+      <article v-else-if="detail" class="tma-article">
         <header class="tma-header">
-          <h1 class="tma-subject" data-testid="tma-subject">
+          <h1 class="tma-subject">
             {{ detail.subject || '（无主题）' }}
           </h1>
 
@@ -287,7 +284,6 @@ onBeforeUnmount(() => {
                 type="button"
                 class="tma-recipients-toggle"
                 :aria-expanded="recipientsExpanded"
-                data-testid="tma-recipients-toggle"
                 @click="recipientsExpanded = !recipientsExpanded"
               >
                 <span>{{ recipientSummary }}</span>
@@ -362,7 +358,6 @@ onBeforeUnmount(() => {
           v-if="detail.hasRemoteImages && !allowRemoteImages"
           class="tma-remote-banner"
           role="status"
-          data-testid="tma-remote-images-banner"
         >
           <div class="tma-remote-banner__text">
             <SIcon name="shield" :size="15" />
@@ -371,7 +366,6 @@ onBeforeUnmount(() => {
           <SButton
             variant="secondary"
             size="sm"
-            data-testid="tma-show-images-btn"
             @click="fetchDetail(true)"
           >
             显示图片
@@ -404,7 +398,6 @@ onBeforeUnmount(() => {
         <section
           v-if="detail.attachments && detail.attachments.length > 0"
           class="tma-attach-box"
-          data-testid="tma-attachments"
         >
           <h2 class="tma-attach-heading">附件（{{ detail.attachments.length }}）</h2>
           <div class="tma-attach-list">
@@ -443,7 +436,6 @@ onBeforeUnmount(() => {
                 target="_blank"
                 rel="noopener noreferrer"
                 class="tma-attach-dl"
-                data-testid="tma-attach-download"
               >
                 下载
               </a>

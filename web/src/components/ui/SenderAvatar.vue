@@ -62,7 +62,6 @@ onMounted(() => {
     :style="{ width: `${size}px`, height: `${size}px` }"
     :title="brand.name"
     :data-brand-id="brand.id"
-    data-testid="brand-avatar"
   >
     <img
       :src="brandIconSrc"
@@ -83,7 +82,6 @@ onMounted(() => {
       color: tone.fg,
     }"
     aria-hidden="true"
-    data-testid="initial-avatar"
   >
     {{ initial }}
   </span>

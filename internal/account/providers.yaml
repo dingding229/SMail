@@ -1,4 +1,4 @@
-# 服务商预设。后端通过 go:embed 加载；字段对应 openapi.yaml 中的 Provider。
+# 服务商预设。后端通过 go:embed 加载。
 # quirks: 特殊处理标记，由后端实现
 #   imap_id        登录后必须发送 IMAP ID (RFC 2971)，否则 163 系返回 "Unsafe Login"
 #   gmail_labels   文件夹按 Gmail 标签语义处理（[Gmail]/All Mail 等）

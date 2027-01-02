@@ -58,7 +58,6 @@ onBeforeUnmount(() => {
 <template>
   <section
     :class="['otp-card', { 'is-expired': countdown.expired }]"
-    data-testid="reader-otp-card"
     aria-label="验证码卡片"
   >
     <div class="otp-card__left">
@@ -70,7 +69,7 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <div ref="codeRef" class="otp-card__code mono">{{ otp.code }}</div>
-      <div v-if="lowConfidence" class="otp-card__low-conf" data-testid="otp-low-confidence">
+      <div v-if="lowConfidence" class="otp-card__low-conf">
         识别置信度较低，请核对
       </div>
     </div>

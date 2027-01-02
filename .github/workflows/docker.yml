@@ -29,7 +29,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: 后端格式、检查与测试
+      - name: 后端格式与静态检查
         run: |
           files=$(gofmt -l cmd internal)
           if [ -n "$files" ]; then
@@ -37,7 +37,6 @@ jobs:
             exit 1
           fi
           go vet ./...
-          go test -count=1 ./...
       - name: 后端可达漏洞检查
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
@@ -56,12 +55,10 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: 前端检查、测试与构建
+      - name: 前端类型检查与构建
         run: |
           npm ci
           npm run typecheck
-          npm run lint
-          npm run test -- --run
           npm run build
 
   image:

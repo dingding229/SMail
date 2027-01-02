@@ -25,7 +25,7 @@ interface FrameMeasureSnapshot {
  * 以及所有 overflow 非 visible 且 scrollHeight > clientHeight 元素的 rect.top + scrollY + scrollHeight 的最大值，
  * 并约束在 120~40000 之间。
  */
-export function computeRobustFrameHeight(snapshot: FrameMeasureSnapshot): number {
+function computeRobustFrameHeight(snapshot: FrameMeasureSnapshot): number {
   let maxH = Math.max(
     snapshot.docScrollHeight || 0,
     snapshot.bodyScrollHeight || 0,

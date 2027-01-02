@@ -67,7 +67,6 @@ function onViewportResize(): void {
   isDesktop.value = window.innerWidth >= DESKTOP_MIN_WIDTH;
 }
 
-const forceSwipeDemo = computed(() => route.query.swipe === '1');
 const effectiveDensity = computed(() =>
   route.query.density === 'compact' ? 'compact' : preferencesStore.listDensity,
 );
@@ -570,7 +569,6 @@ onBeforeUnmount(() => {
         v-if="unreadBadgeCount !== null && unreadBadgeCount > 0"
         variant="brand"
         class="tnum"
-        data-testid="topbar-unread-badge"
       >
         {{ unreadBadgeCount }} 未读
       </SBadge>
@@ -625,14 +623,13 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 批量操作栏 -->
-        <div v-if="batchMode" class="batch-bar" data-testid="batch-bar">
+        <div v-if="batchMode" class="batch-bar">
           <div class="batch-bar__left">
             <span>{{ messages.inbox.selectedCount(selectedCount) }}</span>
             <SButton
               variant="ghost"
               size="sm"
               :disabled="messagesStore.items.length === 0"
-              data-testid="batch-select-all"
               @click="toggleSelectAllLoaded"
             >
               {{ allLoadedSelected ? messages.inbox.deselectAll : messages.inbox.selectAllLoaded }}
@@ -643,7 +640,6 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="sm"
               :disabled="selectedCount === 0"
-              data-testid="batch-mark-read"
               @click="runBatch('markRead')"
             >
               {{ messages.inbox.markRead }}
@@ -652,7 +648,6 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="sm"
               :disabled="selectedCount === 0"
-              data-testid="batch-mark-unread"
               @click="runBatch('markUnread')"
             >
               {{ messages.inbox.markUnread }}
@@ -661,7 +656,6 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="sm"
               :disabled="selectedCount === 0"
-              data-testid="batch-star"
               @click="runBatch('star')"
             >
               {{ messages.inbox.star }}
@@ -670,7 +664,6 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="sm"
               :disabled="selectedCount === 0"
-              data-testid="batch-archive"
               @click="runBatch('archive')"
             >
               {{ messages.inbox.archive }}
@@ -680,7 +673,6 @@ onBeforeUnmount(() => {
               size="sm"
               :disabled="selectedCount === 0 || batchMoveCrossAccount"
               :title="batchMoveCrossAccount ? messages.inbox.crossAccountMoveDisabled : undefined"
-              data-testid="batch-move"
               @click="moveBatchOpen = true"
             >
               {{ messages.inbox.move }}
@@ -689,7 +681,6 @@ onBeforeUnmount(() => {
               variant="danger-soft"
               size="sm"
               :disabled="selectedCount === 0"
-              data-testid="batch-delete"
               @click="runBatch('delete')"
             >
               {{ messages.inbox.delete }}
@@ -699,7 +690,6 @@ onBeforeUnmount(() => {
             v-if="batchMoveCrossAccount"
             class="batch-cross-hint"
             role="note"
-            data-testid="batch-cross-account-hint"
           >
             {{ messages.inbox.crossAccountMoveDisabled }}
           </div>
@@ -707,9 +697,8 @@ onBeforeUnmount(() => {
 
         <!-- 手机端首次滑动提示（关闭后 localStorage 记住不再出现） -->
         <div
-          v-if="!preferencesStore.swipeTipDismissed && !forceSwipeDemo"
+          v-if="!preferencesStore.swipeTipDismissed"
           class="swipe-tip"
-          data-testid="swipe-tip"
           role="note"
         >
           <span>{{ messages.inbox.swipeTip }}</span>
@@ -736,7 +725,6 @@ onBeforeUnmount(() => {
             v-if="newMailPillCount > 0"
             type="button"
             class="new-mail-pill"
-            data-testid="new-mail-pill"
             @click="scrollToTopForNewMail"
           >
             {{ newMailPillCount }} 封新邮件 ↑
@@ -747,7 +735,6 @@ onBeforeUnmount(() => {
             class="pull-banner"
             :style="pullDistance > 0 ? { height: `${Math.max(32, pullDistance)}px` } : undefined"
             role="status"
-            data-testid="pull-refresh-banner"
           >
             {{ pullStatusText }}
           </div>
@@ -792,7 +779,7 @@ onBeforeUnmount(() => {
 
             <template v-else>
               <section
-                v-for="(group, gIdx) in groupedMessages"
+                v-for="group in groupedMessages"
                 :key="group.key"
                 class="date-group"
                 :aria-label="group.label"
@@ -800,7 +787,7 @@ onBeforeUnmount(() => {
                 <div class="date-group-header">{{ group.label }}</div>
                 <div class="date-group-list" role="list" :aria-label="`${group.label}的邮件`">
                   <MailListItem
-                    v-for="(item, idx) in group.items"
+                    v-for="item in group.items"
                     :key="item.id"
                     :item="item"
                     :account="accountsStore.byId.get(item.accountId)"
@@ -810,7 +797,6 @@ onBeforeUnmount(() => {
                     :density="effectiveDensity"
                     :show-snippet="preferencesStore.showSnippet"
                     :otp-extraction="preferencesStore.otpExtraction"
-                    :force-swiped-left="forceSwipeDemo && gIdx === 0 && idx === 1"
                     @open="handleOpenMail"
                     @toggle-select="messagesStore.toggleSelect"
                     @enter-batch="enterBatchWith"
@@ -823,19 +809,17 @@ onBeforeUnmount(() => {
                   />
                 </div>
               </section>
-              <div ref="sentinelRef" class="sentinel" data-testid="list-sentinel">
+              <div ref="sentinelRef" class="sentinel">
                 <span v-if="messagesStore.loadingMore">{{ messages.inbox.loadingMore }}</span>
                 <div
                   v-else-if="messagesStore.loadMoreError"
                   class="load-more-error"
                   role="alert"
-                  data-testid="load-more-error"
                 >
                   <span>{{ messagesStore.loadMoreError }}</span>
                   <SButton
                     variant="secondary"
                     size="sm"
-                    data-testid="load-more-retry"
                     @click="messagesStore.loadMore()"
                   >
                     {{ messages.inbox.retry }}
@@ -874,7 +858,7 @@ onBeforeUnmount(() => {
       <div v-if="batchMoveFolders.length === 0" class="empty-msg">
         {{ messages.inbox.noTargetFolders }}
       </div>
-      <div v-else class="folder-list" data-testid="batch-move-folder-list">
+      <div v-else class="folder-list">
         <button
           v-for="f in batchMoveFolders"
           :key="f.id"
@@ -894,7 +878,7 @@ onBeforeUnmount(() => {
       :title="messages.inbox.permanentDeleteTitle"
       @close="permanentDeletePending = null"
     >
-      <p v-if="permanentDeletePending" class="empty-msg" data-testid="permanent-delete-dialog">
+      <p v-if="permanentDeletePending" class="empty-msg">
         {{
           permanentDeletePending.moveToTrashCount > 0
             ? messages.inbox.permanentDeleteMixedDesc(
@@ -911,7 +895,6 @@ onBeforeUnmount(() => {
         <SButton
           variant="danger"
           size="sm"
-          data-testid="permanent-delete-confirm"
           @click="confirmPermanentDelete"
         >
           {{ messages.inbox.permanentDeleteConfirm }}

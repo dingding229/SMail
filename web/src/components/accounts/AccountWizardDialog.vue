@@ -296,7 +296,6 @@ async function handleSave(): Promise<void> {
           <SButton
             type="button"
             variant="primary"
-            data-testid="oauth-outlook-btn"
             @click="startOAuth('outlook')"
           >
             使用 Microsoft 授权
@@ -311,7 +310,6 @@ async function handleSave(): Promise<void> {
             type="button"
             variant="secondary"
             size="sm"
-            data-testid="goto-oauth-settings-outlook"
             @click="goToOAuthSettings('outlook')"
           >
             去设置
@@ -335,7 +333,6 @@ async function handleSave(): Promise<void> {
               type="button"
               variant="secondary"
               size="sm"
-              data-testid="oauth-gmail-btn"
               @click="startOAuth('gmail')"
             >
               使用 Google 授权
@@ -348,7 +345,6 @@ async function handleSave(): Promise<void> {
               type="button"
               variant="ghost"
               size="sm"
-              data-testid="goto-oauth-settings-gmail"
               @click="goToOAuthSettings('gmail')"
             >
               去设置

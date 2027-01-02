@@ -30,7 +30,7 @@ function startOfLocalWeekMonday(d: Date): Date {
 /**
  * 按用户本地时区将邮件日期归入：今天 / 昨天 / 本周 / 本月 / 更早
  */
-export function getDateGroupKey(isoDate: string, now = new Date()): DateGroupKey {
+function getDateGroupKey(isoDate: string, now = new Date()): DateGroupKey {
   const target = new Date(isoDate);
   if (Number.isNaN(target.getTime())) return 'earlier';
 

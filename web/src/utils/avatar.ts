@@ -29,7 +29,7 @@ export function getSenderInitial(from: { name?: string; address: string }): stri
 /**
  * 基于发件人邮箱地址的确定性哈希
  */
-export function hashAddress(address: string): number {
+function hashAddress(address: string): number {
   const normalized = address.trim().toLowerCase();
   let h = 2166136261;
   for (let i = 0; i < normalized.length; i += 1) {

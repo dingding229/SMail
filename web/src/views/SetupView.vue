@@ -110,7 +110,7 @@ async function handleSubmit(): Promise<void> {
     </header>
 
     <main class="auth-main">
-      <section class="auth-card" data-testid="setup-card">
+      <section class="auth-card">
         <div class="auth-header">
           <div class="auth-logo-lg" aria-hidden="true">
             <SIcon name="shield" :size="24" />
@@ -119,12 +119,12 @@ async function handleSubmit(): Promise<void> {
           <p>首次启动需凭安装 Key 创建管理员账号与找回邮箱</p>
         </div>
 
-        <div class="setup-tip" role="note" data-testid="setup-install-key-tip">
+        <div class="setup-tip" role="note">
           安装 Key 在首次启动时生成，可通过 <code>docker logs smail</code> 或数据卷中的
           <code>install-key.txt</code> 查看。
         </div>
 
-        <div v-if="errorMessage" class="auth-alert" role="alert" data-testid="setup-error">
+        <div v-if="errorMessage" class="auth-alert" role="alert">
           <SIcon name="alert" :size="16" />
           <span>{{ errorMessage }}</span>
         </div>
@@ -189,7 +189,6 @@ async function handleSubmit(): Promise<void> {
             size="lg"
             block
             :loading="submitting"
-            data-testid="setup-submit-btn"
           >
             {{ submitting ? messages.setup.submitting : messages.setup.submit }}
           </SButton>

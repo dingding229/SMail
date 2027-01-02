@@ -208,19 +208,18 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="translate-card" data-testid="mail-translation-card" aria-label="邮件翻译">
+  <section class="translate-card" aria-label="邮件翻译">
     <div class="translate-card__bar">
       <div class="translate-card__title">
         <SIcon name="languages" :size="15" />
         <span>邮件翻译</span>
         <SBadge v-if="engineLabel" variant="neutral">{{ engineLabel }}</SBadge>
-        <SBadge v-if="result?.cached" variant="info" data-testid="translation-cached-badge">
+        <SBadge v-if="result?.cached" variant="info">
           已缓存
         </SBadge>
         <SBadge
           v-if="result?.truncated"
           variant="warning"
-          data-testid="translation-truncated-badge"
         >
           已截断
         </SBadge>
@@ -230,7 +229,6 @@ onMounted(() => {
         <select
           class="translate-select"
           aria-label="目标语言"
-          data-testid="translation-lang-select"
           :value="targetLang"
           :disabled="loading"
           @change="onTargetLangChange"
@@ -247,7 +245,6 @@ onMounted(() => {
           v-if="enabledEngineOptions.length > 0"
           class="translate-select"
           aria-label="翻译引擎"
-          data-testid="translation-engine-select"
           :value="effectiveEngine"
           :disabled="loading"
           @change="onEngineChange"
@@ -261,7 +258,6 @@ onMounted(() => {
           v-if="result"
           variant="secondary"
           size="sm"
-          data-testid="translation-toggle-original"
           @click="toggleOriginal"
         >
           {{ showOriginal ? '显示译文' : '显示原文' }}
@@ -271,7 +267,6 @@ onMounted(() => {
           type="button"
           class="translate-close-btn"
           aria-label="关闭翻译"
-          data-testid="translation-close"
           @click="handleClose"
         >
           <SIcon name="close" :size="15" />
@@ -282,7 +277,6 @@ onMounted(() => {
     <div
       v-if="loading"
       class="translate-card__loading"
-      data-testid="translation-loading"
       aria-busy="true"
       aria-label="正在翻译邮件"
     >
@@ -294,7 +288,6 @@ onMounted(() => {
       v-else-if="errorMsg"
       class="translate-card__error"
       role="alert"
-      data-testid="translation-error"
     >
       <div class="translate-card__error-main">
         <SIcon name="alert" :size="15" />
@@ -315,7 +308,6 @@ onMounted(() => {
     <div
       v-else-if="result && !showOriginal && result.subject"
       class="translate-card__subject"
-      data-testid="translation-subject"
     >
       <span class="translate-card__subject-label">译文主题</span>
       <span class="translate-card__subject-text">{{ result.subject }}</span>
@@ -324,7 +316,6 @@ onMounted(() => {
     <div
       v-else-if="result && showOriginal"
       class="translate-card__hint"
-      data-testid="translation-original-hint"
     >
       当前正在查看原文，点击「显示译文」可切回翻译结果。
     </div>

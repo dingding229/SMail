@@ -342,13 +342,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="tg-stack" data-testid="settings-section-telegram">
+  <div class="tg-stack">
     <!-- 未配置 HTTPS 公网地址提示 -->
     <div
       v-if="settings && !settings.webAppAvailable"
       class="warn-banner"
       role="note"
-      data-testid="tg-webapp-warning"
     >
       <SIcon name="alert" :size="16" />
       <span>
@@ -387,7 +386,6 @@ onBeforeUnmount(() => {
         <SSwitch
           v-model="enabled"
           :label="isEn ? 'Enable Telegram Push' : '启用 Telegram 通知'"
-          data-testid="tg-enabled-switch"
         />
       </div>
 
@@ -407,7 +405,6 @@ onBeforeUnmount(() => {
           <div
             v-if="botTokenSet && botTokenAction === 'keep'"
             class="secret-bar"
-            data-testid="tg-token-status"
           >
             <span class="secret-bar__text">
               {{
@@ -420,7 +417,6 @@ onBeforeUnmount(() => {
               <SButton
                 variant="secondary"
                 size="sm"
-                data-testid="tg-token-replace-btn"
                 @click="botTokenAction = 'replace'"
               >
                 {{ isEn ? 'Replace' : '替换' }}
@@ -428,7 +424,6 @@ onBeforeUnmount(() => {
               <SButton
                 variant="ghost"
                 size="sm"
-                data-testid="tg-token-clear-btn"
                 @click="botTokenAction = 'clear'"
               >
                 {{ isEn ? 'Clear' : '清除' }}
@@ -439,7 +434,6 @@ onBeforeUnmount(() => {
           <div
             v-else-if="botTokenAction === 'clear'"
             class="secret-bar secret-bar--warn"
-            data-testid="tg-token-clearing"
           >
             <span class="secret-bar__text">
               {{
@@ -460,7 +454,6 @@ onBeforeUnmount(() => {
               label=""
               placeholder="123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxx"
               autocomplete="off"
-              data-testid="tg-token-input"
             />
             <SButton
               v-if="botTokenSet"
@@ -490,7 +483,6 @@ onBeforeUnmount(() => {
           <div
             v-if="proxySet && proxyAction === 'keep'"
             class="secret-bar"
-            data-testid="tg-proxy-status"
           >
             <span class="secret-bar__text">
               {{ isEn ? 'Current proxy:' : '当前代理：' }}
@@ -500,7 +492,6 @@ onBeforeUnmount(() => {
               <SButton
                 variant="secondary"
                 size="sm"
-                data-testid="tg-proxy-replace-btn"
                 @click="proxyAction = 'replace'"
               >
                 {{ isEn ? 'Replace' : '替换' }}
@@ -508,7 +499,6 @@ onBeforeUnmount(() => {
               <SButton
                 variant="ghost"
                 size="sm"
-                data-testid="tg-proxy-clear-btn"
                 @click="proxyAction = 'clear'"
               >
                 {{ isEn ? 'Direct' : '清除（直连）' }}
@@ -519,7 +509,6 @@ onBeforeUnmount(() => {
           <div
             v-else-if="proxyAction === 'clear'"
             class="secret-bar secret-bar--warn"
-            data-testid="tg-proxy-clearing"
           >
             <span class="secret-bar__text">
               {{ isEn ? 'Will switch to direct connection on save' : '保存后将清除代理并改为直连' }}
@@ -535,7 +524,6 @@ onBeforeUnmount(() => {
               v-model="proxyInput"
               label=""
               placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
-              data-testid="tg-proxy-input"
             />
             <SButton
               v-if="proxySet"
@@ -558,7 +546,6 @@ onBeforeUnmount(() => {
           v-if="testResult"
           :class="['test-banner', testResult.ok ? 'test-banner--ok' : 'test-banner--err']"
           role="status"
-          data-testid="tg-test-result"
         >
           <SIcon :name="testResult.ok ? 'check' : 'alert'" :size="15" />
           <span v-if="testResult.ok">
@@ -582,7 +569,6 @@ onBeforeUnmount(() => {
             size="sm"
             :loading="testingBot"
             :disabled="loading"
-            data-testid="tg-test-btn"
             @click="handleTestBot"
           >
             {{ isEn ? 'Test Connection' : '测试连接' }}
@@ -592,7 +578,6 @@ onBeforeUnmount(() => {
             size="sm"
             :loading="savingBot"
             :disabled="loading"
-            data-testid="tg-save-bot-btn"
             @click="handleSaveBot"
           >
             {{ isEn ? 'Save Bot Settings' : '保存 Bot 配置' }}
@@ -616,7 +601,7 @@ onBeforeUnmount(() => {
 
       <div class="card-body">
         <!-- 已绑定态 -->
-        <div v-if="settings?.binding" class="binding-card" data-testid="tg-binding-card">
+        <div v-if="settings?.binding" class="binding-card">
           <div class="binding-info">
             <div class="binding-title-row">
               <SBadge variant="success">{{ isEn ? 'Bound' : '已绑定' }}</SBadge>
@@ -630,7 +615,6 @@ onBeforeUnmount(() => {
           <SButton
             variant="secondary"
             size="sm"
-            data-testid="tg-unbind-btn"
             @click="unbindDialogOpen = true"
           >
             {{ isEn ? 'Unbind' : '解绑' }}
@@ -638,7 +622,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 未绑定态 -->
-        <div v-else class="unbind-box" data-testid="tg-unbound-box">
+        <div v-else class="unbind-box">
           <div v-if="!bindCode" class="unbind-empty">
             <p class="field-desc">
               {{
@@ -651,26 +635,24 @@ onBeforeUnmount(() => {
               variant="primary"
               size="sm"
               :loading="generatingCode"
-              data-testid="tg-bind-code-btn"
               @click="handleCreateBindCode"
             >
               {{ isEn ? 'Generate Bind Code' : '生成绑定码' }}
             </SButton>
           </div>
 
-          <div v-else class="bind-code-panel" data-testid="tg-bind-code-panel">
+          <div v-else class="bind-code-panel">
             <div class="bind-code-head">
               <span class="field-label">{{ isEn ? 'One-Time Bind Code' : '一次性绑定码' }}</span>
               <SBadge
                 :variant="bindCountdown?.expired ? 'danger' : 'info'"
-                data-testid="tg-bind-countdown"
               >
                 {{ bindCountdown?.label }}
               </SBadge>
             </div>
 
             <div class="bind-code-value-row">
-              <code class="bind-code-text mono" data-testid="tg-bind-code-value">
+              <code class="bind-code-text mono">
                 {{ bindCode.code }}
               </code>
               <SButton variant="secondary" size="sm" @click="handleCopyBindCommand">
@@ -679,7 +661,7 @@ onBeforeUnmount(() => {
               </SButton>
             </div>
 
-            <p class="bind-instruction" data-testid="tg-bind-instruction">
+            <p class="bind-instruction">
               {{
                 isEn
                   ? `Open your Bot in Telegram and send /start ${bindCode.code}`
@@ -694,7 +676,6 @@ onBeforeUnmount(() => {
                 target="_blank"
                 rel="noopener noreferrer"
                 class="deeplink-btn"
-                data-testid="tg-deeplink-btn"
               >
                 <SIcon name="send" :size="14" />
                 <span>{{ isEn ? 'Open in Telegram' : '在 Telegram 中打开 Bot' }}</span>
@@ -747,7 +728,6 @@ onBeforeUnmount(() => {
               <SSwitch
                 :model-value="accountToggles[acc.id] ?? true"
                 :label="`推送 ${acc.label || acc.email}`"
-                :data-testid="`tg-account-switch-${acc.id}`"
                 @update:model-value="accountToggles[acc.id] = $event"
               />
             </div>
@@ -769,7 +749,6 @@ onBeforeUnmount(() => {
             <SSwitch
               v-model="quietHoursEnabled"
               :label="isEn ? 'Enable Quiet Hours' : '启用免打扰时段'"
-              data-testid="tg-quiet-switch"
             />
           </div>
 
@@ -781,7 +760,6 @@ onBeforeUnmount(() => {
                 type="time"
                 class="setting-input"
                 aria-label="免打扰开始时间"
-                data-testid="tg-quiet-start"
               />
             </label>
             <label class="field-block">
@@ -791,7 +769,6 @@ onBeforeUnmount(() => {
                 type="time"
                 class="setting-input"
                 aria-label="免打扰结束时间"
-                data-testid="tg-quiet-end"
               />
             </label>
             <label class="field-block">
@@ -801,7 +778,6 @@ onBeforeUnmount(() => {
                 type="text"
                 class="setting-input mono"
                 aria-label="免打扰时区"
-                data-testid="tg-quiet-tz"
               />
             </label>
           </div>
@@ -812,7 +788,6 @@ onBeforeUnmount(() => {
             variant="primary"
             size="sm"
             :loading="savingScope"
-            data-testid="tg-save-scope-btn"
             @click="handleSaveScope"
           >
             {{ isEn ? 'Save Push Scope' : '保存推送范围' }}
@@ -827,7 +802,7 @@ onBeforeUnmount(() => {
       :title="isEn ? 'Confirm Unbind Telegram' : '确认解除 Telegram 绑定'"
       @close="unbindDialogOpen = false"
     >
-      <p class="confirm-text" data-testid="tg-unbind-confirm-dialog">
+      <p class="confirm-text">
         {{
           isEn
             ? 'Unbinding will stop all Telegram notifications and invalidate pending messages. Continue?'
@@ -842,7 +817,6 @@ onBeforeUnmount(() => {
           variant="danger"
           size="sm"
           :loading="unbinding"
-          data-testid="tg-unbind-confirm-btn"
           @click="handleConfirmUnbind"
         >
           {{ isEn ? 'Confirm Unbind' : '确认解绑' }}

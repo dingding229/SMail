@@ -475,7 +475,7 @@ onBeforeUnmount(() => {
     </template>
 
     <!-- 手机端 7 模块索引列表 -->
-    <div v-if="showMobileIndex" class="settings-mobile-index" data-testid="settings-mobile-index">
+    <div v-if="showMobileIndex" class="settings-mobile-index">
       <p class="settings-intro">{{ messages.settings.intro }}</p>
       <nav class="mobile-index-card" aria-label="设置模块列表">
         <button
@@ -483,7 +483,6 @@ onBeforeUnmount(() => {
           :key="sec.id"
           type="button"
           class="mobile-index-item"
-          :data-testid="`settings-index-${sec.id}`"
           @click="selectSection(sec.id)"
         >
           <span class="mobile-index-icon" aria-hidden="true">
@@ -496,7 +495,6 @@ onBeforeUnmount(() => {
                 v-if="sec.id === 'about' && aboutStore.updateAvailable"
                 class="nav-update-dot"
                 aria-label="有新版本"
-                data-testid="settings-about-update-dot-mobile"
               />
             </span>
             <span class="mobile-index-desc">{{ sec.desc }}</span>
@@ -514,7 +512,6 @@ onBeforeUnmount(() => {
           :key="sec.id"
           :to="`/settings/${sec.id}`"
           :class="['settings-nav-item', { 'is-active': activeSection === sec.id }]"
-          :data-testid="`settings-nav-${sec.id}`"
         >
           <SIcon :name="sec.icon" :size="16" />
           <span>{{ sec.label }}</span>
@@ -522,7 +519,6 @@ onBeforeUnmount(() => {
             v-if="sec.id === 'about' && aboutStore.updateAvailable"
             class="nav-update-dot"
             aria-label="有新版本"
-            data-testid="settings-about-update-dot"
           />
         </RouterLink>
       </aside>
@@ -532,7 +528,6 @@ onBeforeUnmount(() => {
         <section
           v-if="activeSection === 'appearance'"
           class="card"
-          data-testid="settings-section-appearance"
           aria-label="外观设置"
         >
           <div class="card-header">
@@ -569,7 +564,6 @@ onBeforeUnmount(() => {
         <section
           v-else-if="activeSection === 'reading'"
           class="card"
-          data-testid="settings-section-reading"
           aria-label="阅读设置"
         >
           <div class="card-header">
@@ -674,7 +668,6 @@ onBeforeUnmount(() => {
         <section
           v-else-if="activeSection === 'sync'"
           class="card"
-          data-testid="settings-section-sync"
           aria-label="同步设置"
         >
           <div class="card-header">
@@ -733,7 +726,6 @@ onBeforeUnmount(() => {
         <section
           v-else-if="activeSection === 'notifications'"
           class="card"
-          data-testid="settings-section-notifications"
           aria-label="通知设置"
         >
           <div class="card-header">
@@ -753,7 +745,6 @@ onBeforeUnmount(() => {
               :model-value="preferencesStore.notifications && !pushWarning"
               :disabled="pushBusy"
               label="新邮件通知"
-              data-testid="push-toggle"
               @update:model-value="onToggleNotifications"
             />
           </div>
@@ -765,7 +756,6 @@ onBeforeUnmount(() => {
               <p
                 v-if="preferencesStore.otpInNotifications"
                 class="push-note"
-                data-testid="otp-lockscreen-warning"
                 role="note"
               >
                 锁屏状态下可能被他人看到
@@ -778,7 +768,7 @@ onBeforeUnmount(() => {
             />
           </div>
 
-          <div class="setting-row" data-testid="pwa-install-row">
+          <div class="setting-row">
             <div class="setting-info">
               <div class="setting-name">安装到桌面 / 主屏幕</div>
               <div v-if="pwaStore.isStandalone" class="setting-desc">
@@ -798,7 +788,6 @@ onBeforeUnmount(() => {
               v-else-if="pwaStore.canInstall"
               variant="primary"
               size="sm"
-              data-testid="pwa-install-btn"
               @click="handleInstall"
             >
               安装到桌面 / 主屏幕
@@ -815,7 +804,6 @@ onBeforeUnmount(() => {
           v-else-if="activeSection === 'oauth'"
           id="oauth"
           class="card"
-          data-testid="oauth-clients-section"
           aria-label="OAuth 应用配置"
         >
           <div class="card-header">
@@ -841,7 +829,6 @@ onBeforeUnmount(() => {
         <section
           v-else-if="activeSection === 'security'"
           class="card"
-          data-testid="settings-section-security"
           aria-label="安全与认证设置"
         >
           <div class="card-header">

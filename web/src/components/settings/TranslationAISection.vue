@@ -219,7 +219,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="trans-ai-stack" data-testid="settings-section-translation">
+  <div class="trans-ai-stack">
     <!-- 翻译设置卡片 -->
     <section class="card" aria-label="翻译设置">
       <div class="card-header">
@@ -240,7 +240,6 @@ onMounted(async () => {
               <input
                 type="checkbox"
                 :checked="enabledEngines.includes(opt.value)"
-                :data-testid="`engine-checkbox-${opt.value}`"
                 @change="toggleEngine(opt.value)"
               />
               <span>{{ opt.label }}</span>
@@ -255,7 +254,6 @@ onMounted(async () => {
               v-model="defaultEngine"
               class="setting-select"
               aria-label="默认翻译引擎"
-              data-testid="translation-default-engine"
             >
               <option v-for="opt in availableDefaultEngines" :key="opt.value" :value="opt.value">
                 {{ opt.label }}
@@ -269,7 +267,6 @@ onMounted(async () => {
               v-model="defaultTargetLang"
               class="setting-select"
               aria-label="默认目标语言"
-              data-testid="translation-default-lang"
             >
               <option v-for="opt in TRANSLATION_LANG_OPTIONS" :key="opt.value" :value="opt.value">
                 {{ opt.label }}
@@ -290,14 +287,12 @@ onMounted(async () => {
           <div
             v-if="deeplKeySet && deeplKeyAction === 'keep'"
             class="key-status-bar"
-            data-testid="deepl-key-status"
           >
             <span class="key-status-text">密钥已安全保存（保存时留空即保持不变）</span>
             <div class="key-status-actions">
               <SButton
                 variant="secondary"
                 size="sm"
-                data-testid="deepl-key-replace-btn"
                 @click="deeplKeyAction = 'replace'"
               >
                 替换
@@ -305,7 +300,6 @@ onMounted(async () => {
               <SButton
                 variant="ghost"
                 size="sm"
-                data-testid="deepl-key-clear-btn"
                 @click="deeplKeyAction = 'clear'"
               >
                 清除
@@ -316,7 +310,6 @@ onMounted(async () => {
           <div
             v-else-if="deeplKeyAction === 'clear'"
             class="key-status-bar key-status-bar--warn"
-            data-testid="deepl-key-clearing"
           >
             <span class="key-status-text">保存后将清除已配置的 DeepL Key</span>
             <SButton variant="ghost" size="sm" @click="deeplKeyAction = 'keep'">撤销</SButton>
@@ -329,7 +322,6 @@ onMounted(async () => {
               label=""
               placeholder="输入 DeepL API Key"
               autocomplete="off"
-              data-testid="deepl-key-input"
             />
             <SButton
               v-if="deeplKeySet"
@@ -407,7 +399,6 @@ onMounted(async () => {
             variant="primary"
             size="sm"
             :loading="savingTranslation"
-            data-testid="save-translation-btn"
             @click="handleSaveTranslation"
           >
             保存翻译设置
@@ -430,7 +421,7 @@ onMounted(async () => {
           <div class="setting-name">启用 AI 功能</div>
           <div class="setting-desc">开启后在邮件阅读页显示「AI 总结」入口</div>
         </div>
-        <SSwitch v-model="aiEnabled" label="启用 AI 功能" data-testid="ai-enabled-switch" />
+        <SSwitch v-model="aiEnabled" label="启用 AI 功能" />
       </div>
 
       <div class="card-body">
@@ -440,14 +431,12 @@ onMounted(async () => {
             v-model="aiBaseUrl"
             label="API Base URL"
             placeholder="https://api.openai.com/v1"
-            data-testid="ai-baseurl-input"
           />
           <SInput
             id="settings-ai-model"
             v-model="aiModel"
             label="模型名称 (Model)"
             placeholder="gpt-4o-mini"
-            data-testid="ai-model-input"
           />
         </div>
 
@@ -463,14 +452,12 @@ onMounted(async () => {
           <div
             v-if="aiApiKeySet && aiKeyAction === 'keep'"
             class="key-status-bar"
-            data-testid="ai-key-status"
           >
             <span class="key-status-text">密钥已安全保存（保存时留空即保持不变）</span>
             <div class="key-status-actions">
               <SButton
                 variant="secondary"
                 size="sm"
-                data-testid="ai-key-replace-btn"
                 @click="aiKeyAction = 'replace'"
               >
                 替换
@@ -478,7 +465,6 @@ onMounted(async () => {
               <SButton
                 variant="ghost"
                 size="sm"
-                data-testid="ai-key-clear-btn"
                 @click="aiKeyAction = 'clear'"
               >
                 清除
@@ -489,7 +475,6 @@ onMounted(async () => {
           <div
             v-else-if="aiKeyAction === 'clear'"
             class="key-status-bar key-status-bar--warn"
-            data-testid="ai-key-clearing"
           >
             <span class="key-status-text">保存后将清除已配置的 AI API Key</span>
             <SButton variant="ghost" size="sm" @click="aiKeyAction = 'keep'">撤销</SButton>
@@ -502,7 +487,6 @@ onMounted(async () => {
               label=""
               placeholder="输入 OpenAI 兼容 API Key"
               autocomplete="off"
-              data-testid="ai-key-input"
             />
             <SButton
               v-if="aiApiKeySet"
@@ -526,7 +510,6 @@ onMounted(async () => {
           <SSwitch
             v-model="aiAllowPrivateNetwork"
             label="允许访问内网或本地地址"
-            data-testid="ai-private-network-switch"
           />
         </div>
 
@@ -534,7 +517,6 @@ onMounted(async () => {
           v-if="aiAllowPrivateNetwork"
           class="risk-banner"
           role="note"
-          data-testid="ai-private-network-warning"
         >
           <SIcon name="alert" :size="15" />
           <span>
@@ -560,7 +542,6 @@ onMounted(async () => {
           v-if="testResult"
           :class="['test-banner', testResult.ok ? 'test-banner--ok' : 'test-banner--err']"
           role="status"
-          data-testid="ai-test-result"
         >
           <SIcon :name="testResult.ok ? 'check' : 'alert'" :size="15" />
           <span v-if="testResult.ok">
@@ -578,7 +559,6 @@ onMounted(async () => {
             variant="secondary"
             size="sm"
             :loading="testingAI"
-            data-testid="test-ai-btn"
             @click="handleTestAI"
           >
             测试连接
@@ -587,7 +567,6 @@ onMounted(async () => {
             variant="primary"
             size="sm"
             :loading="savingAI"
-            data-testid="save-ai-btn"
             @click="handleSaveAI"
           >
             保存 AI 设置

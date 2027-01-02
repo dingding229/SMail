@@ -154,21 +154,20 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="ai-panel" data-testid="mail-ai-panel" aria-label="AI 总结与信息提取">
+  <section class="ai-panel" aria-label="AI 总结与信息提取">
     <div class="ai-panel__head">
       <div class="ai-panel__title">
         <SIcon name="sparkles" :size="15" />
         <span>AI 总结</span>
-        <SBadge v-if="summary?.model" variant="neutral" data-testid="ai-model-badge">
+        <SBadge v-if="summary?.model" variant="neutral">
           {{ summary.model }}
         </SBadge>
-        <SBadge v-if="summary?.cached" variant="info" data-testid="ai-cached-badge">
+        <SBadge v-if="summary?.cached" variant="info">
           已缓存
         </SBadge>
         <SBadge
           v-if="summary?.truncated || extraction?.truncated"
           variant="warning"
-          data-testid="ai-truncated-badge"
         >
           已截断
         </SBadge>
@@ -179,7 +178,6 @@ onMounted(() => {
           variant="ghost"
           size="sm"
           :disabled="loading"
-          data-testid="ai-refresh-btn"
           @click="loadAI(true)"
         >
           <SIcon name="refresh" :size="13" />
@@ -189,7 +187,6 @@ onMounted(() => {
           type="button"
           class="ai-close-btn"
           aria-label="关闭 AI 总结"
-          data-testid="ai-close-btn"
           @click="handleClose"
         >
           <SIcon name="close" :size="15" />
@@ -200,7 +197,6 @@ onMounted(() => {
     <div
       v-if="loading"
       class="ai-panel__skeleton"
-      data-testid="ai-loading"
       aria-busy="true"
       aria-label="正在生成 AI 总结"
     >
@@ -210,7 +206,7 @@ onMounted(() => {
       <SSkeleton height="64px" width="100%" radius="var(--radius-md)" />
     </div>
 
-    <div v-else-if="errorMsg" class="ai-panel__error" role="alert" data-testid="ai-error">
+    <div v-else-if="errorMsg" class="ai-panel__error" role="alert">
       <div class="ai-panel__error-main">
         <SIcon name="alert" :size="15" />
         <span>{{ errorMsg }}</span>
@@ -220,7 +216,6 @@ onMounted(() => {
           v-if="needsConfigLink"
           to="/settings/translation"
           class="ai-settings-link"
-          data-testid="ai-settings-link"
         >
           前往设置
         </RouterLink>
@@ -230,7 +225,7 @@ onMounted(() => {
 
     <div v-else-if="summary" class="ai-panel__body">
       <!-- 摘要卡片（严格纯文本渲染，禁止 v-html） -->
-      <div class="ai-summary-card" data-testid="ai-summary-card">
+      <div class="ai-summary-card">
         <p class="ai-summary-text">{{ summary.summary }}</p>
         <ul v-if="summary.keyPoints?.length" class="ai-keypoints">
           <li v-for="(pt, idx) in summary.keyPoints" :key="idx">{{ pt }}</li>
@@ -241,9 +236,8 @@ onMounted(() => {
       <div
         v-if="extraction && hasExtractionGroups"
         class="ai-extract-card"
-        data-testid="ai-extract-card"
       >
-        <div v-if="extraction.actionItems?.length" class="ai-group" data-testid="ai-group-actions">
+        <div v-if="extraction.actionItems?.length" class="ai-group">
           <h4 class="ai-group__title">待办事项</h4>
           <ul class="ai-list">
             <li v-for="(item, idx) in extraction.actionItems" :key="idx" class="ai-list__item">
@@ -253,7 +247,7 @@ onMounted(() => {
           </ul>
         </div>
 
-        <div v-if="extraction.dates?.length" class="ai-group" data-testid="ai-group-dates">
+        <div v-if="extraction.dates?.length" class="ai-group">
           <h4 class="ai-group__title">关键日期</h4>
           <dl class="ai-kv-list">
             <div v-for="(d, idx) in extraction.dates" :key="idx" class="ai-kv-row">
@@ -263,7 +257,7 @@ onMounted(() => {
           </dl>
         </div>
 
-        <div v-if="extraction.amounts?.length" class="ai-group" data-testid="ai-group-amounts">
+        <div v-if="extraction.amounts?.length" class="ai-group">
           <h4 class="ai-group__title">金额信息</h4>
           <dl class="ai-kv-list">
             <div v-for="(amt, idx) in extraction.amounts" :key="idx" class="ai-kv-row">
@@ -276,7 +270,7 @@ onMounted(() => {
           </dl>
         </div>
 
-        <div v-if="extraction.codes?.length" class="ai-group" data-testid="ai-group-codes">
+        <div v-if="extraction.codes?.length" class="ai-group">
           <h4 class="ai-group__title">验证码 / 编号</h4>
           <div class="ai-chip-list">
             <div v-for="(c, idx) in extraction.codes" :key="idx" class="ai-code-chip">
@@ -294,7 +288,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <div v-if="extraction.links?.length" class="ai-group" data-testid="ai-group-links">
+        <div v-if="extraction.links?.length" class="ai-group">
           <h4 class="ai-group__title">相关链接</h4>
           <ul class="ai-list">
             <li v-for="(lnk, idx) in extraction.links" :key="idx" class="ai-list__item">
@@ -307,14 +301,14 @@ onMounted(() => {
               >
                 {{ lnk.text || lnk.url }}
               </a>
-              <span v-else class="ai-unsafe-link" data-testid="ai-unsafe-link">
+              <span v-else class="ai-unsafe-link">
                 {{ lnk.text ? `${lnk.text} (${lnk.url})` : lnk.url }}
               </span>
             </li>
           </ul>
         </div>
 
-        <div v-if="extraction.contacts?.length" class="ai-group" data-testid="ai-group-contacts">
+        <div v-if="extraction.contacts?.length" class="ai-group">
           <h4 class="ai-group__title">联系人</h4>
           <div class="ai-chip-list">
             <template v-for="(ct, idx) in extraction.contacts" :key="idx">

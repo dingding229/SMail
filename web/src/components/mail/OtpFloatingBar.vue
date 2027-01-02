@@ -58,7 +58,6 @@ onBeforeUnmount(() => {
   <div
     v-if="!countdown.expired"
     class="otp-bar"
-    data-testid="otp-floating-bar"
     role="region"
     aria-label="最新验证码"
   >

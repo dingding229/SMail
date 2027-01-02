@@ -98,7 +98,6 @@ docker compose pull smail && docker compose up -d --no-build
 | `SMAIL_IMAGE` | `dingding229/smail:latest` | Compose 镜像名。使用预构建镜像时设为 `dingding229/smail:<标签>`。 |
 | `SMAIL_BIND_IP` | `0.0.0.0` | Compose 的宿主机绑定地址，默认对外开放（注册需安装 Key）。只通过同机反向代理访问时建议设为 `127.0.0.1`。 |
 | `SMAIL_HOST_PORT` | `8080` | Compose 的宿主机端口，映射到容器内 `8080`。 |
-
 | `SMAIL_BACKUP_MAX_MIB` | `2048` | 上传恢复的备份文件大小上限（MiB）。 |
 | `SMAIL_UPDATE_CHECK` | `true` | 设为 `false` 强制关闭 GitHub 更新检查。 |
 | `SMAIL_UPDATE_REPO` | `dingding229/SMail` | 更新检查用的 GitHub 仓库，格式为 `owner/repo`。 |

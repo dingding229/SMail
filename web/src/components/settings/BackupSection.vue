@@ -339,13 +339,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="backup-stack" data-testid="settings-section-backup">
+  <div class="backup-stack">
     <!-- 重启等待遮罩状态 -->
     <section
       v-if="restarting"
       class="card restart-card"
       role="status"
-      data-testid="backup-restarting"
     >
       <div class="restart-body">
         <SIcon name="refresh" :size="28" class="spin-icon" />
@@ -392,7 +391,6 @@ onBeforeUnmount(() => {
           <div
             v-if="passphraseSet && !changingPassphrase"
             class="secret-bar"
-            data-testid="backup-passphrase-status"
           >
             <div class="secret-bar__left">
               <SBadge variant="success">{{ isEn ? 'Set' : '已设置' }}</SBadge>
@@ -407,7 +405,6 @@ onBeforeUnmount(() => {
             <SButton
               variant="secondary"
               size="sm"
-              data-testid="backup-passphrase-change-btn"
               @click="changingPassphrase = true"
             >
               {{ isEn ? 'Change' : '更换' }}
@@ -417,7 +414,6 @@ onBeforeUnmount(() => {
           <form
             v-else
             class="passphrase-form"
-            data-testid="backup-passphrase-form"
             @submit.prevent="handleSavePassphrase"
           >
             <div v-if="passphraseError" class="err-banner" role="alert">
@@ -467,7 +463,6 @@ onBeforeUnmount(() => {
                 variant="primary"
                 size="sm"
                 :loading="savingPassphrase"
-                data-testid="backup-save-passphrase-btn"
               >
                 {{ isEn ? 'Save Passphrase' : '保存备份口令' }}
               </SButton>
@@ -494,7 +489,6 @@ onBeforeUnmount(() => {
             size="sm"
             :disabled="!passphraseSet || loading"
             :loading="creatingBackup"
-            data-testid="backup-now-btn"
             @click="handleCreateBackup"
           >
             {{ isEn ? 'Back Up Now' : '立即备份' }}
@@ -502,7 +496,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="card-body">
-          <p v-if="!passphraseSet" class="muted-note" data-testid="backup-need-passphrase-hint">
+          <p v-if="!passphraseSet" class="muted-note">
             {{
               isEn
                 ? 'Set a backup passphrase above before creating a backup.'
@@ -513,7 +507,7 @@ onBeforeUnmount(() => {
           <div v-if="backups.length === 0" class="muted-note">
             {{ isEn ? 'No backups yet.' : '暂无本地备份文件。' }}
           </div>
-          <div v-else class="backup-list" data-testid="backup-list">
+          <div v-else class="backup-list">
             <div v-for="b in backups" :key="b.name" class="backup-item">
               <div class="backup-item__meta">
                 <div class="backup-item__head">
@@ -531,7 +525,6 @@ onBeforeUnmount(() => {
                   variant="secondary"
                   size="sm"
                   :loading="downloadingName === b.name"
-                  :data-testid="`backup-download-${b.name}`"
                   @click="handleDownloadBackup(b)"
                 >
                   {{ isEn ? 'Download' : '下载' }}
@@ -539,7 +532,6 @@ onBeforeUnmount(() => {
                 <SButton
                   variant="danger-soft"
                   size="sm"
-                  :data-testid="`backup-delete-${b.name}`"
                   @click="deletingBackup = b"
                 >
                   {{ isEn ? 'Delete' : '删除' }}
@@ -577,7 +569,6 @@ onBeforeUnmount(() => {
           <SSwitch
             v-model="scheduleEnabled"
             :label="isEn ? 'Enable Scheduled Backup' : '启用定时备份'"
-            data-testid="backup-schedule-switch"
           />
         </div>
 
@@ -586,7 +577,6 @@ onBeforeUnmount(() => {
             v-if="settings?.lastError"
             class="err-banner"
             role="alert"
-            data-testid="backup-last-error"
           >
             <SIcon name="alert" :size="15" />
             <span>最近一次定时备份失败：{{ settings.lastError }}</span>
@@ -613,7 +603,6 @@ onBeforeUnmount(() => {
               <span
                 v-if="localScheduleHint"
                 class="local-time-hint"
-                data-testid="backup-local-time-hint"
               >
                 {{ localScheduleHint }}
               </span>
@@ -637,7 +626,6 @@ onBeforeUnmount(() => {
               variant="primary"
               size="sm"
               :loading="savingSchedule"
-              data-testid="backup-save-schedule-btn"
               @click="handleSaveSchedule"
             >
               {{ isEn ? 'Save Schedule' : '保存计划' }}
@@ -664,7 +652,6 @@ onBeforeUnmount(() => {
             v-if="restoreError"
             class="err-banner"
             role="alert"
-            data-testid="backup-restore-error"
           >
             <SIcon name="alert" :size="15" />
             <span>{{ restoreError }}</span>
@@ -681,7 +668,6 @@ onBeforeUnmount(() => {
                 accept=".smailbak"
                 class="file-input"
                 aria-label="选择备份文件"
-                data-testid="backup-restore-file"
                 @change="onRestoreFileChange"
               />
             </label>
@@ -708,7 +694,6 @@ onBeforeUnmount(() => {
               variant="danger"
               size="sm"
               :loading="restoring"
-              data-testid="backup-restore-btn"
               @click="openRestoreConfirm"
             >
               {{ isEn ? 'Restore Backup' : '恢复备份' }}
@@ -733,7 +718,6 @@ onBeforeUnmount(() => {
           variant="danger"
           size="sm"
           :loading="deletingBusy"
-          data-testid="backup-delete-confirm-btn"
           @click="handleConfirmDelete"
         >
           确认删除
@@ -747,7 +731,7 @@ onBeforeUnmount(() => {
       :title="isEn ? 'Confirm Restore' : '确认恢复备份'"
       @close="closeRestoreConfirm"
     >
-      <form data-testid="backup-restore-confirm-dialog" @submit.prevent="handleConfirmRestore">
+      <form @submit.prevent="handleConfirmRestore">
         <p class="confirm-text">
           将先自动备份当前数据，恢复后服务会重启，需重新登录。确定使用
           <strong class="mono">{{ restoreFile?.name }}</strong> 恢复吗？
@@ -771,7 +755,6 @@ onBeforeUnmount(() => {
           v-if="restoring"
           class="progress-wrap"
           role="status"
-          data-testid="backup-restore-progress"
         >
           <div class="progress-track">
             <div class="progress-bar" :style="{ width: `${restoreProgress}%` }" />
@@ -787,7 +770,6 @@ onBeforeUnmount(() => {
             size="sm"
             type="submit"
             :loading="restoring"
-            data-testid="backup-restore-confirm-btn"
           >
             确认恢复并重启
           </SButton>

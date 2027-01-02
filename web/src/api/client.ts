@@ -15,7 +15,7 @@ export interface InlineImageInput {
 export type ComposeInput = components['schemas']['ComposeInput'] & {
   inlineImages?: InlineImageInput[];
 };
-export type FlagPatch = components['schemas']['FlagPatch'];
+type FlagPatch = components['schemas']['FlagPatch'];
 export type Flags = components['schemas']['Flags'];
 export type Folder = components['schemas']['Folder'];
 export type FolderRole = components['schemas']['FolderRole'];
@@ -308,10 +308,6 @@ export function setCsrfToken(token: string | null): void {
   csrfTokenInMemory = token;
 }
 
-export function getCsrfToken(): string | null {
-  return csrfTokenInMemory;
-}
-
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
@@ -340,7 +336,7 @@ interface RequestOptions {
 
 const API_BASE = '/api/v1';
 
-export async function apiRequest<T = void>(path: string, options: RequestOptions = {}): Promise<T> {
+async function apiRequest<T = void>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET';
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -487,10 +483,6 @@ export const providersApi = {
 
 export const accountsApi = {
   async list(): Promise<Account[]> {
-    if (import.meta.env.VITE_MOCK === '1') {
-      const { mockMailApi } = await import('@/mocks/mailMock');
-      return mockMailApi.listAccounts();
-    }
     return apiRequest<Account[]>('/accounts');
   },
   create(input: AccountInput): Promise<Account> {
@@ -515,10 +507,6 @@ export const accountsApi = {
 
 export const foldersApi = {
   async list(accountId?: string): Promise<Folder[]> {
-    if (import.meta.env.VITE_MOCK === '1') {
-      const { mockMailApi } = await import('@/mocks/mailMock');
-      return mockMailApi.listFolders(accountId);
-    }
     const qs = accountId ? `?accountId=${encodeURIComponent(accountId)}` : '';
     return apiRequest<Folder[]>(`/folders${qs}`);
   },
@@ -526,10 +514,6 @@ export const foldersApi = {
 
 export const messagesApi = {
   async list(params: MessageListParams = {}): Promise<MessageListResponse> {
-    if (import.meta.env.VITE_MOCK === '1') {
-      const { mockMailApi } = await import('@/mocks/mailMock');
-      return mockMailApi.listMessages(params);
-    }
     const qs = new URLSearchParams();
     if (params.accountId) qs.set('accountId', params.accountId);
     if (params.folderId) qs.set('folderId', params.folderId);
@@ -548,35 +532,19 @@ export const messagesApi = {
     allowRemoteImages = false,
     signal?: AbortSignal,
   ): Promise<MessageDetail> {
-    if (import.meta.env.VITE_MOCK === '1') {
-      const { mockMailApi } = await import('@/mocks/mailMock');
-      return mockMailApi.getMessage(messageId, allowRemoteImages);
-    }
     const qs = allowRemoteImages ? '?allowRemoteImages=true' : '';
     return apiRequest<MessageDetail>(`/messages/${encodeURIComponent(messageId)}${qs}`, { signal });
   },
   async patch(messageId: string, patch: FlagPatch): Promise<void> {
-    if (import.meta.env.VITE_MOCK === '1') {
-      const { mockMailApi } = await import('@/mocks/mailMock');
-      return mockMailApi.patchMessage(messageId, patch);
-    }
     return apiRequest<void>(`/messages/${encodeURIComponent(messageId)}`, {
       method: 'PATCH',
       body: patch,
     });
   },
   async remove(messageId: string): Promise<void> {
-    if (import.meta.env.VITE_MOCK === '1') {
-      const { mockMailApi } = await import('@/mocks/mailMock');
-      return mockMailApi.deleteMessage(messageId);
-    }
     return apiRequest<void>(`/messages/${encodeURIComponent(messageId)}`, { method: 'DELETE' });
   },
   async thread(messageId: string): Promise<MessageSummary[]> {
-    if (import.meta.env.VITE_MOCK === '1') {
-      const { mockMailApi } = await import('@/mocks/mailMock');
-      return mockMailApi.getThread(messageId);
-    }
     return apiRequest<MessageSummary[]>(`/messages/${encodeURIComponent(messageId)}/thread`);
   },
   async batch(payload: {
@@ -584,10 +552,6 @@ export const messagesApi = {
     action: BatchAction;
     targetFolderId?: string;
   }): Promise<BatchResult> {
-    if (import.meta.env.VITE_MOCK === '1') {
-      const { mockMailApi } = await import('@/mocks/mailMock');
-      return mockMailApi.batch(payload);
-    }
     return apiRequest<BatchResult>('/messages/batch', { method: 'POST', body: payload });
   },
   rawUrl(messageId: string): string {
@@ -599,9 +563,6 @@ export const messagesApi = {
     )}${inline ? '?inline=true' : ''}`;
   },
   async getLatestOtp(): Promise<LatestOtp | null> {
-    if (import.meta.env.VITE_MOCK === '1') {
-      return null;
-    }
     try {
       const res = await apiRequest<LatestOtp | undefined>('/messages/otp/latest');
       return res ?? null;
@@ -983,7 +944,7 @@ export const backupSettingsApi = {
   },
 };
 
-export function buildRestoreFormData(input: {
+function buildRestoreFormData(input: {
   currentPassword: string;
   passphrase: string;
   file: File;

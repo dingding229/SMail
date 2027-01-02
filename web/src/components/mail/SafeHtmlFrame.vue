@@ -152,7 +152,6 @@ onBeforeUnmount(() => {
 <template>
   <div
     :class="['safe-html-wrap', { 'is-original-paper': darkOriginal, 'is-smart-dark': darkSmart }]"
-    data-testid="safe-html-wrap"
   >
     <iframe
       :key="frameKey"

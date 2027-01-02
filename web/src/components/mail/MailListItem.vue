@@ -18,14 +18,12 @@ const props = withDefaults(
     density?: ListDensity;
     showSnippet?: boolean;
     otpExtraction?: boolean;
-    forceSwipedLeft?: boolean;
   }>(),
   {
     account: undefined,
     density: 'comfortable',
     showSnippet: true,
     otpExtraction: true,
-    forceSwipedLeft: false,
   },
 );
 
@@ -148,7 +146,7 @@ onBeforeUnmount(() => {
   <div
     :class="[
       'mail-wrap',
-      { 'is-swiped-left': forceSwipedLeft || swipedLeft, 'is-compact': isCompact },
+      { 'is-swiped-left': swipedLeft, 'is-compact': isCompact },
     ]"
     :data-message-id="item.id"
     role="listitem"
@@ -156,7 +154,7 @@ onBeforeUnmount(() => {
     @touchmove.passive="onTouchMove"
     @touchend.passive="onTouchEnd"
   >
-    <div v-if="forceSwipedLeft || swipedLeft" class="mail-swipe-actions">
+    <div v-if="swipedLeft" class="mail-swipe-actions">
       <button
         type="button"
         class="swipe-btn swipe-btn--archive"
@@ -262,7 +260,6 @@ onBeforeUnmount(() => {
         <div
           v-if="showOtpRow && item.otp"
           :class="['mail-otp-row', { 'is-expired': otpCountdown?.expired }]"
-          data-testid="list-otp-badge"
           @click.stop="handleCopyOtp"
         >
           <span class="mail-otp-row__info">
@@ -275,7 +272,6 @@ onBeforeUnmount(() => {
             <span
               v-if="otpLowConfidence"
               class="mail-otp-row__low-conf"
-              data-testid="list-otp-low-confidence"
             >
               识别置信度较低，请核对
             </span>

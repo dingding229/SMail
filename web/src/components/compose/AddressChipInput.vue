@@ -224,7 +224,6 @@ function removeAt(index: number): void {
     <ul
       v-if="filteredSuggestions.length > 0"
       class="suggest-list"
-      data-testid="contact-suggest-list"
       role="listbox"
     >
       <li

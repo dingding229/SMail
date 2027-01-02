@@ -103,7 +103,7 @@ onMounted(async () => {
 <template>
   <AppShell :title="messages.accounts.title">
     <template #topbar-right>
-      <SButton variant="primary" size="sm" data-testid="add-account-btn" @click="wizardOpen = true">
+      <SButton variant="primary" size="sm" @click="wizardOpen = true">
         + {{ messages.accounts.addBtn }}
       </SButton>
     </template>
@@ -117,7 +117,6 @@ onMounted(async () => {
           'oauth-banner',
           oauthNotice.status === 'success' ? 'oauth-banner--success' : 'oauth-banner--danger',
         ]"
-        data-testid="oauth-callback-banner"
         role="status"
       >
         <SIcon :name="oauthNotice.status === 'success' ? 'check' : 'alert'" :size="16" />
@@ -155,7 +154,6 @@ onMounted(async () => {
           :key="acc.id"
           class="account-card"
           :style="{ '--acc-color': acc.color || 'var(--acc-cobalt)' }"
-          :data-testid="`account-card-${acc.email}`"
         >
           <div class="account-main">
             <div class="account-id">
@@ -182,7 +180,6 @@ onMounted(async () => {
                 v-if="needsOAuthReauth(acc)"
                 variant="primary"
                 size="sm"
-                data-testid="reauth-btn"
                 @click="handleReauthorize(acc)"
               >
                 重新授权

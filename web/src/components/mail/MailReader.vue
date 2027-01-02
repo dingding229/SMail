@@ -483,7 +483,6 @@ function onMoreAction(id: string): void {
             :class="['reader-tool-btn', 'toolbar-desktop-only', { 'is-active': translateOpen }]"
             :aria-pressed="translateOpen"
             aria-label="翻译邮件"
-            data-testid="reader-translate-btn"
             @click="translateOpen = !translateOpen"
           >
             <SIcon name="languages" :size="15" />
@@ -496,7 +495,6 @@ function onMoreAction(id: string): void {
             :class="['reader-tool-btn', 'toolbar-desktop-only', { 'is-active': aiPanelOpen }]"
             :aria-pressed="aiPanelOpen"
             aria-label="AI 总结"
-            data-testid="reader-ai-btn"
             @click="aiPanelOpen = !aiPanelOpen"
           >
             <SIcon name="sparkles" :size="15" />
@@ -516,7 +514,6 @@ function onMoreAction(id: string): void {
                 ? '暗色正文已开启，点击切换为原样显示'
                 : '暗色正文已关闭，点击切换为智能暗色'
             "
-            data-testid="dark-body-toggle"
             @click="toggleHtmlDarkMode"
           >
             <SIcon :name="preferencesStore.htmlDarkMode === 'smart' ? 'moon' : 'sun'" :size="15" />
@@ -544,7 +541,7 @@ function onMoreAction(id: string): void {
       <div class="reader-scroll">
         <div class="reader-inner">
           <!-- 邮件头部（切换邮件时立即用列表摘要渲染，不等正文请求） -->
-          <header class="reader-header" data-testid="reader-header">
+          <header class="reader-header">
             <h2 class="subject-title">{{ headerSource.subject || messages.reader.noSubject }}</h2>
 
             <div class="sender-row">
@@ -574,7 +571,6 @@ function onMoreAction(id: string): void {
                     type="button"
                     class="recipients-toggle"
                     :aria-expanded="recipientsExpanded"
-                    data-testid="recipients-toggle"
                     @click="recipientsExpanded = !recipientsExpanded"
                   >
                     <span>{{ recipientSummary }}</span>
@@ -603,7 +599,6 @@ function onMoreAction(id: string): void {
             <dl
               v-if="recipientsExpanded"
               class="recipients-detail"
-              data-testid="recipients-expanded"
             >
               <div class="detail-row">
                 <dt>发件人</dt>
@@ -721,7 +716,6 @@ function onMoreAction(id: string): void {
           <div
             v-if="detail?.hasRemoteImages && !remoteImagesAllowed"
             class="remote-banner"
-            data-testid="remote-images-banner"
             role="status"
           >
             <div class="remote-banner__text">
@@ -738,7 +732,6 @@ function onMoreAction(id: string): void {
             <div
               v-if="loading && !detail"
               class="reader-body-skeleton"
-              data-testid="reader-body-skeleton"
               aria-busy="true"
               aria-label="正在加载邮件正文"
             >
@@ -902,7 +895,7 @@ function onMoreAction(id: string): void {
       :title="messages.inbox.permanentDeleteTitle"
       @close="permanentDeleteTargetId = null"
     >
-      <p class="empty-folder-msg" data-testid="reader-permanent-delete-dialog">
+      <p class="empty-folder-msg">
         {{ messages.inbox.permanentDeleteDesc(1) }}
       </p>
       <template #footer>
@@ -912,7 +905,6 @@ function onMoreAction(id: string): void {
         <SButton
           variant="danger"
           size="sm"
-          data-testid="reader-permanent-delete-confirm"
           @click="confirmPermanentDelete"
         >
           {{ messages.inbox.permanentDeleteConfirm }}

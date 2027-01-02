@@ -22,7 +22,7 @@ function toggleQuote(idx: number): void {
 </script>
 
 <template>
-  <div class="plain-text-body" data-testid="plain-text-body">
+  <div class="plain-text-body">
     <template v-for="(block, bIdx) in blocks" :key="bIdx">
       <div v-if="block.type === 'body'" class="plain-block">
         <div
@@ -48,12 +48,11 @@ function toggleQuote(idx: number): void {
         </div>
       </div>
 
-      <div v-else class="plain-quote-section" data-testid="plain-quote-section">
+      <div v-else class="plain-quote-section">
         <button
           type="button"
           class="quote-toggle-btn"
           :aria-expanded="Boolean(expandedQuotes[bIdx])"
-          data-testid="quote-toggle-btn"
           @click="toggleQuote(bIdx)"
         >
           {{ expandedQuotes[bIdx] ? '隐藏引用内容' : '显示引用内容 …' }}

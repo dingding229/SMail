@@ -108,7 +108,6 @@ async function handleSubmit(): Promise<void> {
           v-if="retryRemaining > 0"
           class="auth-alert"
           role="alert"
-          data-testid="rate-limit-banner"
         >
           <SIcon name="alert" :size="16" />
           <div>
@@ -160,7 +159,6 @@ async function handleSubmit(): Promise<void> {
             <RouterLink
               to="/forgot-password"
               class="forgot-link"
-              data-testid="forgot-password-link"
             >
               忘记密码？
             </RouterLink>
@@ -183,7 +181,7 @@ async function handleSubmit(): Promise<void> {
           </SButton>
         </form>
 
-        <p class="upgrade-hint" data-testid="login-upgrade-hint">
+        <p class="upgrade-hint">
           从旧版本升级的实例，默认用户名为 <code>admin</code>
         </p>
 
